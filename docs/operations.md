@@ -205,7 +205,6 @@ curl -s http://127.0.0.1:8080/actuator/health | jq
 | `GET /actuator/health/readiness` | 可接流量 |
 | `GET /actuator/metrics` | Micrometer 指标 |
 | `GET /actuator/prometheus` | Prometheus 抓取 |
-| `GET /guild-remote/v1/health` | 基础探活（需要节点签名；不用于判定远端节点可用性） |
 
 建议告警：
 

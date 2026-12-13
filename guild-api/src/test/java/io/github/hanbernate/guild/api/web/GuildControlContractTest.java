@@ -18,7 +18,6 @@ import io.github.hanbernate.guild.api.web.response.BatchStatusResponse;
 import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
 import io.github.hanbernate.guild.api.web.response.CancelQuestResponse;
 import io.github.hanbernate.guild.api.web.response.GuildEvent;
-import io.github.hanbernate.guild.api.web.response.HealthResponse;
 import io.github.hanbernate.guild.api.web.response.ListWorkspacesResponse;
 import io.github.hanbernate.guild.api.web.response.NodeRef;
 import io.github.hanbernate.guild.api.web.response.PublishQuestResponse;
@@ -156,7 +155,7 @@ class GuildControlContractTest {
                 .getMethod("publishQuest", PublishQuestRequest.class, GuildPrincipal.class)
                 .isAnnotationPresent(PostMapping.class));
         assertTrue(PublishQuestRequest.class.isAnnotationPresent(Schema.class));
-        assertEquals(11, java.util.Arrays.stream(GuildControlApi.class.getMethods())
+        assertEquals(10, java.util.Arrays.stream(GuildControlApi.class.getMethods())
                 .filter(method -> method.isAnnotationPresent(GetMapping.class)
                         || method.isAnnotationPresent(PostMapping.class))
                 .count());
@@ -166,16 +165,11 @@ class GuildControlContractTest {
     void orchestratorContractIsImplementableByAnEdition() {
         GuildOrchestrator orchestrator = new FakeOrchestrator();
 
-        assertNotNull(orchestrator.health(new GuildPrincipal("hub", "Hub")));
+        assertNotNull(orchestrator.listWorkspaces(new GuildPrincipal("hub", "Hub"), null));
         assertNotNull(orchestrator.events(new GuildPrincipal("hub", "Hub"), null));
     }
 
     private static final class FakeOrchestrator implements GuildOrchestrator {
-
-        @Override
-        public Mono<HealthResponse> health(GuildPrincipal caller) {
-            return Mono.empty();
-        }
 
         @Override
         public Mono<ListWorkspacesResponse> listWorkspaces(GuildPrincipal caller, String nodeIdFilter) {

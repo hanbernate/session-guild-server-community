@@ -109,7 +109,7 @@ sequenceDiagram
 ```
 
 - 节点链路是 **插件主动出站** 的 SSE。server 不保存 worker 回调地址，也不反向调用。
-- server 不轮询远端 `/health`；节点在线与否只看 SSE 链路的连接与断开。
+- server 不做远端探活；节点在线与否只看 SSE 链路的连接与断开，服务自身用 Actuator。
 - 断线按指数退避重连（1s → 30s），超过 `node-offline-after` 未恢复则标 `OFFLINE`，
   但不清空工作区快照；`/workspaces` 会把该节点摘除，已有委托仍保持 `in_progress`。
 - `ready` 帧携带节点描述；文件转发不再依赖能力协商，Hub 用自己的配置限额，目标节点收到后再次校验。
@@ -277,7 +277,7 @@ guild-server-community
 ### 5.1 控制面
 
 - 一个 `WebFilter` 守护 `guild.control.path` 前缀，读取并缓存请求体后验签；没有公开
-  端点，`/health` 也要验签但只做基础探活，不参与节点可用性判定。
+  端点。服务自身探活走 Actuator，不占用协议路由。
 - `GuildControlController` 实现 `GuildControlApi`：映射、参数绑定和 Swagger 元数据
   从接口继承，类上只加 `@RestController`。它把 wire DTO 交给 `GuildOrchestrator`，
   不直接访问 repository / relay。
@@ -293,7 +293,7 @@ guild-server-community
 - worker 插件主动向 server 发起签名 `GET /events` SSE；server 回 `ready` 并登记链路。
 - server 通过这条链路推送 `task.assigned` / `task.appended` / `task.resumed` /
   `task.cancelled`；插件执行，结果通过签名 HTTP 回报。
-- server 不反向调用插件，也不轮询 `/health`。链路断开即从 `/workspaces` 摘除该节点；
+- server 不反向调用插件，也不做远端探活。链路断开即从 `/workspaces` 摘除该节点；
   已有委托保持 `IN_PROGRESS`，重连后按 status 对账。
 - 启动时先把所有节点重置为 `UNKNOWN`，再按链路结果推进，避免上次崩溃留下的
   `ONLINE` 被误读。
@@ -386,8 +386,7 @@ guild-server-community
 
 ## 9. 可观测性
 
-- 健康：`/actuator/health` 包含 DB、磁盘、节点在线数；协议 `/health` 只做基础探活，
-  不泄露内部细节，也不检查远端节点。
+- 健康：`/actuator/health` 包含 DB、磁盘、节点在线数；协议不提供健康端点。
 - 指标（Micrometer）：
   - `guild.relay.requests{operation,result}`；
   - `guild.node.link.state{node}`（gauge 0/1/2）；

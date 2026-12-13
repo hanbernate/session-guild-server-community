@@ -43,29 +43,6 @@ tags:
     description: Signed content-addressed file transfer.
 
 paths:
-  /health:
-    get:
-      tags: [control]
-      operationId: getHealth
-      summary: Basic liveness
-      description: |
-        Signed like every control request. Only proves that the process answers
-        and accepts the caller's signature; it is not used to decide node
-        availability. Service-process probes use `/actuator/health`.
-      parameters:
-        - $ref: "#/components/parameters/GuildNode"
-        - $ref: "#/components/parameters/GuildAuth"
-      responses:
-        "200":
-          description: Alive
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HealthResponse"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
   /workspaces:
     get:
       tags: [control]
@@ -536,13 +513,6 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
-    TooManyRequests:
-      description: Rate limited by the hub or the ingress proxy
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"
-
   schemas:
     NodeRef:
       type: object
@@ -552,19 +522,6 @@ components:
           type: string
         name:
           type: string
-
-    HealthResponse:
-      type: object
-      required: [ok, protocol, node]
-      properties:
-        ok:
-          type: boolean
-          const: true
-        protocol:
-          type: integer
-          const: 1
-        node:
-          $ref: "#/components/schemas/NodeRef"
 
     TrustedNode:
       type: object

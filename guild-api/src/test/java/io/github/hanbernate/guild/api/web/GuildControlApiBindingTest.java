@@ -12,7 +12,6 @@ import io.github.hanbernate.guild.api.web.response.BatchStatusResponse;
 import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
 import io.github.hanbernate.guild.api.web.response.CancelQuestResponse;
 import io.github.hanbernate.guild.api.web.response.GuildEvent;
-import io.github.hanbernate.guild.api.web.response.HealthResponse;
 import io.github.hanbernate.guild.api.web.response.ListWorkspacesResponse;
 import io.github.hanbernate.guild.api.web.response.NodeRef;
 import io.github.hanbernate.guild.api.web.response.PublishQuestResponse;
@@ -67,13 +66,6 @@ class GuildControlApiBindingTest {
                     assertTrue(body.contains("\"description\":\"render worker\""));
                     assertTrue(body.contains("\"id\":\"winbox/abc\""));
                 });
-
-        client.get()
-                .uri("/guild-remote/v1/health")
-                .exchange()
-                .expectStatus().isOk()
-                .expectBody(String.class)
-                .consumeWith(result -> assertTrue(result.getResponseBody().contains("\"id\":\"hub-dev\"")));
 
         client.post()
                 .uri("/guild-remote/v1/quests")
@@ -142,13 +134,6 @@ class GuildControlApiBindingTest {
             ListWorkspacesResponse response = new ListWorkspacesResponse();
             response.setNodes(List.of(trusted));
             response.setWorkspaces(List.of(workspace));
-            return Mono.just(response);
-        }
-
-        @Override
-        public Mono<HealthResponse> getHealth(GuildPrincipal caller) {
-            HealthResponse response = new HealthResponse();
-            response.setNode(node(caller.nodeId(), caller.nodeName()));
             return Mono.just(response);
         }
 

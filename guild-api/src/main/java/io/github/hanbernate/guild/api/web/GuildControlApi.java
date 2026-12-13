@@ -10,7 +10,6 @@ import io.github.hanbernate.guild.api.web.response.BatchStatusResponse;
 import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
 import io.github.hanbernate.guild.api.web.response.CancelQuestResponse;
 import io.github.hanbernate.guild.api.web.response.GuildEvent;
-import io.github.hanbernate.guild.api.web.response.HealthResponse;
 import io.github.hanbernate.guild.api.web.response.ListWorkspacesResponse;
 import io.github.hanbernate.guild.api.web.response.PublishQuestResponse;
 import io.github.hanbernate.guild.api.web.response.QuestStatusResponse;
@@ -67,19 +66,6 @@ import reactor.core.publisher.Mono;
 public interface GuildControlApi {
 
     String SECURITY_SCHEME = "GuildAuth";
-
-    @Operation(
-            operationId = "getHealth",
-            summary = "Basic liveness",
-            description = "Signed like every control request. Only proves that the process answers and accepts "
-                    + "the caller's signature; it is not used to decide node availability."
-    )
-    @GetMapping(value = "/health", produces = MediaType.APPLICATION_JSON_VALUE)
-    @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
-    Mono<HealthResponse> getHealth(
-            @Parameter(hidden = true)
-            @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
-    );
 
     @Operation(
             operationId = "listWorkspaces",
