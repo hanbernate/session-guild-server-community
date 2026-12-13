@@ -204,6 +204,8 @@ Hub 聚合多个节点的工作区，但插件只把 workspace 当作一个字�
 
 ## ADR-013：转发时 `initiator.nodeId` 用 Hub，而不是原始 origin
 
+> **Superseded by ADR-015.** `initiator` 已被拆成 `client` 与 `guild`。
+
 **Context**
 
 目标节点收到 publish 后，用 `body.initiator.nodeId` 写 `record.remote.peer`；远程
@@ -262,3 +264,30 @@ QuantTrade 的分层是 Controller → 具体 Orchestrator；如果照搬具体�
   验证 `@RequestMapping` 与 `@RequestAttribute` 的继承。
 - 请求/返回 POJO 仍是 JSON 的直接投影；Swagger 注解不改变序列化形状。
 - 静态 OpenAPI YAML 与注解需要保持同步；下一步用 Springdoc 生成结果做契约 diff。
+
+## ADR-015：`client` 是原始委托人，`guild` 是 guild-server；去掉 mode/selection
+
+**Context**
+
+`mode` 把“完成后要不要先给人看”写进了协议字段，实际是委托提示词的一部分，不是服务端
+需要理解的状态。`selection` 是发起端选择模型的能力，对远端服务没有意义。`initiator`
+同时承担了“目标节点的 peer 命名空间”和“原始来源展示”两件事，语义混杂。
+
+**Decision**
+
+- 删除 `QuestMode` 与请求/响应中的 `mode`；回报纪律只写在 `quest` 正文里，由写委托的
+  一方负责。服务端只保存和转发正文。
+- 删除 `ModelSelection` 与请求中的 `selection`；远端不选择模型，目标节点用自身默认。
+- 删除 `initiator`，拆成两个对象：
+  - `client`：原始委托人，包含 `nodeId` / `nodeName` / `description` / `sessionId` /
+    `title`。节点身份由 Hub 从认证 principal 填入，请求体字段只作展示提示。
+  - `guild`：guild-server（Hub）自身信息，包含 `nodeId` / `nodeName` / `description` /
+    `publicKey` / `fingerprint`。目标节点用 `guild.nodeId` 作为报告文件的 blob 命名空间。
+
+**Consequences**
+
+- 插件必须同步：不再发送/解析 `mode`、`selection`、`initiator`；改为 `client` + `guild`。
+- 目标节点可以直接看到原始委托人（`client.nodeId`），per-origin 策略不必只看 Hub；
+  但报告文件仍落 Hub 命名空间，Hub 才能取回。
+- 服务端不再保存 mode/selection；台账的 `client_json` / `guild_json` 保存双方信息。
+- 回报纪律是文字，模型/人按正文执行；服务端不做 review/unattended 分支。

@@ -5,13 +5,11 @@ import io.github.hanbernate.guild.api.error.GuildErrorCode;
 import io.github.hanbernate.guild.api.model.BlobContent;
 import io.github.hanbernate.guild.api.model.GuildEventType;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
-import io.github.hanbernate.guild.api.model.QuestMode;
 import io.github.hanbernate.guild.api.model.QuestStatus;
 import io.github.hanbernate.guild.api.orchestrator.GuildOrchestrator;
 import io.github.hanbernate.guild.api.web.request.AppendQuestRequest;
 import io.github.hanbernate.guild.api.web.request.BatchStatusRequest;
 import io.github.hanbernate.guild.api.web.request.CancelQuestRequest;
-import io.github.hanbernate.guild.api.web.request.ModelSelection;
 import io.github.hanbernate.guild.api.web.request.PublishQuestRequest;
 import io.github.hanbernate.guild.api.web.request.ResumeQuestRequest;
 import io.github.hanbernate.guild.api.web.request.StatusQuery;
@@ -60,8 +58,6 @@ class GuildControlContractTest {
         request.setQuest("render the third shot");
 
         assertEquals(1, request.getProtocol());
-        assertEquals("review", request.getMode());
-        assertEquals(QuestMode.REVIEW, request.modeValue());
         assertTrue(request.getFiles().isEmpty());
     }
 
@@ -87,25 +83,6 @@ class GuildControlContractTest {
         assertEquals("winbox", GuildIds.parseWorkspaceId(id).nodeId());
         assertEquals("6b0e6f0e", GuildIds.parseWorkspaceId(id).remoteId());
         assertThrows(IllegalArgumentException.class, () -> GuildIds.parseWorkspaceId("winbox/abc/extra"));
-    }
-
-    @Test
-    void modelSelectionRequiresAProviderModelPair() {
-        ModelSelection selection = new ModelSelection();
-        selection.setProvider("opencode-go");
-        selection.setModel("deepseek-v4.1-flash");
-        selection.setReasoning_effort("high");
-        selection.validate();
-
-        assertEquals("high", selection.getReasoning_effort());
-
-        ModelSelection providerOnly = new ModelSelection();
-        providerOnly.setProvider("opencode-go");
-        assertThrows(IllegalArgumentException.class, providerOnly::validate);
-
-        ModelSelection effortOnly = new ModelSelection();
-        effortOnly.setReasoning_effort("high");
-        assertThrows(IllegalArgumentException.class, effortOnly::validate);
     }
 
     @Test

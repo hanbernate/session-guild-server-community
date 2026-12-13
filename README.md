@@ -19,7 +19,7 @@
 - Hub 自己也是一个 Ed25519 节点，向目标节点转发时用 Hub 私钥签名；
 - 目标节点只需信任 Hub 一个节点；按 origin 区分的接收策略由 Hub 的 ACL 承担
   （报告文件必须落在 Hub 的 blob 命名空间，Hub 才能取回，见
-  [ADR-013](docs/decisions.md#adr-013转发时-initiatornodeid-用-hub而不是原始-origin)）。
+  [ADR-015](docs/decisions.md)）。
 
 ```mermaid
 flowchart LR

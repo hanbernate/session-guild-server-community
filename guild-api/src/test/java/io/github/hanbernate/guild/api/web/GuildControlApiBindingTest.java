@@ -91,7 +91,9 @@ class GuildControlApiBindingTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
                         {"protocol":1,"questId":"q-1","workspace":"winbox/abc","quest":"do it",
-                         "mode":"unattended","files":[{"digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","name":"x","bytes":1}]}
+                         "client":{"nodeId":"hub-dev","sessionId":"session-1","title":"Client"},
+                         "guild":{"nodeId":"guild-hub","publicKey":"hub-pub","fingerprint":"hub-fp"},
+                         "files":[{"digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","name":"x","bytes":1}]}
                         """)
                 .exchange()
                 .expectStatus().isCreated()
@@ -178,7 +180,8 @@ class GuildControlApiBindingTest {
                 PublishQuestRequest request, GuildPrincipal caller) {
             assertNotNull(request, "the request body must be resolved from the interface annotation");
             assertEquals("q-1", request.getQuestId());
-            assertEquals("unattended", request.getMode());
+            assertEquals("hub-dev", request.getClient().getNodeId());
+            assertEquals("guild-hub", request.getGuild().getNodeId());
             assertEquals(1, request.getFiles().size());
 
             WorkspaceRef workspace = new WorkspaceRef();
@@ -191,7 +194,6 @@ class GuildControlApiBindingTest {
             response.setTitle("title");
             response.setWorkspace(workspace);
             response.setPermission("workspace-write");
-            response.setMode(request.getMode());
             response.setFiles(request.getFiles());
             response.setDuplicate(false);
             response.setNotes(List.of());

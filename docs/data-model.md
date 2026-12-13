@@ -118,13 +118,13 @@ erDiagram
 | `contractor_session_id` | 目标节点创建成功后的 Session id；转发前为空 |
 | `title` | 展示标题 |
 | `quest_text` | 需求正文，原样保存，用于重试与审计 |
-| `quest_mode` | `review` / `unattended` |
 | `requested_permission` | 发起端请求的 preset，可为空 |
 | `granted_permission` | 目标节点实际授予的 preset，可为空 |
 | `status` | 内部状态机，见下 |
 | `round_no` | 当前轮次，从 1 开始 |
 | `request_hash` | Hub 计算的幂等哈希（十六进制 SHA-256） |
-| `initiator_json` | 认证得到的 origin、原始 client、Hub 转发关系；转发给目标时重写 initiator |
+| `client_json` | 原始委托人（节点、会话、展示信息）；转发时由 Hub 按认证 principal 填入 |
+| `guild_json` | guild-server（Hub）信息；目标节点用它确定报告文件命名空间 |
 | `last_error` | 最近一次失败原因，截断 |
 | `lock_version` | 乐观锁 |
 

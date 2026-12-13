@@ -139,9 +139,9 @@ sequenceDiagram
     else 新委托
         H->>H: INSERT quest(status=ACCEPTED, round=1)
         H->>B: POST /blobs（若有文件）
-        H->>B: POST /quests（原 questId + Hub initiator + origin）
+        H->>B: POST /quests（原 questId + client + guild）
         alt 目标接受
-            B-->>H: sessionId / permission / mode
+            B-->>H: sessionId / permission
             H->>H: UPDATE quest(status=IN_PROGRESS, sessionId…)
             H-->>A: 201
         else 目标不可达/拒绝
@@ -155,15 +155,15 @@ sequenceDiagram
 
 - **先落台账再转发**。这样“目标已建会话但响应丢失”时，重试或对账能凭 `questId`
   找到已有委托，而不是静默遗弃。
-- 转发时保留原始 `questId`，但把 `initiator.nodeId` 设为 **Hub 自己**，`nodeName`
-  带上原始发起节点名（例如“开发机（经 社区公会）”）。这不是展示偏好，而是文件回传的
-  硬约束：目标节点把报告文件存在 `record.remote.peer` 的命名空间下，而
-  `record.remote.peer` 取自 `initiator.nodeId`；只有 Hub 能用自己的凭据取回。
-  原始发起节点、client session 和 Hub 的转发关系一起存入 `initiator_json`，由 Hub 的
-  ACL 负责 origin 维度的策略。**origin 身份来自认证 principal，不信任请求体里的
-  `initiator.nodeId`**；请求体的该字段只作为展示名提示。
-- `requestHash` 由 Hub 计算，覆盖 workspace、quest 正文、title、mode、permission、
-  selection、origin node id 和 files 描述符。目标节点也做自己的幂等校验。
+- 转发时保留原始 `questId`，用两个对象区分双方：
+  - `guild`：guild-server（Hub）自己的信息，`guild.nodeId` 是 Hub，带公钥/指纹；
+  - `client`：原始委托人，包含委托节点、会话和展示信息。
+  目标节点把报告文件存在 `guild.nodeId` 的命名空间下；只有 Hub 能用自己的凭据取回。
+  原始委托人存入 `client_json`，Hub 信息存入 `guild_json`，由 Hub 的 ACL 负责 origin
+  维度的策略。**client 的节点身份来自认证 principal，不信任请求体里的
+  `client.nodeId`**；请求体的该字段只作为展示名提示。
+- `requestHash` 由 Hub 计算，覆盖 workspace、quest 正文、title、permission、
+  client node id 和 files 描述符。目标节点也做自己的幂等校验。
 - 目标节点返回的 `permission` 是目标策略裁定后的结果，Hub 原样回传；Hub 不放大权限。
 - 文件必须先上传到 Hub（`POST /blobs`），Hub 在转发 publish 前把字节推到目标节点。
   目标节点校验 blob 存在后才创建会话，避免“会话建了但文件缺失”。
@@ -442,12 +442,12 @@ DISABLED ── enable ──▶ CONNECTING ──ready──▶ ONLINE
 
 ## 12. 与现有插件的兼容
 
-1. 端点、请求/响应字段、SSE 事件名与现有 `docs/remote.md` 一致；见
-   [protocol.md](protocol.md)。
+1. 端点、请求/响应字段、SSE 事件名以本仓库 [protocol.md](protocol.md) 为准。
+   0.0.x 移除了 `mode`、`selection` 和 `initiator`，插件需要按对应委托同步。
 2. Hub 返回的 workspace id 是 `nodeId/remoteId`，插件无需理解它的结构。
-3. publish 保留原始 `questId`；`initiator.nodeId` 是 Hub，`nodeName` 显示原始来源。
-   目标节点的文件命名空间因此归 Hub，报告文件才能被 Hub 取回。原始 origin 存在
-   Hub 台账和 `initiator_json` 里。
+3. publish 保留原始 `questId`；`guild` 是 Hub，`client` 是原始委托人。
+   目标节点的文件命名空间因此归 Hub，报告文件才能被 Hub 取回。原始委托人存在
+   `client_json`，Hub 信息存在 `guild_json`。
 4. Hub 只增加字段（`relay`、`filesUnavailable`、`traceId`），不删除、不改类型；
    插件忽略未知字段。
 5. 错误体沿用 `{ok, code, error, protocol}`，不改成 Problem Details，避免旧客户端

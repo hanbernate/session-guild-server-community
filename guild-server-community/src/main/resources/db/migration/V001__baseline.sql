@@ -59,13 +59,13 @@ CREATE TABLE guild_quest (
     contractor_session_id   VARCHAR(128),
     title                   VARCHAR(500),
     quest_text              VARCHAR(1048576) NOT NULL,
-    quest_mode              VARCHAR(16)     NOT NULL,
     requested_permission    VARCHAR(64),
     granted_permission      VARCHAR(64),
     status                  VARCHAR(16)     NOT NULL,
     round_no                INTEGER         NOT NULL DEFAULT 1,
     request_hash            VARCHAR(64)     NOT NULL,
-    initiator_json          VARCHAR(65536),
+    client_json             VARCHAR(65536),
+    guild_json              VARCHAR(65536),
     last_error              VARCHAR(2048),
     created_at              TIMESTAMP WITH TIME ZONE NOT NULL,
     updated_at              TIMESTAMP WITH TIME ZONE NOT NULL,
@@ -76,7 +76,6 @@ CREATE TABLE guild_quest (
         REFERENCES guild_node (id) ON DELETE CASCADE,
     CONSTRAINT fk_guild_quest_target FOREIGN KEY (target_node_id)
         REFERENCES guild_node (id),
-    CONSTRAINT ck_guild_quest_mode CHECK (quest_mode IN ('review', 'unattended')),
     CONSTRAINT ck_guild_quest_status CHECK (status IN (
         'ACCEPTED', 'DISPATCHED', 'IN_PROGRESS', 'COMPLETED', 'DECLINED', 'CANCELLED', 'FAILED'
     )),

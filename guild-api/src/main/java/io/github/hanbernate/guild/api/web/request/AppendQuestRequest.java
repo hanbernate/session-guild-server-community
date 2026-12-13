@@ -1,7 +1,6 @@
 package io.github.hanbernate.guild.api.web.request;
 
 import io.github.hanbernate.guild.api.GuildIds;
-import io.github.hanbernate.guild.api.model.QuestMode;
 import io.github.hanbernate.guild.api.web.FileDescriptor;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -25,9 +24,6 @@ public class AppendQuestRequest {
 
     @Schema(description = "Round being opened or steered", example = "2")
     private Integer round;
-
-    @Schema(description = "Optional reporting discipline", allowableValues = {"review", "unattended"})
-    private String mode;
 
     @Schema(description = "Files already uploaded to the target")
     private List<FileDescriptor> files = new ArrayList<>();
@@ -68,14 +64,6 @@ public class AppendQuestRequest {
             throw new IllegalArgumentException("round must be positive");
         }
         this.round = round;
-    }
-
-    public String getMode() {
-        return mode;
-    }
-
-    public void setMode(String mode) {
-        this.mode = QuestMode.validateOptional(mode);
     }
 
     public List<FileDescriptor> getFiles() {

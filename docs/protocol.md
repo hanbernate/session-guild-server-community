@@ -180,15 +180,21 @@ nonce 或密钥内容。可能的 `error` 文案：
   "questId": "q-1a2b3c4d",
   "workspace": "winbox/6b0e6f0e-…",
   "title": "补一版渲染脚本",
-  "quest": "……需求正文……",
-  "mode": "review",
+  "quest": "……需求正文（含回报纪律）……",
   "permission": "workspace-write",
-  "selection": { "provider": "opencode-go", "model": "deepseek-v4.1-flash" },
-  "client": { "sessionId": "session-…", "title": "发起会话" },
-  "initiator": {
+  "client": {
     "nodeId": "hub-dev",
     "nodeName": "开发机",
-    "description": "dev workstation"
+    "description": "dev workstation",
+    "sessionId": "session-…",
+    "title": "发起会话"
+  },
+  "guild": {
+    "nodeId": "guild-hub",
+    "nodeName": "社区公会",
+    "description": "Community guild hub",
+    "publicKey": "MCowBQYDK2VwAyEA…",
+    "fingerprint": "…"
   },
   "files": [
     { "digest": "sha256:…", "name": "frame.exr", "bytes": 1048576 }
@@ -207,7 +213,6 @@ nonce 或密钥内容。可能的 `error` 文案：
   "title": "补一版渲染脚本",
   "workspace": { "id": "winbox/6b0e6f0e-…", "title": "渲染管线" },
   "permission": "workspace-write",
-  "mode": "review",
   "duplicate": false,
   "notes": ["受托会话位于远端节点「渲染机」……"],
   "relay": {
@@ -222,24 +227,14 @@ nonce 或密钥内容。可能的 `error` 文案：
 
 - `questId` 在 `origin_node_id` 范围内幂等。同 id 同 hash 返回第一次的结果并置
   `duplicate: true`；同 id 不同 hash 返回 `409 conflict`。
-- 上面是**调用方发给 Hub** 的形状。Hub 转发给目标节点时会把 `initiator` 改写为：
-
-  ```json
-  {
-    "nodeId": "guild-hub",
-    "nodeName": "开发机（经 社区公会）",
-    "description": "dev workstation",
-    "origin": { "nodeId": "hub-dev", "nodeName": "开发机" }
-  }
-  ```
-
-  `origin` 是 Hub 扩展，旧插件忽略。目标节点把报告文件存在 `initiator.nodeId` 的 blob
-  命名空间下，所以必须是 Hub 才能取回；原始 origin 由 Hub 台账和 ACL 负责。Hub 的
-  origin 身份来自认证 principal，不信任请求体里的 `initiator.nodeId`。
-- 因此使用 Hub 时，目标节点的 `guild-receive` 节点×工作区表应把 Hub 当作受信节点；
-  按 origin 区分的策略放在 Hub 的 ACL（后续切片）。
-- Hub 的 origin 身份来自签名认证的 `X-Guild-Node`，不取自请求体的 `initiator.nodeId`；
-  后者只用于展示，不能拿来冒用别的节点。
+- `client` 是原始委托人：节点、会话和展示信息；`guild` 是 guild-server（Hub）本身，
+  带公钥/指纹。Hub 转发时用认证后的 principal 填 `client.nodeId`，用自身身份填
+  `guild`；请求体里的这两个字段只作为展示提示，不能用来冒用别的节点。
+- 目标节点把报告文件存在 `guild.nodeId` 的 blob 命名空间下，所以 `guild` 必须是 Hub，
+  报告文件才能被 Hub 取回。原始委托人由 Hub 台账 `client_json`、Hub 信息由
+  `guild_json` 负责。
+- `quest` 正文自己包含回报纪律（review/unattended 之类的文字）；协议不再有 `mode`
+  字段，也没有 `selection`。调用方要把“完成后先给谁确认/是否立即回报”写进需求正文。
 - `permission` 是请求提示，不是授权。目标节点返回的 `permission` 才是实际授予值。
 - 带 `files` 时，调用方必须先把字节 `POST /blobs` 到 Hub；Hub 在转发前把字节推到目标
   节点。任一 digest 在 Hub 缺失返回 `409 blob-missing`；目标节点缺失返回同样错误。
@@ -280,7 +275,7 @@ nonce 或密钥内容。可能的 `error` 文案：
 
 ```json
 // append
-{ "sessionId": "session-…", "message": "继续，把第 3 版也渲出来", "round": 2, "mode": "review", "files": [] }
+{ "sessionId": "session-…", "message": "继续，把第 3 版也渲出来", "round": 2, "files": [] }
 // resume
 { "sessionId": "session-…" }
 // cancel

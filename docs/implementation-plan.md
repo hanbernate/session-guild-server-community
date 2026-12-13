@@ -8,7 +8,7 @@
 - [x] Gradle 多模块、wrapper、版本目录
 - [x] `guild-api`：HTTP 端点接口（Swagger 注解）+ wire record + orchestrator 接口
 - [x] `guild-api`：`GuildPrincipal`、`GuildException`、Ed25519 canonical/sign/verify
-- [x] `guild-api` 20 个测试，含 Spring WebFlux 映射、`@RequestAttribute` 继承与单 header 鉴权串验证
+- [x] `guild-api` 19 个测试，含 Spring WebFlux 映射、`@RequestAttribute` 继承与单 header 鉴权串验证
 - [x] OpenAPI v1 静态契约
 - [x] 社区版包骨架、`application.yml`、基线 DDL
 - [x] Dockerfile / Compose / 数据卷 / 非 root
@@ -90,8 +90,8 @@
 - 目标 201 → Hub 201 且台账 `IN_PROGRESS`；
 - 目标 500/超时 → Hub 502/504，台账 `FAILED`，同 id 可重试；
 - 目标已接受但响应丢失（fake 返回超时，随后 status 可见）→ 重试幂等；
-- Hub 用认证 principal 记录 origin，转发时 `initiator.nodeId` 改写为 Hub，并带
-  `initiator.origin` 展示字段；不能直接把请求体的 `initiator` 透传（可被伪造）。
+- Hub 用认证 principal 填充 `client`（原始委托人），转发时把 `guild` 设为 Hub 自身；
+  不能直接信任请求体里的 `client.nodeId` / `guild.nodeId`。
 
 验收：插件把 Hub 当 peer，`guild_list_workspaces` 能看到按调用方过滤的工作区；新客户端能从 `nodes` 拿到公钥，
 `guild_publish_quest` 能在 fake/真实 worker 上建会话。

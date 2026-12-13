@@ -2,7 +2,6 @@ package io.github.hanbernate.guild.api.web.response;
 
 import io.github.hanbernate.guild.api.GuildIds;
 import io.github.hanbernate.guild.api.GuildProtocol;
-import io.github.hanbernate.guild.api.model.QuestMode;
 import io.github.hanbernate.guild.api.web.FileDescriptor;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -35,9 +34,6 @@ public class PublishQuestResponse {
 
     @Schema(description = "Preset actually granted by the target")
     private String permission;
-
-    @Schema(description = "Effective reporting discipline", allowableValues = {"review", "unattended"})
-    private String mode = QuestMode.REVIEW.wireValue();
 
     @Schema(description = "Files staged into the contractor session")
     private List<FileDescriptor> files = new ArrayList<>();
@@ -114,14 +110,6 @@ public class PublishQuestResponse {
 
     public void setPermission(String permission) {
         this.permission = GuildIds.blankToNull(permission);
-    }
-
-    public String getMode() {
-        return mode;
-    }
-
-    public void setMode(String mode) {
-        this.mode = QuestMode.normalizeOrDefault(mode);
     }
 
     public List<FileDescriptor> getFiles() {

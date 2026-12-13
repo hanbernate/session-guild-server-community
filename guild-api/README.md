@@ -11,7 +11,7 @@
 | `web/response/*` | 返回 POJO 与 SSE payload（普通 JavaBean，不用 record） |
 | `web/FileDescriptor` | 请求和返回共用的 web DTO |
 | `orchestrator/*` | `GuildNodeOrchestrator`、`GuildQuestOrchestrator`、`GuildBlobOrchestrator`、`GuildEventOrchestrator` 及聚合 `GuildOrchestrator` |
-| `model` | `GuildPrincipal`、`BlobContent`、`QuestMode`、`QuestStatus`、`QuestOutcome`、`GuildEventType`、`WorkspaceKey` |
+| `model` | `GuildPrincipal`、`BlobContent`、`QuestStatus`、`QuestOutcome`、`GuildEventType`、`WorkspaceKey` |
 | `error` | `GuildErrorCode`、`GuildException` |
 | `auth` | `GuildAuthToken`、`GuildCanonicalRequest`、`GuildSignatures`（JDK Ed25519；两个鉴权头） |
 | `resources/openapi/guild-control-v1.yaml` | 审阅用静态契约；运行时文档由 Swagger 注解生成 |
@@ -77,7 +77,7 @@ dependencies {
 - `web/request` / `web/response` 全部请求/返回 POJO、枚举、错误码；
 - orchestrator 接口与一个可编译的假实现；
 - Ed25519 canonical request / sign / verify / key 解析；
-- 20 个测试，包含 Spring WebFlux 映射、`@RequestAttribute` 继承与单 header 鉴权串验证。
+- 19 个测试，包含 Spring WebFlux 映射、`@RequestAttribute` 继承与单 header 鉴权串验证。
 
 `guild-server-community` 的 `GuildControlController` 与
 `CommunityGuildOrchestrator` 是下一步实现，不在本模块。

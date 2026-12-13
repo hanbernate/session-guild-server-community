@@ -129,10 +129,10 @@ paths:
         content returns the first result with `duplicate: true`; different
         content returns `409 conflict`.
 
-        The forwarded `initiator.nodeId` is the hub, not the original origin:
+        The forwarded `guild.nodeId` is the hub, not the original origin:
         the target stores report files under that node's blob namespace and
-        only that node can download them. The original origin travels in the
-        optional `initiator.origin` field and in the hub ledger.
+        only that node can download them. The original delegator travels in
+        `client` and in the hub ledger.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
         - $ref: "#/components/parameters/GuildAuth"
@@ -241,7 +241,7 @@ paths:
       summary: Deliver a follow-up or open the next round
       description: |
         The hub forwards the message to the target session. `round` is the
-        round being opened; `mode` defaults to the quest's original mode.
+        round being opened.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
         - $ref: "#/components/parameters/GuildAuth"
@@ -668,50 +668,42 @@ components:
           items:
             $ref: "#/components/schemas/Workspace"
 
-    Selection:
+    Client:
       type: object
-      description: Per-session model selection; never changes the deployment default.
+      description: Original delegator; the hub fills node fields from its authenticated principal.
       properties:
-        provider:
+        nodeId:
           type: string
-        model:
+        nodeName:
           type: string
-        reasoning_effort:
+        description:
           type: string
-
-    ClientRef:
-      type: object
-      properties:
+          description: Free-form delegator description.
         sessionId:
           type: string
         title:
           type: string
 
-    Initiator:
+    GuildInfo:
       type: object
       required: [nodeId]
+      description: |
+        Guild server that relayed the quest. On the wire to a worker this is the
+        hub; the target stores report blobs under this node's peer namespace.
       properties:
         nodeId:
           type: string
-          description: |
-            Inbound from an origin this is the caller's node id. When the hub
-            forwards to a worker it rewrites this to the hub node id, because
-            the target stores report blobs under this peer's namespace and only
-            the hub can fetch them. The original origin travels in `origin` and
-            in the hub ledger.
         nodeName:
           type: string
         description:
           type: string
-          description: Free-form node description.
-        origin:
-          type: object
-          description: Hub extension; ignored by the existing plugin.
-          properties:
-            nodeId:
-              type: string
-            nodeName:
-              type: string
+          description: Free-form guild description.
+        publicKey:
+          type: string
+          description: base64url SPKI DER public key.
+        fingerprint:
+          type: string
+          description: base64url SHA-256 fingerprint of the SPKI key.
 
     FileDescriptor:
       type: object
@@ -766,17 +758,13 @@ components:
           type: string
           minLength: 1
           maxLength: 1048576
-        mode:
-          $ref: "#/components/schemas/QuestMode"
         permission:
           type: string
           description: Requested preset hint. The target node's policy decides the grant.
-        selection:
-          $ref: "#/components/schemas/Selection"
         client:
-          $ref: "#/components/schemas/ClientRef"
-        initiator:
-          $ref: "#/components/schemas/Initiator"
+          $ref: "#/components/schemas/Client"
+        guild:
+          $ref: "#/components/schemas/GuildInfo"
         files:
           type: array
           maxItems: 1000
@@ -785,7 +773,7 @@ components:
 
     PublishQuestResponse:
       type: object
-      required: [ok, protocol, questId, sessionId, permission, mode]
+      required: [ok, protocol, questId, sessionId, permission]
       properties:
         ok:
           type: boolean
@@ -809,8 +797,6 @@ components:
               type: string
         permission:
           type: string
-        mode:
-          $ref: "#/components/schemas/QuestMode"
         files:
           type: array
           items:
@@ -821,11 +807,6 @@ components:
           type: array
           items:
             type: string
-
-    QuestMode:
-      type: string
-      enum: [review, unattended]
-      default: review
 
     QuestOutcome:
       type: string
@@ -958,8 +939,6 @@ components:
         round:
           type: integer
           minimum: 1
-        mode:
-          $ref: "#/components/schemas/QuestMode"
         files:
           type: array
           items:

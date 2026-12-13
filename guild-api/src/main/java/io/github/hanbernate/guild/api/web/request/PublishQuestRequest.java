@@ -2,7 +2,6 @@ package io.github.hanbernate.guild.api.web.request;
 
 import io.github.hanbernate.guild.api.GuildIds;
 import io.github.hanbernate.guild.api.GuildProtocol;
-import io.github.hanbernate.guild.api.model.QuestMode;
 import io.github.hanbernate.guild.api.web.FileDescriptor;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -31,21 +30,14 @@ public class PublishQuestRequest {
     @Schema(description = "Requirement text", maxLength = 1048576)
     private String quest;
 
-    @Schema(description = "Reporting discipline", allowableValues = {"review", "unattended"},
-            defaultValue = "review")
-    private String mode = QuestMode.REVIEW.wireValue();
-
     @Schema(description = "Requested preset hint; the target node decides the grant")
     private String permission;
 
-    @Schema(description = "Optional model selection for the contractor session")
-    private ModelSelection selection;
+    @Schema(description = "Original delegator information")
+    private Client client;
 
-    @Schema(description = "Initiating client session")
-    private ClientRef client;
-
-    @Schema(description = "Initiating peer")
-    private Initiator initiator;
+    @Schema(description = "Guild server information")
+    private GuildInfo guild;
 
     @Schema(description = "Files already uploaded to the target peer")
     private List<FileDescriptor> files = new ArrayList<>();
@@ -100,14 +92,6 @@ public class PublishQuestRequest {
         this.quest = GuildIds.requireNonBlank(quest, "quest");
     }
 
-    public String getMode() {
-        return mode;
-    }
-
-    public void setMode(String mode) {
-        this.mode = QuestMode.normalizeOrDefault(mode);
-    }
-
     public String getPermission() {
         return permission;
     }
@@ -116,31 +100,20 @@ public class PublishQuestRequest {
         this.permission = GuildIds.blankToNull(permission);
     }
 
-    public ModelSelection getSelection() {
-        return selection;
-    }
-
-    public void setSelection(ModelSelection selection) {
-        if (selection != null) {
-            selection.validate();
-        }
-        this.selection = selection;
-    }
-
-    public ClientRef getClient() {
+    public Client getClient() {
         return client;
     }
 
-    public void setClient(ClientRef client) {
+    public void setClient(Client client) {
         this.client = client;
     }
 
-    public Initiator getInitiator() {
-        return initiator;
+    public GuildInfo getGuild() {
+        return guild;
     }
 
-    public void setInitiator(Initiator initiator) {
-        this.initiator = initiator;
+    public void setGuild(GuildInfo guild) {
+        this.guild = guild;
     }
 
     public List<FileDescriptor> getFiles() {
@@ -149,9 +122,5 @@ public class PublishQuestRequest {
 
     public void setFiles(List<FileDescriptor> files) {
         this.files = files == null ? new ArrayList<>() : new ArrayList<>(files);
-    }
-
-    public QuestMode modeValue() {
-        return QuestMode.fromWire(mode);
     }
 }
