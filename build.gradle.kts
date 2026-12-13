@@ -3,6 +3,7 @@ import org.gradle.api.tasks.bundling.AbstractArchiveTask
 import org.gradle.api.tasks.compile.JavaCompile
 import org.gradle.api.tasks.javadoc.Javadoc
 import org.gradle.api.tasks.testing.Test
+import org.gradle.external.javadoc.StandardJavadocDocletOptions
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 
 plugins {
@@ -32,6 +33,11 @@ subprojects {
 
     tasks.withType<Javadoc>().configureEach {
         options.encoding = "UTF-8"
+        // Records intentionally document their semantics on the type and
+        // @Schema annotations; requiring @param for every component would add
+        // noise without adding information.
+        (options as StandardJavadocDocletOptions)
+            .addStringOption("Xdoclint:all,-missing", "-quiet")
     }
 
     tasks.withType<Test>().configureEach {

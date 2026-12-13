@@ -1,0 +1,27 @@
+package io.github.hanbernate.guild.api.orchestrator;
+
+import io.github.hanbernate.guild.api.control.v1.HealthResponse;
+import io.github.hanbernate.guild.api.control.v1.IdentityResponse;
+import io.github.hanbernate.guild.api.control.v1.ListWorkspacesResponse;
+import io.github.hanbernate.guild.api.model.GuildPrincipal;
+import reactor.core.publisher.Mono;
+
+/**
+ * Identity, health and workspace discovery.
+ *
+ * <p>Implementations live in the community and enterprise server modules; the
+ * HTTP adapter only translates the DTOs. Errors use
+ * {@link io.github.hanbernate.guild.api.error.GuildException}.</p>
+ */
+public interface GuildNodeOrchestrator {
+
+    Mono<IdentityResponse> identity();
+
+    Mono<HealthResponse> health(GuildPrincipal caller);
+
+    /**
+     * @param nodeIdFilter optional worker node id; {@code null} means all
+     *                     online workers visible to the caller
+     */
+    Mono<ListWorkspacesResponse> listWorkspaces(GuildPrincipal caller, String nodeIdFilter);
+}

@@ -9,14 +9,17 @@ Hub 是现有 `dsh-session-guild` 插件的一个受信 peer：它聚合多个 w
 发起节点。执行永远发生在 DSH 节点上。
 
 ```text
-adapter/in/web        ← /guild-remote/v1、SSE、管理面
+adapter/in/web        ← GuildControlController implements GuildControlApi
 adapter/in/security   ← Ed25519 验签、nonce、principal
-application/service   ← 用例编排、事务边界
+application/orchestrator ← CommunityGuildOrchestrator implements GuildOrchestrator
 domain                ← 模型、端口、状态机（不依赖 Spring）
 adapter/out/persistence ← R2DBC H2
 adapter/out/node      ← WebClient + SSE 链路
 adapter/out/blob      ← 内容寻址文件存储
 ```
+
+`GuildControlApi` 和 `GuildOrchestrator` 都在 `guild-api`；本模块只负责实现，
+不重复定义 HTTP 路径、Swagger 文档或 wire record。
 
 ## 构建
 
@@ -26,7 +29,8 @@ java -jar build/libs/guild-server-community.jar
 ```
 
 当前没有业务类，`bootJar` 只验证构建契约；启动会因缺少
-`GuildServerApplication` 而失败。第一个切片会补上入口。
+`GuildServerApplication` 而失败。第一个切片会补上入口、控制器和社区版
+orchestrator。
 
 ## 配置
 

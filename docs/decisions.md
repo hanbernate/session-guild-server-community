@@ -71,6 +71,9 @@ Hub 使用 Ed25519 请求签名；公钥来自 `guild_node`。nonce 落 `guild_n
 
 ## ADR-005：`guild-api` 零运行时依赖
 
+> **Superseded by ADR-014.** 本文保留为历史记录；0.0.x 起 `guild-api` 持有 HTTP
+> 接口、Swagger 注解和 orchestrator 契约，已不再零依赖。
+
 **Context**  
 社区版与企业版共享协议。如果 `guild-api` 依赖 Spring/Jackson，企业版就被绑定到同一
 框架和版本，升级互相牵制。
@@ -201,14 +204,16 @@ Hub 聚合多个节点的工作区，但插件只把 workspace 当作一个字�
 
 ## ADR-013：转发时 `initiator.nodeId` 用 Hub，而不是原始 origin
 
-**Context**  
+**Context**
+
 目标节点收到 publish 后，用 `body.initiator.nodeId` 写 `record.remote.peer`；远程
 `guild_report` 又把报告文件存在这个 peer 的 blob 命名空间里，只有该 peer 能下载。
 如果 Hub 转发时保留原始 origin id，目标会把文件存在 origin 名下，Hub 用自己的凭据
 下载不到；让 origin 绕过 Hub 去目标下载又破坏了中继和 NAT 假设。目标节点的
 `/blobs` 只允许调用方下载自己命名空间，没有“代取”接口。
 
-**Decision**  
+**Decision**
+
 转发时把 `initiator.nodeId` 设为 Hub 的 node id，`nodeName` 写“origin 名（经 Hub）”，
 并可选带 `origin` 字段。目标节点因此把报告文件存在 Hub 命名空间，Hub 可以取回。
 原始 origin、client session、Hub 转发关系存 Hub 台账；origin 维度的授权由 Hub ACL
@@ -222,3 +227,38 @@ Hub 聚合多个节点的工作区，但插件只把 workspace 当作一个字�
 - Hub 成为更强的信任单点：它的私钥泄露等于所有 origin 的身份被冒用。密钥保护、轮换
   和撤销流程必须按最高级别对待。
 - 会话展示仍能看到来源名称；审计以 Hub 台账的 `(origin_node_id, quest_id)` 为准。
+
+## ADR-014：HTTP 端点与 orchestrator 接口都放在 `guild-api`
+
+**Context**
+
+两个 edition 必须暴露同一套 HTTP 端点，Swagger 文档也不能各写一份；同时它们又要用
+不同的方式实现用例（社区版单机 H2 + 中继，企业版多租户/外部存储/不同鉴权）。
+QuantTrade 的分层是 Controller → 具体 Orchestrator；如果照搬具体类，两个 edition
+无法共享端点契约，也容易漂移。
+
+**Decision**
+
+`guild-api` 持有：
+
+1. `GuildControlApi`：Spring WebFlux 端点接口，方法上带 `@GetMapping`/`@PostMapping`、
+   参数绑定和 Swagger 注解；
+2. 请求/响应 record 与枚举；
+3. `GuildNodeOrchestrator`、`GuildQuestOrchestrator`、`GuildBlobOrchestrator`、
+   `GuildEventOrchestrator` 及聚合 `GuildOrchestrator` 接口；
+4. `GuildPrincipal`、`GuildException` 和 Ed25519 协议工具。
+
+每个 edition 提供 `@RestController implements GuildControlApi` 和
+`implements GuildOrchestrator` 两个实现；控制器只做 HTTP 适配，orchestrator 承担
+用例编排。`guild-api` 依赖 `spring-webflux` 与 `swagger-annotations-jakarta`，但
+不依赖 Boot server、R2DBC 或任何 edition 的实现。
+
+**Consequences**
+
+- 两个 edition 的 HTTP 表面和 Swagger 文档天然一致；差异被收敛到 orchestrator 实现。
+- API 模块不再是“零依赖纯协议”；代价是绑定 Spring WebFlux 注解。这与“server 只用
+  WebFlux”的技术选型一致，企业版换 Web 栈才需要重新评估。
+- 控制器实现可以极薄；映射与参数注解从接口继承，`GuildControlApiBindingTest` 已
+  验证 `@RequestMapping` 与 `@RequestAttribute` 的继承。
+- wire record 仍是 JSON 的直接投影；Swagger 注解不改变序列化形状。
+- 静态 OpenAPI YAML 与注解需要保持同步；下一步用 Springdoc 生成结果做契约 diff。

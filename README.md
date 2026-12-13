@@ -3,8 +3,10 @@
 `dsh-session-guild` 的独立服务端社区版。它把多台 DSH 节点组织成一个公会：
 节点登记、工作区聚合、委托中继、报告回传与离线对账都在这里完成。
 
-> **当前状态：架构骨架（0.1.0-SNAPSHOT），尚无 Java 业务代码。**
-> 多模块 Gradle、协议契约、数据库基线、Docker/Compose、运维文档已就位；
+> **当前状态：0.0.x 已落地 `guild-api`。**
+> `guild-api` 提供 HTTP 端点接口（Swagger 注解）、wire record、Ed25519 工具和
+> orchestrator 接口；`guild-server-community` 的业务实现尚未开始。
+> 多模块 Gradle、数据库基线、Docker/Compose、运维文档已就位；
 > 第一个可运行切片见 [docs/implementation-plan.md](docs/implementation-plan.md)。
 
 ## 它在协议里的位置
@@ -37,11 +39,11 @@ flowchart LR
 
 | 模块 | 职责 | 依赖 |
 |---|---|---|
-| `guild-api` | 社区版与企业版共享的线协议：OpenAPI、DTO/枚举包、错误码与常量 | **零运行时依赖** |
-| `guild-server-community` | 社区版实现：WebFlux 控制面、R2DBC/H2、节点链路、SSE、blob、Docker | Spring Boot 4、Reactor、H2 |
+| `guild-api` | 社区版与企业版共享的 HTTP 接口（Swagger）、DTO、orchestrator 接口、错误码、Ed25519 工具 | Spring WebFlux 注解、Swagger 注解；不依赖 Boot server/DB |
+| `guild-server-community` | 社区版实现：控制器 + orchestrator、WebFlux 控制面、R2DBC/H2、节点链路、SSE、blob、Docker | Spring Boot 4、Reactor、H2 |
 
-依赖方向是单向的：`guild-server-community → guild-api`。`guild-api` 不依赖 Spring，
-这样企业版可以换 Web 栈、换数据库、换鉴权，而线协议保持同一份。
+依赖方向是单向的：`guild-server-community → guild-api`。`guild-api` 定义 HTTP
+端点与 orchestrator 接口；社区版和企业版分别实现 orchestrator，控制器只做适配。
 
 ## 技术栈
 
@@ -64,7 +66,7 @@ flowchart LR
 # 1. 结构自检
 ./gradlew projects
 
-# 2. 共享协议模块（当前为空 jar + OpenAPI 资源）
+# 2. 共享 API 模块（HTTP 接口 + Swagger + orchestrator 契约）
 ./gradlew :guild-api:build
 
 # 3. 服务端可执行 jar（当前只有启动入口契约，没有业务类）
@@ -91,7 +93,7 @@ curl -s http://127.0.0.1:8080/guild-remote/v1/identity | jq
 
 ```text
 .
-├── guild-api/                       # 共享线协议（先只有 OpenAPI 与包骨架）
+├── guild-api/                       # HTTP 接口 + orchestrator + OpenAPI
 │   └── src/main/resources/openapi/  # guild-control-v1.yaml，规范来源
 ├── guild-server-community/          # 社区版服务
 │   ├── src/main/java/.../server/    # config · domain · application · adapter
@@ -112,7 +114,7 @@ curl -s http://127.0.0.1:8080/guild-remote/v1/identity | jq
 - [线协议](docs/protocol.md)：Ed25519 签名、端点、SSE、错误码、兼容规则
 - [数据模型](docs/data-model.md)：表、约束、状态机、保留策略
 - [运维](docs/operations.md)：配置、数据目录、备份恢复、密钥轮换、升级
-- [决策记录](docs/decisions.md)：为什么是中继、为什么 H2/R2DBC、为什么零依赖 api
+- [决策记录](docs/decisions.md)：为什么是中继、为什么 H2/R2DBC、为什么 HTTP 与 orchestrator 契约在 api 模块
 - [实施计划](docs/implementation-plan.md)：从骨架到可对接插件的垂直切片
 
 ## 非目标（社区版）

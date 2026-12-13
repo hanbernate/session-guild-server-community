@@ -220,17 +220,19 @@ sequenceDiagram
 
 ```text
 guild-api
-  └── control/v1      wire DTO（后续落地为 record）
-  └── model           枚举：QuestMode / QuestStatus / QuestOutcome / GuildErrorCode
-  └── error           稳定错误码
-  └── service/v1      可选：节点注册/心跳（第二阶段）
+  ├── control/v1      GuildControlApi（HTTP 映射 + Swagger 注解）+ wire record
+  ├── orchestrator    入站端口：Node / Quest / Blob / Event + GuildOrchestrator
+  ├── model           GuildPrincipal / BlobContent + wire 枚举
+  ├── error           GuildErrorCode / GuildException
+  ├── auth            canonical request + Ed25519 签名/验签
+  ├── service/v1      可选：节点注册/心跳（第二阶段）
   └── resources/openapi/guild-control-v1.yaml
 
 guild-server-community
   ├── config          属性绑定、WebFlux、R2DBC、时钟、序列化
-  ├── domain          纯模型、端口（in/out）、领域服务；不 import Spring
-  ├── application     用例编排、事务边界；依赖 domain 端口
-  ├── adapter/in      WebFlux 控制器、SSE、Ed25519 过滤器、管理面
+  ├── adapter/in/web  GuildControlController implements GuildControlApi
+  ├── application/orchestrator  CommunityGuildOrchestrator implements GuildOrchestrator
+  ├── domain          纯模型、出站端口、领域服务；不 import Spring
   ├── adapter/out     R2DBC 仓储、节点 HTTP/SSE 客户端、文件 blob、事件总线
   └── support         ID、JSON、时间、签名工具
 ```
@@ -238,20 +240,26 @@ guild-server-community
 依赖规则（用 ArchUnit 在第一个切片落地）：
 
 - `domain` 不依赖 `application` / `adapter` / `config` / Spring。
-- `application` 只依赖 `domain`，不依赖 `adapter`。
+- `application/orchestrator` 只依赖 `domain` 的端口和 `guild-api` 的契约，不依赖
+  `adapter`。
+- `adapter/in/web` 只依赖 `guild-api` 的 HTTP 接口和 orchestrator 接口，不直接访问
+  repository / relay。
 - `adapter` 可以依赖 `application` 和 `domain`，但 adapter 之间不互相调用。
-- `guild-api` 不依赖任何运行时库；服务端把 wire DTO 映射成领域对象。
+- `guild-api` 依赖 Spring WebFlux 注解和 Swagger 注解，不依赖 Boot server、数据库或
+  任一 edition 的实现；wire record 直接作为 JSON 形状。
 
 ### 4.1 包职责
 
 | 包 | 放什么 | 不放什么 |
 |---|---|---|
+| `guild-api.control.v1` | `GuildControlApi`、请求/响应 record、Swagger 元数据 | 业务规则、仓储、事务 |
+| `guild-api.orchestrator` | 各 edition 必须实现的入站用例接口 | 控制器、SQL、relay |
 | `domain.model` | `Node`、`Workspace`、`Quest`、`QuestRound`、`GuildEvent`、`BlobRef` | Jackson/Spring 注解 |
-| `domain.port.in` | `PublishQuest`、`AppendQuest`、`ResumeQuest`、`CancelQuest`、`QueryQuest`、`RegisterNode`、`ReconcileQuest` | HTTP 细节 |
+| `domain.port.in` | 内部任务端口（例如 reconcile 定时任务）；外部 HTTP 入站契约在 `guild-api.orchestrator` | HTTP 细节 |
 | `domain.port.out` | `NodeRepository`、`QuestRepository`、`EventRepository`、`BlobStore`、`NodeControlClient`、`EventPublisher`、`Clock` | SQL、WebClient |
 | `domain.service` | 状态机、幂等判定、轮次规则、归属校验 | 事务、序列化 |
-| `application.service` | 用例实现、`@Transactional`、编排多个端口 | 控制器注解 |
-| `adapter.in.web` | 路由、参数校验、错误映射、SSE 帧 | 业务规则 |
+| `application.orchestrator` | `GuildOrchestrator` 实现、事务边界、编排多个端口 | 控制器注解 |
+| `adapter.in.web` | 实现 `GuildControlApi`、错误映射、SSE 帧、blob 响应 | 业务规则 |
 | `adapter.in.security` | 签名校验 WebFilter、nonce、principal | 权限策略 |
 | `adapter.out.persistence` | R2DBC 行映射、SQL、乐观锁 | 领域判断 |
 | `adapter.out.node` | WebClient 签名请求、SSE 链路、重连 | 台账 |
@@ -264,8 +272,11 @@ guild-server-community
 
 - 一个 `WebFilter` 守护 `guild.control.path` 前缀，读取并缓存请求体后验签；只有
   `/identity` 公开放行，`/health` 也要验签（插件 doctor 依赖这一点）。
-- 控制器只做协议适配：把 wire DTO 转成 command/query，调用用例，把领域结果映射回
-  wire 形状。
+- `GuildControlController` 实现 `GuildControlApi`：映射、参数绑定和 Swagger 元数据
+  从接口继承，类上只加 `@RestController`。它把 wire DTO 交给 `GuildOrchestrator`，
+  不直接访问 repository / relay。
+- `CommunityGuildOrchestrator`（或企业版实现）实现 `GuildOrchestrator` 的四个窄接口，
+  负责事务边界、幂等和中继编排；这是两个 edition 的替换点。
 - 错误统一映射为 `{ok:false, code, error, protocol, traceId}`，HTTP 状态按
   [protocol.md](protocol.md#6-错误码与-http-状态) 的表。
 - SSE 端点是一个 `Flux<ServerSentEvent>`，订阅进程内 `EventPublisher`；每个订阅者

@@ -3,16 +3,19 @@
 目标不是“一次写完”，而是每一步都能独立验证，并且尽早与真实插件对接。每个切片都必须
 能启动、能回滚、有测试；不允许把多个切片压成一个大 PR。
 
-## 阶段 0：骨架（当前）
+## 阶段 0：骨架 + `guild-api` 契约（当前完成）
 
 - [x] Gradle 多模块、wrapper、版本目录
-- [x] `guild-api` 零依赖模块 + OpenAPI v1
+- [x] `guild-api`：HTTP 端点接口（Swagger 注解）+ wire record + orchestrator 接口
+- [x] `guild-api`：`GuildPrincipal`、`GuildException`、Ed25519 canonical/sign/verify
+- [x] `guild-api` 18 个测试，含 Spring WebFlux 映射与 `@RequestAttribute` 继承验证
+- [x] OpenAPI v1 静态契约
 - [x] 社区版包骨架、`application.yml`、基线 DDL
 - [x] Dockerfile / Compose / 数据卷 / 非 root
 - [x] 架构、协议、数据模型、运维、决策文档
 
-验收：`./gradlew projects`、`:guild-api:build`、`:guild-server-community:bootJar` 通过；
-`docker compose config` 通过。**没有 Java 业务类。**
+验收：`./gradlew projects`、`:guild-api:test`、`:guild-server-community:bootJar` 通过；
+`docker compose config` 通过。**服务端没有业务实现。**
 
 ## 阶段 1：可启动的 Foundation
 
@@ -25,15 +28,19 @@
      `ApplicationContextInitializer`/`EnvironmentPostProcessor` 做，不能等
      `CommandLineRunner`。
 4. R2DBC 迁移器 + `guild_schema_history`；启动应用 `V001`。
-5. `GET /guild-remote/v1/identity`、`/health`；actuator health。
-6. 全局错误映射骨架 + `traceId`。
+5. `GuildControlController implements GuildControlApi`，类上只加 `@RestController`；
+   `CommunityGuildOrchestrator implements GuildOrchestrator`，先实现 identity/health。
+6. `springdoc-openapi-starter-webflux-ui`，暴露 `/v3/api-docs` 与 `/swagger-ui`；
+   Swagger 注解作为运行时文档来源。
+7. 全局错误映射骨架 + `traceId`。
 
 测试：
 
 - 身份文件不存在时生成、存在时复用、权限 0600；
 - 迁移在空库上执行成功，二次启动无重复；
 - checksum 被篡改时启动失败；
-- `WebTestClient` 验证 identity/health 的 wire 形状。
+- `WebTestClient` 验证 identity/health 的 wire 形状；
+- `GuildControlApi` 的 HTTP 映射与参数注解由实现类继承。
 
 验收：`docker compose up` 后容器 healthy；`GET /identity` 返回公钥；重启后数据与身份不变。
 
@@ -51,6 +58,8 @@
 3. 静态 `guild.nodes[]` 启动导入/更新；`NodeRepository`。
 4. 管理面最小只读：`GET /api/v1/admin/nodes`（token）。
 5. 节点 `enabled/role` 校验。
+6. 认证过滤器把 `GuildPrincipal` 写入 `GuildPrincipal.ATTRIBUTE`，供
+   `GuildControlApi` 的 `@RequestAttribute` 参数读取。
 
 测试：
 
@@ -179,7 +188,7 @@
 | Web 切片 | `WebTestClient` | wire 形状、状态码、签名头 |
 | 持久化 | R2DBC H2（mem/file） | SQL、约束、乐观锁、迁移 |
 | 中继 | 本地 `HttpServer`/MockWebServer | 签名、超时、SSE、错误映射 |
-| 契约 | JSON fixtures + OpenAPI | `guild-api` 与实现不漂移 |
+| 契约 | WebTestClient + 反射 | 接口映射、参数注解、Swagger 元数据与 wire 形状不漂移 |
 | E2E | 真实插件 + 双 DSH_HOME | 端到端语义 |
 
 规则：
