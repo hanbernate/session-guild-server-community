@@ -24,6 +24,9 @@ public final class GuildIds {
     /** Workspace id inside one node, at most 128 characters. */
     public static final Pattern WORKSPACE_REMOTE_ID = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$");
 
+    /** Group id, at most 64 characters. */
+    public static final Pattern GROUP_ID = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$");
+
     /** Content digest: {@code sha256:<64 lowercase hex>}. */
     public static final Pattern DIGEST = Pattern.compile("^sha256:[a-f0-9]{64}$");
 
@@ -75,6 +78,17 @@ public final class GuildIds {
     public static String requireWorkspaceRemoteId(String value) {
         if (!isValidWorkspaceRemoteId(value)) {
             throw new IllegalArgumentException("workspace remote id must match " + WORKSPACE_REMOTE_ID.pattern());
+        }
+        return value;
+    }
+
+    public static boolean isValidGroupId(String value) {
+        return value != null && GROUP_ID.matcher(value).matches();
+    }
+
+    public static String requireGroupId(String value) {
+        if (!isValidGroupId(value)) {
+            throw new IllegalArgumentException("group id must match " + GROUP_ID.pattern());
         }
         return value;
     }

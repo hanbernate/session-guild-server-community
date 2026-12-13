@@ -78,7 +78,7 @@ dependencies {
 - `web/request` / `web/response` 全部请求/返回 POJO、枚举、错误码；
 - orchestrator 接口与一个可编译的假实现；
 - Ed25519 canonical request / sign / verify / key 解析；
-- 20 个测试，包含 Spring WebFlux 映射、`@RequestAttribute` 继承与单 header 鉴权串验证。
+- 21 个测试，包含 Spring WebFlux 映射、`@RequestAttribute` 继承与单 header 鉴权串验证。
 
 `guild-server-community` 的 `GuildControlController` 与
 `CommunityGuildOrchestrator` 是下一步实现，不在本模块。

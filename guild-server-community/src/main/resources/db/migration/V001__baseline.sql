@@ -50,12 +50,36 @@ CREATE TABLE guild_workspace (
 
 CREATE INDEX ix_guild_workspace_node ON guild_workspace (node_id, title);
 
+CREATE TABLE guild_group (
+    id              VARCHAR(64)   NOT NULL,
+    name            VARCHAR(200)  NOT NULL,
+    description     VARCHAR(2048),
+    created_at      TIMESTAMP WITH TIME ZONE NOT NULL,
+    updated_at      TIMESTAMP WITH TIME ZONE NOT NULL,
+    CONSTRAINT pk_guild_group PRIMARY KEY (id)
+);
+
+CREATE TABLE guild_group_member (
+    group_id        VARCHAR(64)   NOT NULL,
+    node_id         VARCHAR(64)   NOT NULL,
+    created_at      TIMESTAMP WITH TIME ZONE NOT NULL,
+    CONSTRAINT pk_guild_group_member PRIMARY KEY (group_id, node_id),
+    CONSTRAINT fk_guild_group_member_group FOREIGN KEY (group_id)
+        REFERENCES guild_group (id) ON DELETE CASCADE,
+    CONSTRAINT fk_guild_group_member_node FOREIGN KEY (node_id)
+        REFERENCES guild_node (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_guild_group_member_node ON guild_group_member (node_id);
+
 CREATE TABLE guild_quest (
     origin_node_id          VARCHAR(64)     NOT NULL,
     id                      VARCHAR(128)    NOT NULL,
     target_node_id          VARCHAR(64)     NOT NULL,
     target_workspace_id     VARCHAR(128)    NOT NULL,
     target_workspace_title  VARCHAR(200),
+    group_id                VARCHAR(64)     NOT NULL,
+    access_mode             VARCHAR(9)      NOT NULL DEFAULT 'rwxr-x---',
     contractor_session_id   VARCHAR(128),
     title                   VARCHAR(500),
     quest_text              VARCHAR(1048576) NOT NULL,
@@ -76,6 +100,8 @@ CREATE TABLE guild_quest (
         REFERENCES guild_node (id) ON DELETE CASCADE,
     CONSTRAINT fk_guild_quest_target FOREIGN KEY (target_node_id)
         REFERENCES guild_node (id),
+    CONSTRAINT fk_guild_quest_group FOREIGN KEY (group_id)
+        REFERENCES guild_group (id),
     CONSTRAINT ck_guild_quest_status CHECK (status IN (
         'ACCEPTED', 'DISPATCHED', 'IN_PROGRESS', 'COMPLETED', 'DECLINED', 'CANCELLED', 'FAILED'
     )),

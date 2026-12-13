@@ -76,6 +76,8 @@ class GuildControlApiBindingTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
                         {"protocol":1,"questId":"q-1","workspace":"winbox/abc","quest":"do it",
+                         "group":"render-team",
+                         "access":{"owner":"rwx","group":"r-x","other":"---"},
                          "client":{"nodeId":"hub-dev","sessionId":"session-1","title":"Client"},
                          "guild":{"nodeId":"guild-hub","nodeName":"Hub","description":"hub"},
                          "files":[{"digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","name":"x","bytes":1}]}
@@ -157,6 +159,8 @@ class GuildControlApiBindingTest {
             assertEquals("q-1", request.getQuestId());
             assertEquals("hub-dev", request.getClient().getNodeId());
             assertEquals("guild-hub", request.getGuild().getNodeId());
+            assertEquals("render-team", request.getGroup());
+            assertEquals("750", request.getAccess().mode());
             assertEquals(1, request.getFiles().size());
 
             WorkspaceRef workspace = new WorkspaceRef();
@@ -169,6 +173,8 @@ class GuildControlApiBindingTest {
             response.setTitle("title");
             response.setWorkspace(workspace);
             response.setPermission("workspace-write");
+            response.setGroup(request.getGroup());
+            response.setAccess(request.getAccess());
             response.setFiles(request.getFiles());
             response.setDuplicate(false);
             response.setNotes(List.of());

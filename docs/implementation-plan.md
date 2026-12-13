@@ -8,7 +8,7 @@
 - [x] Gradle 多模块、wrapper、版本目录
 - [x] `guild-api`：HTTP 端点接口（Swagger 注解）+ wire record + orchestrator 接口
 - [x] `guild-api`：`GuildPrincipal`、`GuildException`、Ed25519 canonical/sign/verify
-- [x] `guild-api` 20 个测试，含 Spring WebFlux 映射、`@RequestAttribute` 继承与单 header 鉴权串验证
+- [x] `guild-api` 21 个测试，含 Spring WebFlux 映射、`@RequestAttribute` 继承与单 header 鉴权串验证
 - [x] OpenAPI v1 静态契约
 - [x] 社区版包骨架、`application.yml`、基线 DDL
 - [x] Dockerfile / Compose / 数据卷 / 非 root
@@ -77,23 +77,24 @@
 交付：
 
 1. `POST /availableNodes`：按认证调用方返回其信任的在线 worker，`workspaces` 嵌套在节点里；请求带 jsonbom 树，按需返回字段。
-2. `NodeControlClient`：WebClient + Hub 签名 + 超时 + 错误映射。
-3. `POST /quests/publish`：校验、幂等、落台账、通过 SSE 下发任务。
-4. `GET /quests/{id}` 的本地台账视图。
-5. 启动时对 `ACCEPTED` 超时项做一次对账。
+2. `guild_group` / `guild_group_member` + `PublishQuestRequest.group/access`：默认 750，owner rwx / group r-x / other ---；server 按端点校验 r/w/x。
+3. `POST /quests/publish`：校验、幂等、落台账、通过 worker 的 SSE 链路下发 `task.assigned`。
+4. `POST /quests`：jsonbom 查询，替代旧批量对账。
+5. `GET /quests/{id}` 的本地台账视图。
+6. 启动时对已下发但未确认的项做一次对账。
 
 测试：
 
-- 两个 fake worker 的工作区聚合与过滤；不同调用方看到不同的 `nodes` / `workspaces`；
+- 两个 fake worker 的工作区聚合与过滤；不同调用方看到不同的节点树；
 - 同 questId 同/不同 hash 的 200/409；
-- 目标 201 → Hub 201 且台账 `IN_PROGRESS`；
-- 目标 500/超时 → Hub 502/504，台账 `FAILED`，同 id 可重试；
-- 目标已接受但响应丢失（fake 返回超时，随后 status 可见）→ 重试幂等；
-- Hub 用认证 principal 填充 `client`（原始委托人），转发时把 `guild` 设为 Hub 自身；
-  不能直接信任请求体里的 `client.nodeId` / `guild.nodeId`。
+- publish 指定 `group` 和 `access`，默认 750；owner/group/other 的 r/w/x 校验；
+- task.assigned 可重发，worker 按 questId + round 幂等；
+- server 用认证 principal 填充 `client`（原始委托人），`guild` 是 server 自身；
+  不能直接信任请求体里的 `client.nodeId` / `guild.nodeId`；
+- `POST /quests` 的 jsonbom 只返回请求字段，`questIds`/`limit` 有上限。
 
-验收：插件把 Hub 当 peer，`guild_list_workspaces` 能看到按调用方过滤的工作区；新客户端能从 `nodes` 拿到公钥，
-`guild_publish_quest` 能在 fake/真实 worker 上建会话。
+验收：`POST /availableNodes` 能看到按调用方过滤的节点/工作区；`guild_publish_quest` 能通过 SSE 在 worker 上建会话；
+`POST /quests` 能按需返回状态；ACL 默认 750 生效。
 
 ## 阶段 4：节点链路与报告回传
 

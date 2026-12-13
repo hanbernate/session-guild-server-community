@@ -105,6 +105,16 @@ erDiagram
 - 节点离线时保留快照，但 `/availableNodes` 只返回在线节点；管理员可查全量。
 - `title` 只用于展示，不参与路由。
 
+### `guild_group` / `guild_group_member`
+
+ACL 受众组。组本身不含执行节点池语义；`guild_quest.group_id` 指向它。
+
+| 表 | 列 | 说明 |
+|---|---|---|
+| `guild_group` | `id` | 组 id |
+| | `name` / `description` | 展示信息 |
+| `guild_group_member` | `group_id` / `node_id` | 组成员；只决定 ACL，不决定路由 |
+
 ### `guild_quest`
 
 委托主表。主键是 `(origin_node_id, id)`，因为 `questId` 只保证在发起节点内唯一。
@@ -115,6 +125,8 @@ erDiagram
 | `id` | 插件生成的 `q-xxxxxxxx` |
 | `target_node_id` | 路由到的 worker |
 | `target_workspace_id` | worker 内部 workspace id（不含 `nodeId/`） |
+| `group_id` | 接收 ACL 组 |
+| `access_mode` | 任务 ACL，9 字符 `rwxr-x---`，默认 `rwxr-x---`（750） |
 | `contractor_session_id` | 目标节点创建成功后的 Session id；转发前为空 |
 | `title` | 展示标题 |
 | `quest_text` | 需求正文，原样保存，用于重试与审计 |

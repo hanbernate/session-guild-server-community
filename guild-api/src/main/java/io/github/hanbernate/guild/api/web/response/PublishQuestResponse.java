@@ -3,6 +3,7 @@ package io.github.hanbernate.guild.api.web.response;
 import io.github.hanbernate.guild.api.GuildIds;
 import io.github.hanbernate.guild.api.GuildProtocol;
 import io.github.hanbernate.guild.api.web.FileDescriptor;
+import io.github.hanbernate.guild.api.web.QuestAccess;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.ArrayList;
@@ -31,6 +32,12 @@ public class PublishQuestResponse {
 
     @Schema(description = "Target workspace")
     private WorkspaceRef workspace;
+
+    @Schema(description = "Receiving group")
+    private String group;
+
+    @Schema(description = "Effective quest ACL")
+    private QuestAccess access;
 
     @Schema(description = "Preset actually granted by the target")
     private String permission;
@@ -102,6 +109,22 @@ public class PublishQuestResponse {
             throw new IllegalArgumentException("workspace must not be null");
         }
         this.workspace = workspace;
+    }
+
+    public String getGroup() {
+        return group;
+    }
+
+    public void setGroup(String group) {
+        this.group = group;
+    }
+
+    public QuestAccess getAccess() {
+        return access;
+    }
+
+    public void setAccess(QuestAccess access) {
+        this.access = access;
     }
 
     public String getPermission() {

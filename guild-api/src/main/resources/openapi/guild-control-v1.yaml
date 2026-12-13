@@ -651,7 +651,7 @@ components:
 
     PublishQuestRequest:
       type: object
-      required: [questId, workspace, quest]
+      required: [questId, workspace, quest, group]
       properties:
         protocol:
           type: integer
@@ -662,7 +662,7 @@ components:
           pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
         workspace:
           type: string
-          description: Workspace id returned by `GET /workspaces`, or a unique title.
+          description: Workspace id returned by `POST /availableNodes`, or a unique title.
         title:
           type: string
           maxLength: 500
@@ -670,6 +670,12 @@ components:
           type: string
           minLength: 1
           maxLength: 1048576
+        group:
+          type: string
+          description: Receiving ACL group; members get the group bits.
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        access:
+          $ref: "#/components/schemas/QuestAccess"
         permission:
           type: string
           description: Requested preset hint. The target node's policy decides the grant.
@@ -709,6 +715,10 @@ components:
               type: string
         permission:
           type: string
+        group:
+          type: string
+        access:
+          $ref: "#/components/schemas/QuestAccess"
         files:
           type: array
           items:
@@ -731,6 +741,27 @@ components:
         The plugin's three visible states. The hub's internal ledger also has
         `accepted`, `dispatched`, `cancelled` and `failed`; those are mapped to
         `in_progress` (or an error response) on this route.
+
+    QuestAccess:
+      type: object
+      description: Quest ACL; owner/group/other x read/write/complete. Default 750.
+      properties:
+        owner:
+          type: string
+          pattern: "^[r-][w-][x-]$"
+          default: rwx
+        group:
+          type: string
+          pattern: "^[r-][w-][x-]$"
+          default: r-x
+        other:
+          type: string
+          pattern: "^[r-][w-][x-]$"
+          default: '---'
+      example:
+        owner: rwx
+        group: r-x
+        other: '---'
 
     QuestStatusResponse:
       type: object
@@ -765,6 +796,10 @@ components:
             $ref: "#/components/schemas/FileDescriptor"
         title:
           type: string
+        group:
+          type: string
+        access:
+          $ref: "#/components/schemas/QuestAccess"
         archived:
           type: boolean
         running:

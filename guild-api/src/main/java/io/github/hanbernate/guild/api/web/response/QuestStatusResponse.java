@@ -5,6 +5,7 @@ import io.github.hanbernate.guild.api.GuildProtocol;
 import io.github.hanbernate.guild.api.model.QuestOutcome;
 import io.github.hanbernate.guild.api.model.QuestStatus;
 import io.github.hanbernate.guild.api.web.FileDescriptor;
+import io.github.hanbernate.guild.api.web.QuestAccess;
 import io.github.hanbernate.jsonbom.api.BomMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -62,6 +63,14 @@ public class QuestStatusResponse {
     @Schema(description = "Contractor session title")
     @BomMapping("title")
     private String title;
+
+    @Schema(description = "Receiving group")
+    @BomMapping("group")
+    private String group;
+
+    @Schema(description = "Quest ACL")
+    @BomMapping("access")
+    private QuestAccess access;
 
     @Schema(description = "Whether the contractor session is archived")
     @BomMapping("archived")
@@ -193,6 +202,22 @@ public class QuestStatusResponse {
 
     public String getTitle() {
         return title;
+    }
+
+    public String getGroup() {
+        return group;
+    }
+
+    public void setGroup(String group) {
+        this.group = group;
+    }
+
+    public QuestAccess getAccess() {
+        return access;
+    }
+
+    public void setAccess(QuestAccess access) {
+        this.access = access;
     }
 
     public void setTitle(String title) {

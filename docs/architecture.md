@@ -87,6 +87,25 @@ guild-server SSE 端点，不需要 server 公钥；服务端只保存插件公�
 到伪造 server 的情况。TLS 不在本服务实现，由外层 nginx/反代终止；服务端只监听内网
 HTTP。
 
+### 2.3 任务 ACL
+
+publish 指定接收 `group`，任务再带一份类似 chmod 的 ACL：
+
+```text
+owner  group  other
+ rwx    r-x    ---   = 750
+```
+
+- `owner`：发布者，由认证 principal 决定；
+- `group`：`guild_group_member` 里的节点；只决定 ACL 受众，不改变单目标路由；
+- `other`：其他已认证节点；
+- `r`：读正文、状态、报告、事件；
+- `w`：追加/steer、取消；不能改写已发布正文；
+- `x`：领取/执行/提交完成或拒绝报告。
+
+默认 `750`。`access` 与目标机器的 `permission`（sandbox preset）是两套独立概念。
+server 在每个端点按主体和动作校验；`other` 默认无权限，避免任务泄露。
+
 ## 3. 请求链路
 
 ### 3.1 启动与节点链路

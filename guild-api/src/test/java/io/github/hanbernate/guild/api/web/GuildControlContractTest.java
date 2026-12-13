@@ -55,6 +55,8 @@ class GuildControlContractTest {
         request.setQuest("render the third shot");
 
         assertEquals(1, request.getProtocol());
+        assertEquals("750", request.getAccess().mode());
+        assertEquals("rwxr-x---", request.getAccess().symbolic());
         assertTrue(request.getFiles().isEmpty());
     }
 
@@ -65,11 +67,24 @@ class GuildControlContractTest {
         assertThrows(IllegalArgumentException.class, () -> request.setQuestId("bad id"));
         assertThrows(IllegalArgumentException.class, () -> request.setQuest(" "));
         assertThrows(IllegalArgumentException.class, () -> request.setWorkspace(" "));
+        assertThrows(IllegalArgumentException.class, () -> request.setGroup("bad group"));
 
         FileDescriptor file = new FileDescriptor();
         assertThrows(IllegalArgumentException.class, () -> file.setDigest("sha256:ABC"));
         assertThrows(IllegalArgumentException.class, () -> file.setName(" "));
         assertThrows(IllegalArgumentException.class, () -> file.setBytes(-1));
+    }
+
+    @Test
+    void questAccessParsesChmodModes() {
+        assertEquals("750", QuestAccess.fromMode("750").mode());
+        assertEquals("rwxr-x---", QuestAccess.fromMode("0750").symbolic());
+        assertEquals("rwxr-x---", QuestAccess.fromMode("rwxr-x---").symbolic());
+        assertTrue(QuestAccess.default750().allows("owner", 'w'));
+        assertTrue(QuestAccess.default750().allows("group", 'x'));
+        assertFalse(QuestAccess.default750().allows("group", 'w'));
+        assertFalse(QuestAccess.default750().allows("other", 'r'));
+        assertThrows(IllegalArgumentException.class, () -> QuestAccess.fromMode("888"));
     }
 
     @Test

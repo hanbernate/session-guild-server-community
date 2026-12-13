@@ -210,6 +210,8 @@ nonce 或密钥内容。可能的 `error` 文案：
   "workspace": "winbox/6b0e6f0e-…",
   "title": "补一版渲染脚本",
   "quest": "……需求正文（含回报纪律）……",
+  "group": "render-team",
+  "access": { "owner": "rwx", "group": "r-x", "other": "---" },
   "permission": "workspace-write",
   "client": {
     "nodeId": "hub-dev",
@@ -261,7 +263,13 @@ nonce 或密钥内容。可能的 `error` 文案：
   原始委托人由 `client_json`、guild 信息由 `guild_json` 负责。
 - `quest` 正文自己包含回报纪律（review/unattended 之类的文字）；协议不再有 `mode`
   字段，也没有 `selection`。调用方要把“完成后先给谁确认/是否立即回报”写进需求正文。
-- `permission` 是请求提示，不是授权。目标节点返回的 `permission` 才是实际授予值。
+- `group` 是 ACL 受众；`workspace` 仍是执行目标。group 不是 worker 池，不会改变“一个任务一个目标节点”。
+- `access` 是任务级 ACL，三个主体 `owner` / `group` / `other`，三个动作 `r` / `w` / `x`：
+  - `read`：读正文、状态、报告、事件；
+  - `write`：追加/steer、取消；不允许改写已发布正文；
+  - `complete`：领取/执行/提交完成或拒绝报告。
+  默认 `750`：owner `rwx`，group `r-x`，other `---`。owner 由认证 principal 决定，不能自报。
+- `permission` 是目标机器的 sandbox preset，不是任务 ACL；两者独立。
 - 带 `files` 时，调用方先把字节 `POST /blobs` 到 server；任务事件只带 digest/name/bytes，
   worker 再按需从 server 下载。任一 digest 缺失返回 `409 blob-missing`。
 - Hub 扩展字段 `relay` 可忽略；插件不会因为它改变行为。

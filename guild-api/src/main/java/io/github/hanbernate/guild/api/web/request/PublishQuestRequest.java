@@ -3,6 +3,7 @@ package io.github.hanbernate.guild.api.web.request;
 import io.github.hanbernate.guild.api.GuildIds;
 import io.github.hanbernate.guild.api.GuildProtocol;
 import io.github.hanbernate.guild.api.web.FileDescriptor;
+import io.github.hanbernate.guild.api.web.QuestAccess;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.ArrayList;
@@ -30,7 +31,13 @@ public class PublishQuestRequest {
     @Schema(description = "Requirement text", maxLength = 1048576)
     private String quest;
 
-    @Schema(description = "Requested preset hint; the target node decides the grant")
+    @Schema(description = "Receiving group id; members get the group ACL bits")
+    private String group;
+
+    @Schema(description = "Quest ACL (owner/group/other x read/write/complete); default 750")
+    private QuestAccess access = QuestAccess.default750();
+
+    @Schema(description = "Sandbox preset hint; the target node decides the execution grant")
     private String permission;
 
     @Schema(description = "Original delegator information")
@@ -90,6 +97,22 @@ public class PublishQuestRequest {
 
     public void setQuest(String quest) {
         this.quest = GuildIds.requireNonBlank(quest, "quest");
+    }
+
+    public String getGroup() {
+        return group;
+    }
+
+    public void setGroup(String group) {
+        this.group = GuildIds.requireGroupId(group);
+    }
+
+    public QuestAccess getAccess() {
+        return access;
+    }
+
+    public void setAccess(QuestAccess access) {
+        this.access = access == null ? QuestAccess.default750() : access;
     }
 
     public String getPermission() {
