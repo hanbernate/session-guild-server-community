@@ -8,7 +8,7 @@
 - [x] Gradle 多模块、wrapper、版本目录
 - [x] `guild-api`：HTTP 端点接口（Swagger 注解）+ wire record + orchestrator 接口
 - [x] `guild-api`：`GuildPrincipal`、`GuildException`、Ed25519 canonical/sign/verify
-- [x] `guild-api` 18 个测试，含 Spring WebFlux 映射与 `@RequestAttribute` 继承验证
+- [x] `guild-api` 20 个测试，含 Spring WebFlux 映射、`@RequestAttribute` 继承与单 header 鉴权串验证
 - [x] OpenAPI v1 静态契约
 - [x] 社区版包骨架、`application.yml`、基线 DDL
 - [x] Dockerfile / Compose / 数据卷 / 非 root
@@ -48,11 +48,11 @@
 
 交付：
 
-1. 签名 WebFilter：缓存 body、校验头、查节点、时间窗、nonce、Ed25519。
+1. 签名 WebFilter：缓存 body，读 `X-Guild-Node` / `X-Guild-Auth`，解析鉴权串里的 timestamp/nonce/fingerprint/signature，查节点并验签。
    - 用 `ServerWebExchangeUtils` 缓存**原始字节**并装饰请求，控制器仍能读 body；
      不要用 ObjectMapper 重新序列化后验签。
    - `/blobs` 上传/下载不缓存 body：按空 body 验签后直接流式处理。
-   - 先校验时间戳/公钥/签名，再插 nonce，避免无效请求污染 nonce 表。
+   - 先解析并校验 token 的时间戳/fingerprint/签名，再插 nonce，避免无效请求污染 nonce 表。
    - canonical path 用 **raw path + raw query**（不解码）；URL 解码后再拼会让签名对不上。
 2. `guild_nonce` 插入/清理；失败 fail closed。
 3. 静态 `guild.nodes[]` 启动导入/更新；`NodeRepository`。
@@ -63,7 +63,7 @@
 
 测试：
 
-- 正确签名 200；错 key、过期 timestamp、重复 nonce、未注册节点 401；
+- 正确鉴权串 200；坏 token、错 fingerprint、过期 timestamp、重复 nonce、未注册节点 401；
 - body 为空/GET 的 canonical 哈希；
 - 静态目录重复 id 启动失败；
 - 并发同 nonce 只有一个成功；

@@ -59,14 +59,15 @@ import reactor.core.publisher.Mono;
         name = GuildControlApi.SECURITY_SCHEME,
         type = SecuritySchemeType.APIKEY,
         in = SecuritySchemeIn.HEADER,
-        paramName = GuildHeaders.SIGNATURE,
-        description = "Ed25519 signature over the canonical request. Companion headers: "
-                + "X-Guild-Node, X-Guild-Key, X-Guild-Timestamp and X-Guild-Nonce."
+        paramName = GuildHeaders.AUTH,
+        description = "Opaque Ed25519 credential: "
+                + "v1.<timestamp>.<nonce>.<key-fingerprint>.<signature>. "
+                + "The only companion header is X-Guild-Node."
 )
 @RequestMapping(GuildProtocol.CONTROL_PATH)
 public interface GuildControlApi {
 
-    String SECURITY_SCHEME = "GuildNodeSignature";
+    String SECURITY_SCHEME = "GuildAuth";
 
     @Operation(
             operationId = "getIdentity",

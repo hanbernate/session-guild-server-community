@@ -106,6 +106,73 @@ class GuildSignaturesTest {
                 () -> new GuildCanonicalRequest("GET", "", 1L, "n", "h"));
     }
 
+    @Test
+    void singleHeaderTokenRoundTrips() throws Exception {
+        KeyPair pair = keyPair();
+        String fingerprint = GuildSignatures.fingerprint(pair.getPublic());
+        GuildAuthToken token = GuildSignatures.issueToken(
+                pair.getPrivate(),
+                fingerprint,
+                "POST",
+                "/guild-remote/v1/quests",
+                BODY,
+                1_760_000_000L,
+                "nonce-1"
+        );
+
+        assertTrue(GuildSignatures.verifyToken(
+                pair.getPublic(),
+                fingerprint,
+                token.encode(),
+                "POST",
+                "/guild-remote/v1/quests",
+                BODY,
+                300,
+                1_760_000_010L
+        ));
+        assertFalse(GuildSignatures.verifyToken(
+                pair.getPublic(),
+                fingerprint,
+                token.encode(),
+                "POST",
+                "/guild-remote/v1/quests",
+                "other".getBytes(StandardCharsets.UTF_8),
+                300,
+                1_760_000_010L
+        ));
+        assertFalse(GuildSignatures.verifyToken(
+                pair.getPublic(),
+                fingerprint,
+                token.encode(),
+                "POST",
+                "/guild-remote/v1/quests",
+                BODY,
+                300,
+                1_760_000_301L
+        ));
+    }
+
+    @Test
+    void tokenRejectsWrongFingerprintAndMalformedValue() throws Exception {
+        KeyPair pair = keyPair();
+        String fingerprint = GuildSignatures.fingerprint(pair.getPublic());
+        GuildAuthToken token = GuildSignatures.issueToken(
+                pair.getPrivate(), fingerprint, "GET", "/guild-remote/v1/identity", new byte[0],
+                1_760_000_000L, "nonce-1"
+        );
+
+        assertFalse(GuildSignatures.verifyToken(
+                pair.getPublic(), "wrong", token.encode(), "GET", "/guild-remote/v1/identity",
+                new byte[0], 300, 1_760_000_000L
+        ));
+        assertFalse(GuildSignatures.verifyToken(
+                pair.getPublic(), fingerprint, "v1.bad", "GET", "/guild-remote/v1/identity",
+                new byte[0], 300, 1_760_000_000L
+        ));
+        assertEquals("v1.1760000000.nonce-1." + fingerprint + "." + token.signature(),
+                token.encode());
+    }
+
     private static GuildCanonicalRequest request() {
         return GuildCanonicalRequest.of(
                 "POST",

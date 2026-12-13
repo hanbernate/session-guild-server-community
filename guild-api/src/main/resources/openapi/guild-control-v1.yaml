@@ -11,7 +11,7 @@ info:
     The enterprise edition implements the same paths and schemas. Fields are
     only ever added, never removed or re-typed, within protocol version 1.
 
-    Authentication is Ed25519 request signing (see `GuildNodeSignature`).
+    Authentication is Ed25519 request signing (see `GuildAuth`).
     `X-Guild-Node` identifies the caller; the hub looks up the registered
     public key and verifies the canonical request. The identity route and the
     health route are public.
@@ -33,7 +33,7 @@ servers:
   - url: http://127.0.0.1:8080/guild-remote/v1
     description: Local community instance
 security:
-  - GuildNodeSignature: []
+  - GuildAuth: []
 tags:
   - name: public
     description: Unauthenticated identity and health endpoints.
@@ -74,10 +74,7 @@ paths:
         availability. Service-process probes use `/actuator/health`.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
-        - $ref: "#/components/parameters/GuildKeyFingerprint"
-        - $ref: "#/components/parameters/GuildTimestamp"
-        - $ref: "#/components/parameters/GuildNonce"
-        - $ref: "#/components/parameters/GuildSignature"
+        - $ref: "#/components/parameters/GuildAuth"
       responses:
         "200":
           description: Alive
@@ -102,10 +99,7 @@ paths:
         `POST /quests`. Filesystem paths are never exposed.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
-        - $ref: "#/components/parameters/GuildKeyFingerprint"
-        - $ref: "#/components/parameters/GuildTimestamp"
-        - $ref: "#/components/parameters/GuildNonce"
-        - $ref: "#/components/parameters/GuildSignature"
+        - $ref: "#/components/parameters/GuildAuth"
         - name: nodeId
           in: query
           required: false
@@ -141,10 +135,7 @@ paths:
         optional `initiator.origin` field and in the hub ledger.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
-        - $ref: "#/components/parameters/GuildKeyFingerprint"
-        - $ref: "#/components/parameters/GuildTimestamp"
-        - $ref: "#/components/parameters/GuildNonce"
-        - $ref: "#/components/parameters/GuildSignature"
+        - $ref: "#/components/parameters/GuildAuth"
       requestBody:
         required: true
         content:
@@ -188,10 +179,7 @@ paths:
         quest does not fail the batch. At most 200 items are read.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
-        - $ref: "#/components/parameters/GuildKeyFingerprint"
-        - $ref: "#/components/parameters/GuildTimestamp"
-        - $ref: "#/components/parameters/GuildNonce"
-        - $ref: "#/components/parameters/GuildSignature"
+        - $ref: "#/components/parameters/GuildAuth"
       requestBody:
         required: true
         content:
@@ -226,10 +214,7 @@ paths:
             type: string
             pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
         - $ref: "#/components/parameters/GuildNode"
-        - $ref: "#/components/parameters/GuildKeyFingerprint"
-        - $ref: "#/components/parameters/GuildTimestamp"
-        - $ref: "#/components/parameters/GuildNonce"
-        - $ref: "#/components/parameters/GuildSignature"
+        - $ref: "#/components/parameters/GuildAuth"
         - name: sessionId
           in: query
           required: false
@@ -259,10 +244,7 @@ paths:
         round being opened; `mode` defaults to the quest's original mode.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
-        - $ref: "#/components/parameters/GuildKeyFingerprint"
-        - $ref: "#/components/parameters/GuildTimestamp"
-        - $ref: "#/components/parameters/GuildNonce"
-        - $ref: "#/components/parameters/GuildSignature"
+        - $ref: "#/components/parameters/GuildAuth"
         - name: questId
           in: path
           required: true
@@ -298,10 +280,7 @@ paths:
       summary: Wake or restore the contractor session
       parameters:
         - $ref: "#/components/parameters/GuildNode"
-        - $ref: "#/components/parameters/GuildKeyFingerprint"
-        - $ref: "#/components/parameters/GuildTimestamp"
-        - $ref: "#/components/parameters/GuildNonce"
-        - $ref: "#/components/parameters/GuildSignature"
+        - $ref: "#/components/parameters/GuildAuth"
         - name: questId
           in: path
           required: true
@@ -335,10 +314,7 @@ paths:
       summary: Cancel the active turn of the contractor session
       parameters:
         - $ref: "#/components/parameters/GuildNode"
-        - $ref: "#/components/parameters/GuildKeyFingerprint"
-        - $ref: "#/components/parameters/GuildTimestamp"
-        - $ref: "#/components/parameters/GuildNonce"
-        - $ref: "#/components/parameters/GuildSignature"
+        - $ref: "#/components/parameters/GuildAuth"
         - name: questId
           in: path
           required: true
@@ -381,10 +357,7 @@ paths:
         is the SHA-256 of the empty string.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
-        - $ref: "#/components/parameters/GuildKeyFingerprint"
-        - $ref: "#/components/parameters/GuildTimestamp"
-        - $ref: "#/components/parameters/GuildNonce"
-        - $ref: "#/components/parameters/GuildSignature"
+        - $ref: "#/components/parameters/GuildAuth"
         - name: Last-Event-ID
           in: header
           required: false
@@ -430,10 +403,7 @@ paths:
         independently.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
-        - $ref: "#/components/parameters/GuildKeyFingerprint"
-        - $ref: "#/components/parameters/GuildTimestamp"
-        - $ref: "#/components/parameters/GuildNonce"
-        - $ref: "#/components/parameters/GuildSignature"
+        - $ref: "#/components/parameters/GuildAuth"
         - name: X-Guild-File-Name
           in: header
           required: false
@@ -478,10 +448,7 @@ paths:
             type: string
             pattern: "^sha256:[a-f0-9]{64}$"
         - $ref: "#/components/parameters/GuildNode"
-        - $ref: "#/components/parameters/GuildKeyFingerprint"
-        - $ref: "#/components/parameters/GuildTimestamp"
-        - $ref: "#/components/parameters/GuildNonce"
-        - $ref: "#/components/parameters/GuildSignature"
+        - $ref: "#/components/parameters/GuildAuth"
       responses:
         "200":
           description: File bytes
@@ -501,27 +468,31 @@ paths:
 
 components:
   securitySchemes:
-    GuildNodeSignature:
+    GuildAuth:
       type: apiKey
       in: header
-      name: X-Guild-Signature
+      name: X-Guild-Auth
       description: |
-        Ed25519 signature (base64url) over the canonical request:
+        One opaque Ed25519 credential:
+
+        ```
+        v1.<timestamp>.<nonce>.<key-fingerprint>.<signature>
+        ```
+
+        The signature is base64url Ed25519 over the canonical request:
 
         ```
         v1
         <METHOD>
         <path + query>
-        <X-Guild-Timestamp>
-        <X-Guild-Nonce>
+        <timestamp>
+        <nonce>
         <base64url(sha256(raw body bytes))>
         ```
 
-        Required companion headers: `X-Guild-Node`, `X-Guild-Key` (base64url
-        SHA-256 fingerprint of the caller's SPKI public key),
-        `X-Guild-Timestamp` (Unix seconds), `X-Guild-Nonce` (base64url, 16
-        random bytes) and `X-Guild-Signature`. The timestamp must be within
-        ±300 seconds and a nonce is accepted once per TTL window.
+        The only companion header is `X-Guild-Node`. Timestamp must be within
+        ±300 seconds; nonce is accepted once per TTL window; the fingerprint is
+        the base64url SHA-256 of the caller's SPKI DER key.
 
         Exception: `POST /blobs` and `GET /blobs/{digest}` sign the hash of the
         empty body because the plugin signs before the stream starts.
@@ -535,33 +506,11 @@ components:
       schema:
         type: string
         pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
-    GuildKeyFingerprint:
-      name: X-Guild-Key
+    GuildAuth:
+      name: X-Guild-Auth
       in: header
       required: true
-      description: base64url SHA-256 of the caller's SPKI DER public key.
-      schema:
-        type: string
-    GuildTimestamp:
-      name: X-Guild-Timestamp
-      in: header
-      required: true
-      description: Unix epoch seconds.
-      schema:
-        type: string
-        pattern: "^[0-9]{1,12}$"
-    GuildNonce:
-      name: X-Guild-Nonce
-      in: header
-      required: true
-      description: base64url-encoded 16 random bytes.
-      schema:
-        type: string
-    GuildSignature:
-      name: X-Guild-Signature
-      in: header
-      required: true
-      description: base64url Ed25519 signature over the canonical request.
+      description: Opaque credential v1.<timestamp>.<nonce>.<fingerprint>.<signature>.
       schema:
         type: string
 

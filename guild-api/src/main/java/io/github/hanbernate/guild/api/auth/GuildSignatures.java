@@ -5,12 +5,14 @@ import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.Signature;
 import java.security.SignatureException;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
+import java.time.Instant;
 import java.util.Base64;
 
 /**
@@ -27,8 +29,92 @@ public final class GuildSignatures {
     private static final Base64.Decoder URL_DECODER = Base64.getUrlDecoder();
     private static final Base64.Decoder MIME_DECODER = Base64.getMimeDecoder();
     private static final char[] HEX = "0123456789abcdef".toCharArray();
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final int NONCE_BYTES = 16;
 
     private GuildSignatures() {
+    }
+
+    /** Fresh base64url nonce for one request; 16 random bytes. */
+    public static String newNonce() {
+        byte[] nonce = new byte[NONCE_BYTES];
+        RANDOM.nextBytes(nonce);
+        return URL_ENCODER.encodeToString(nonce);
+    }
+
+    /**
+     * Build the single {@code X-Guild-Auth} credential for one request.
+     */
+    public static GuildAuthToken issueToken(
+            PrivateKey privateKey,
+            String fingerprint,
+            String method,
+            String pathWithQuery,
+            byte[] body
+    ) throws GeneralSecurityException {
+        return issueToken(
+                privateKey,
+                fingerprint,
+                method,
+                pathWithQuery,
+                body,
+                Instant.now().getEpochSecond(),
+                newNonce()
+        );
+    }
+
+    /** Deterministic overload for tests and clock-controlled callers. */
+    public static GuildAuthToken issueToken(
+            PrivateKey privateKey,
+            String fingerprint,
+            String method,
+            String pathWithQuery,
+            byte[] body,
+            long timestamp,
+            String nonce
+    ) throws GeneralSecurityException {
+        GuildCanonicalRequest request = GuildCanonicalRequest.of(
+                method, pathWithQuery, timestamp, nonce, body
+        );
+        String signature = sign(privateKey, request);
+        return new GuildAuthToken(GuildAuthToken.VERSION, timestamp, nonce, fingerprint, signature);
+    }
+
+    /**
+     * Verify the single credential against a request and the expected public
+     * key fingerprint. Malformed tokens, stale timestamps, fingerprint
+     * mismatches and bad signatures all return {@code false}; nonce replay is
+     * the caller's store.
+     */
+    public static boolean verifyToken(
+            PublicKey publicKey,
+            String expectedFingerprint,
+            String encodedToken,
+            String method,
+            String pathWithQuery,
+            byte[] body,
+            long maxSkewSeconds,
+            long nowEpochSeconds
+    ) throws GeneralSecurityException {
+        if (publicKey == null || expectedFingerprint == null || encodedToken == null) {
+            return false;
+        }
+        GuildAuthToken token;
+        try {
+            token = GuildAuthToken.parse(encodedToken);
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+        if (Math.abs(nowEpochSeconds - token.timestamp()) > maxSkewSeconds) {
+            return false;
+        }
+        if (!MessageDigest.isEqual(
+                expectedFingerprint.getBytes(StandardCharsets.UTF_8),
+                token.fingerprint().getBytes(StandardCharsets.UTF_8)
+        )) {
+            return false;
+        }
+        return verify(publicKey, token.canonical(method, pathWithQuery, body), token.signature());
     }
 
     /** base64url SHA-256 of the raw body; a null body means an empty body. */

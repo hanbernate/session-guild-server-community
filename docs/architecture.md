@@ -85,10 +85,7 @@ Hub 有自己的 Ed25519 身份（`guild.node.id`，默认 `guild-hub`）。它�
 
 ```http
 X-Guild-Node: guild-hub
-X-Guild-Key: <fingerprint>
-X-Guild-Timestamp: …
-X-Guild-Nonce: …
-X-Guild-Signature: …
+X-Guild-Auth: v1.<timestamp>.<nonce>.<fingerprint>.<signature>
 ```
 
 因此每个受托节点的 `control.peers[]` 里要登记 Hub 的公钥。Hub 的公钥从
@@ -372,9 +369,10 @@ DISABLED ── enable ──▶ CONNECTING ──ready──▶ ONLINE
 
 ## 7. 认证、权限与安全边界
 
-- **入站**：Ed25519 签名。`X-Guild-Node` 查 `guild_node`，校验启用、fingerprint、
-  时间戳 ±5 分钟、nonce 未用过、签名。任一失败返回 401，原因只写“签名/时间戳/节点”
-  级别，不回显密钥。
+- **入站**：只有 `X-Guild-Node` 和 `X-Guild-Auth` 两个头。解析鉴权串里的
+  timestamp/nonce/fingerprint/signature，按 node id 查 `guild_node`，校验启用、
+  fingerprint、时间戳 ±5 分钟、nonce 未用过、签名。任一失败返回 401，原因只写
+  “签名/时间戳/节点”级别，不回显密钥。
 - **Nonce**：落 `guild_nonce` 表，主键冲突即重放；按 `expires_at` 清理。数据库写失败
   时 fail closed（500），不允许“为了可用性跳过防重放”。
 - **出站**：Hub 私钥签名；目标节点只信任 Hub 公钥。

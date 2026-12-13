@@ -23,13 +23,25 @@ Hub 的社区版只接受 Ed25519。插件侧配置 `control.auth: ed25519`，Hu
 
 ### 2.1 请求头
 
+鉴权只有两个头：
+
 | 头 | 含义 |
 |---|---|
 | `X-Guild-Node` | 调用方节点 id（`[A-Za-z0-9][A-Za-z0-9._-]{0,63}`），对应 `guild_node.id` |
-| `X-Guild-Key` | 调用方 SPKI DER 公钥的 base64url SHA-256 指纹 |
-| `X-Guild-Timestamp` | Unix 秒 |
-| `X-Guild-Nonce` | 16 字节随机数的 base64url，单次有效 |
-| `X-Guild-Signature` | 对 canonical text 的 Ed25519 签名，base64url |
+| `X-Guild-Auth` | 一个不透明的鉴权串：`v1.<timestamp>.<nonce>.<fingerprint>.<signature>` |
+
+`X-Guild-Auth` 的五个部分：
+
+| 部分 | 含义 |
+|---|---|
+| `v1` | 鉴权串版本 |
+| `timestamp` | Unix 秒 |
+| `nonce` | 16 字节随机数的 base64url，单次有效 |
+| `fingerprint` | 调用方 SPKI DER 公钥的 base64url SHA-256 指纹 |
+| `signature` | 对 canonical text 的 Ed25519 签名，base64url |
+
+签名串是“签名 + 编码”，不是加密：body 的机密性仍由 TLS/VPN 提供。服务端按
+`X-Guild-Node` 找到登记的公钥，比较 `fingerprint`、检查时间窗和 nonce，再验签。
 
 ### 2.2 Canonical text
 
@@ -52,8 +64,8 @@ v1
   不是文件字节。Hub 必须按空 body 验签，再独立校验大小和 SHA-256。`GET /blobs/{digest}`
   同样签空 body。
 - path 包含前缀和查询串，不包含 scheme/host。
-- 时间戳允许 ±300 秒；超出返回 401 并指出 timestamp。
-- nonce 在 TTL 内只能成功使用一次；Hub 用 `guild_nonce` 主键做原子防重放。
+- 时间戳来自 `X-Guild-Auth`，允许 ±300 秒；超出返回 401 并指出 timestamp。
+- nonce 来自 `X-Guild-Auth`，在 TTL 内只能成功使用一次；Hub 用 `guild_nonce` 主键做原子防重放。
 - 签名只覆盖身份与完整性，不加密 body。
 
 ### 2.3 公开端点
@@ -70,6 +82,8 @@ v1
 nonce 或密钥内容。可能的 `error` 文案：
 
 - `missing X-Guild-Node header`
+- `missing X-Guild-Auth header`
+- `malformed auth token`
 - `node "<id>" is not registered or disabled`
 - `key fingerprint does not match the registered public key`
 - `timestamp outside the allowed skew`
