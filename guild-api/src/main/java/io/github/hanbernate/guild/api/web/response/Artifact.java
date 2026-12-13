@@ -1,6 +1,7 @@
 package io.github.hanbernate.guild.api.web.response;
 
 import io.github.hanbernate.guild.api.GuildIds;
+import io.github.hanbernate.jsonbom.api.BomMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -10,18 +11,23 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public class Artifact {
 
     @Schema(description = "Absolute path on the contractor machine", example = "/work/out/frame.exr")
+    @BomMapping("path")
     private String path;
 
     @Schema(description = "Optional description")
+    @BomMapping("description")
     private String description;
 
     @Schema(description = "Whether the path exists at report time")
+    @BomMapping("exists")
     private Boolean exists;
 
     @Schema(description = "Size in bytes, if known")
+    @BomMapping("bytes")
     private Long bytes;
 
     @Schema(description = "Whether the path is a directory")
+    @BomMapping("isDirectory")
     private Boolean isDirectory;
 
     public Artifact() {

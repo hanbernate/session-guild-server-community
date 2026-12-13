@@ -1,24 +1,24 @@
 package io.github.hanbernate.guild.api.web;
 
-import io.github.hanbernate.guild.api.model.BlobContent;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
 import io.github.hanbernate.guild.api.web.request.AppendQuestRequest;
-import io.github.hanbernate.guild.api.web.request.BatchStatusRequest;
+import io.github.hanbernate.guild.api.web.request.AvailableNodesRequest;
 import io.github.hanbernate.guild.api.web.request.CancelQuestRequest;
 import io.github.hanbernate.guild.api.web.request.PublishQuestRequest;
+import io.github.hanbernate.guild.api.web.request.QuestsQueryRequest;
 import io.github.hanbernate.guild.api.web.request.ResumeQuestRequest;
 import io.github.hanbernate.guild.api.web.response.AppendQuestResponse;
-import io.github.hanbernate.guild.api.web.response.BatchStatusResponse;
+import io.github.hanbernate.guild.api.web.response.AvailableNode;
+import io.github.hanbernate.guild.api.web.response.AvailableNodesResponse;
 import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
 import io.github.hanbernate.guild.api.web.response.CancelQuestResponse;
 import io.github.hanbernate.guild.api.web.response.GuildEvent;
-import io.github.hanbernate.guild.api.web.response.ListWorkspacesResponse;
 import io.github.hanbernate.guild.api.web.response.NodeRef;
 import io.github.hanbernate.guild.api.web.response.PublishQuestResponse;
 import io.github.hanbernate.guild.api.web.response.QuestStatusResponse;
+import io.github.hanbernate.guild.api.web.response.QuestsQueryResponse;
 import io.github.hanbernate.guild.api.web.response.ReadyEvent;
 import io.github.hanbernate.guild.api.web.response.ResumeQuestResponse;
-import io.github.hanbernate.guild.api.web.response.TrustedNode;
 import io.github.hanbernate.guild.api.web.response.Workspace;
 import io.github.hanbernate.guild.api.web.response.WorkspaceRef;
 import org.junit.jupiter.api.Test;
@@ -55,20 +55,24 @@ class GuildControlApiBindingTest {
                 })
                 .build();
 
-        client.get()
-                .uri("/guild-remote/v1/workspaces?nodeId=winbox")
+        client.post()
+                .uri("/guild-remote/v1/availableNodes")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"nodeId":"winbox"}
+                        """)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class)
                 .consumeWith(result -> {
                     String body = result.getResponseBody();
                     assertTrue(body.contains("\"nodes\""));
-                    assertTrue(body.contains("\"description\":\"render worker\""));
-                    assertTrue(body.contains("\"id\":\"winbox/abc\""));
+                    assertTrue(body.contains("\"id\":\"winbox\""));
+                    assertTrue(body.contains("\"workspaces\""));
                 });
 
         client.post()
-                .uri("/guild-remote/v1/quests")
+                .uri("/guild-remote/v1/quests/publish")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
                         {"protocol":1,"questId":"q-1","workspace":"winbox/abc","quest":"do it",
@@ -80,6 +84,17 @@ class GuildControlApiBindingTest {
                 .expectStatus().isCreated()
                 .expectBody(String.class)
                 .consumeWith(result -> assertTrue(result.getResponseBody().contains("\"sessionId\":\"session-1\"")));
+
+        client.post()
+                .uri("/guild-remote/v1/quests")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"status":"in_progress","limit":50}
+                        """)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .consumeWith(result -> assertTrue(result.getResponseBody().contains("\"quests\"")));
 
         client.get()
                 .uri("/guild-remote/v1/quests/q-1?sessionId=session-1")
@@ -121,19 +136,17 @@ class GuildControlApiBindingTest {
     static final class FakeController implements GuildControlApi {
 
         @Override
-        public Mono<ListWorkspacesResponse> listWorkspaces(GuildPrincipal caller, String nodeId) {
-            assertEquals("winbox", nodeId);
+        public Mono<AvailableNodesResponse> availableNodes(
+                AvailableNodesRequest request, GuildPrincipal caller) {
+            assertNotNull(request);
+            AvailableNode node = new AvailableNode();
+            node.setId("winbox");
+            node.setName("Render box");
+            node.setDescription("render worker");
+            node.setWorkspaces(List.of(Workspace.of("winbox", "Render box", "abc", "Render workspace")));
 
-            TrustedNode trusted = new TrustedNode();
-            trusted.setId("winbox");
-            trusted.setName("Render box");
-            trusted.setDescription("render worker");
-
-            Workspace workspace = Workspace.of("winbox", "Render box", "abc", "Render workspace");
-
-            ListWorkspacesResponse response = new ListWorkspacesResponse();
-            response.setNodes(List.of(trusted));
-            response.setWorkspaces(List.of(workspace));
+            AvailableNodesResponse response = new AvailableNodesResponse();
+            response.setNodes(List.of(node));
             return Mono.just(response);
         }
 
@@ -163,9 +176,22 @@ class GuildControlApiBindingTest {
         }
 
         @Override
-        public Mono<BatchStatusResponse> batchQuestStatus(
-                BatchStatusRequest request, GuildPrincipal caller) {
-            return Mono.empty();
+        public Mono<QuestsQueryResponse> queryQuests(
+                QuestsQueryRequest request, GuildPrincipal caller) {
+            assertNotNull(request);
+            assertEquals("in_progress", request.getStatus());
+
+            QuestStatusResponse quest = new QuestStatusResponse();
+            quest.setQuestId("q-1");
+            quest.setSessionId("session-1");
+            quest.setStatus("in_progress");
+            quest.setRound(1);
+            quest.setTitle("title");
+            quest.setCheckedAt(1L);
+
+            QuestsQueryResponse response = new QuestsQueryResponse();
+            response.setQuests(List.of(quest));
+            return Mono.just(response);
         }
 
         @Override
@@ -205,7 +231,10 @@ class GuildControlApiBindingTest {
         public Flux<ServerSentEvent<GuildEvent>> subscribeEvents(
                 GuildPrincipal caller, String lastEventId) {
             ReadyEvent ready = new ReadyEvent();
-            ready.setNode(node(caller.nodeId(), caller.nodeName()));
+            NodeRef node = new NodeRef();
+            node.setId(caller.nodeId());
+            node.setName(caller.nodeName());
+            ready.setNode(node);
             return Flux.just(ServerSentEvent.<GuildEvent>builder(ready)
                     .event(ready.eventName())
                     .build());
@@ -229,13 +258,5 @@ class GuildControlApiBindingTest {
                     .contentType(MediaType.APPLICATION_OCTET_STREAM)
                     .body(Flux.just(new DefaultDataBufferFactory().wrap("abc".getBytes()))));
         }
-
-        private static NodeRef node(String id, String name) {
-            NodeRef node = new NodeRef();
-            node.setId(id);
-            node.setName(name);
-            return node;
-        }
-
     }
 }

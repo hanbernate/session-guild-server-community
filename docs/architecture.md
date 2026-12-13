@@ -68,14 +68,13 @@ nodeId/remoteWorkspaceId
 v1 要求 `remoteId` 匹配 `[A-Za-z0-9][A-Za-z0-9._-]{0,127}`（DSH 的 workspace id 是
 UUID，满足）；含 `/` 等字符的工作区不会被暴露，避免路由键歧义。
 
-每个节点注册时上报自己的 Ed25519 公钥，Hub 把它存进节点目录。`GET /workspaces` 不是
+每个节点注册时上报自己的 Ed25519 公钥，Hub 把它存进节点目录。`POST /availableNodes` 不是
 “返回 Hub 这个单节点”，而是**按认证后的调用方过滤**：
 
-- `nodes`：该调用方信任、且在线可用的 worker 节点；插件不直连 worker，不返回公钥；
-- `workspaces`：该调用方实际可操作的工作区（扁平数组，保留给现有插件），
-  `workspace.nodeId` 关联 `nodes[].id`。
+- `nodes`：该调用方信任、且在线可用的 worker 节点，`workspaces` 嵌套在节点里；
+  插件不直连 worker，不返回公钥。
 
-不同调用方看到的 `nodes` / `workspaces` 可以不同。插件信任的是自己主动连接的
+不同调用方看到的节点树可以不同。插件信任的是自己主动连接的
 guild-server SSE 端点，不需要 server 公钥；服务端只保存插件公钥来验插件入站请求。
 
 ### 2.2 guild-server 不持有协议私钥
@@ -111,7 +110,7 @@ sequenceDiagram
 - 节点链路是 **插件主动出站** 的 SSE。server 不保存 worker 回调地址，也不反向调用。
 - server 不做远端探活；节点在线与否只看 SSE 链路的连接与断开，服务自身用 Actuator。
 - 断线按指数退避重连（1s → 30s），超过 `node-offline-after` 未恢复则标 `OFFLINE`，
-  但不清空工作区快照；`/workspaces` 会把该节点摘除，已有委托仍保持 `in_progress`。
+  但不清空工作区快照；`/availableNodes` 会把该节点摘除，已有委托仍保持 `in_progress`。
 - `ready` 帧携带节点描述；文件转发不再依赖能力协商，Hub 用自己的配置限额，目标节点收到后再次校验。
 - 工作区刷新失败不影响已有 SSE；只记录 `last_error`，下一轮重试。
 
@@ -123,7 +122,7 @@ sequenceDiagram
     participant H as Hub
     participant B as 受托节点
 
-    A->>H: POST /quests (questId, workspace, quest, files…)
+    A->>H: POST /quests/publish (questId, workspace, quest, files…)
     H->>H: 认证 + 校验 + 解析 nodeId/remoteId
     H->>H: 计算 requestHash，查幂等台账
     alt 同 questId 同 hash 且已投递
@@ -133,7 +132,7 @@ sequenceDiagram
     else 新委托
         H->>H: INSERT quest(status=ACCEPTED, round=1)
         H->>B: POST /blobs（若有文件）
-        H->>B: POST /quests（原 questId + client + guild）
+        H-->>B: task.assigned（原 questId + client + guild）
         alt 目标接受
             B-->>H: sessionId / permission
             H->>H: UPDATE quest(status=IN_PROGRESS, sessionId…)
@@ -186,7 +185,7 @@ sequenceDiagram
 - 报告文件下载失败不阻塞摘要回传：事件里省略 `files` 并带 `filesUnavailable: true`，
   客户端不会拿到必然 404 的链接；后台按 TTL 重试。
 - 发起端断线期间，事件落库；插件重连后会按 `status` 对账（现有插件的 inbox 逻辑），
-  Hub 的 `GET /quests/{id}` 和 `POST /quests/status` 返回同一份事实。
+  Hub 的 `GET /quests/{id}` 和 `POST /quests` 查询返回同一份事实。
 
 ### 3.4 追加、恢复、取消
 
@@ -208,7 +207,7 @@ sequenceDiagram
 三个触发点：
 
 1. **SSE 重连成功**：Hub 不必重放全部历史；对 `IN_PROGRESS` 且目标节点在线的委托，
-   批量调用 `POST /quests/status`，把遗漏的 completed/declined 补成事件。
+   调用 `POST /quests` 查询，把遗漏的 completed/declined 补成事件。
 2. **定时任务**：每 `node-reconcile-interval` 对超过一个心跳周期未更新的
    `IN_PROGRESS` 委托做一次状态抽查。
 3. **启动恢复**：`ACCEPTED`/`DISPATCHED` 且超过 `relay.request-timeout` 的委托，
@@ -293,7 +292,7 @@ guild-server-community
 - worker 插件主动向 server 发起签名 `GET /events` SSE；server 回 `ready` 并登记链路。
 - server 通过这条链路推送 `task.assigned` / `task.appended` / `task.resumed` /
   `task.cancelled`；插件执行，结果通过签名 HTTP 回报。
-- server 不反向调用插件，也不做远端探活。链路断开即从 `/workspaces` 摘除该节点；
+- server 不反向调用插件，也不做远端探活。链路断开即从 `/availableNodes` 摘除该节点；
   已有委托保持 `IN_PROGRESS`，重连后按 status 对账。
 - 启动时先把所有节点重置为 `UNKNOWN`，再按链路结果推进，避免上次崩溃留下的
   `ONLINE` 被误读。
@@ -406,7 +405,7 @@ guild-server-community
 | 目标节点不可达（publish） | 502 `unreachable` | `FAILED` + last_error | 同 questId 重试；或人工清理 |
 | 目标节点超时 | 504 `timeout` | `FAILED` + last_error | 同左；目标可能已建会话，重试幂等 |
 | 目标拒绝权限 | 目标原状态码 + code | `FAILED` | 发起端改请求或目标放行 |
-| 节点离线 / SSE 断开 | 该节点从 `/workspaces` 摘除；已有委托不报错 | 委托仍 `IN_PROGRESS`，不标 failed | 重连 + status 对账 |
+| 节点离线 / SSE 断开 | 该节点从 `/availableNodes` 摘除；已有委托不报错 | 委托仍 `IN_PROGRESS`，不标 failed | 重连 + status 对账 |
 | Hub 重启 | 短暂 5xx | 台账保留 | 链路重建 + 对账 |
 | 发起端断线 | 事件入库不丢 | — | 重连后 status / Last-Event-ID |
 | 重复 publish | 200 duplicate | 不重复建会话 | — |

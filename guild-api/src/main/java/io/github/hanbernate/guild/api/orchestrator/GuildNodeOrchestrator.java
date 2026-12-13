@@ -1,6 +1,7 @@
 package io.github.hanbernate.guild.api.orchestrator;
 
-import io.github.hanbernate.guild.api.web.response.ListWorkspacesResponse;
+import io.github.hanbernate.guild.api.web.request.AvailableNodesRequest;
+import io.github.hanbernate.guild.api.web.response.AvailableNodesResponse;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
 import reactor.core.publisher.Mono;
 
@@ -13,9 +14,5 @@ import reactor.core.publisher.Mono;
  */
 public interface GuildNodeOrchestrator {
 
-    /**
-     * @param nodeIdFilter optional worker node id; {@code null} means all
-     *                     online workers visible to the caller
-     */
-    Mono<ListWorkspacesResponse> listWorkspaces(GuildPrincipal caller, String nodeIdFilter);
+    Mono<AvailableNodesResponse> availableNodes(GuildPrincipal caller, AvailableNodesRequest request);
 }

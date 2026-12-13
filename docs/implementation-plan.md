@@ -8,7 +8,7 @@
 - [x] Gradle 多模块、wrapper、版本目录
 - [x] `guild-api`：HTTP 端点接口（Swagger 注解）+ wire record + orchestrator 接口
 - [x] `guild-api`：`GuildPrincipal`、`GuildException`、Ed25519 canonical/sign/verify
-- [x] `guild-api` 19 个测试，含 Spring WebFlux 映射、`@RequestAttribute` 继承与单 header 鉴权串验证
+- [x] `guild-api` 20 个测试，含 Spring WebFlux 映射、`@RequestAttribute` 继承与单 header 鉴权串验证
 - [x] OpenAPI v1 静态契约
 - [x] 社区版包骨架、`application.yml`、基线 DDL
 - [x] Dockerfile / Compose / 数据卷 / 非 root
@@ -30,7 +30,7 @@
    - 服务端不生成/持有协议私钥；插件公钥由注册流程写入 `guild_node`。
 4. R2DBC 迁移器 + `guild_schema_history`；启动应用 `V001`。
 5. `GuildControlController implements GuildControlApi`，类上只加 `@RestController`；
-   `CommunityGuildOrchestrator implements GuildOrchestrator`，先实现 workspaces。
+   `CommunityGuildOrchestrator implements GuildOrchestrator`，先实现 availableNodes。
 6. `springdoc-openapi-starter-webflux-ui`，暴露 `/v3/api-docs` 与 `/swagger-ui`；
    Swagger 注解作为运行时文档来源。
 7. 全局错误映射骨架 + `traceId`。
@@ -39,7 +39,7 @@
 
 - 迁移在空库上执行成功，二次启动无重复；
 - checksum 被篡改时启动失败；
-- `WebTestClient` 验证 workspaces 的 wire 形状；
+- `WebTestClient` 验证 availableNodes 的 wire 形状；
 - `GuildControlApi` 的 HTTP 映射与参数注解由实现类继承。
 
 验收：`docker compose up` 后容器 healthy；`/actuator/health` 正常；重启后数据不变。
@@ -76,9 +76,9 @@
 
 交付：
 
-1. `GET /workspaces`：按认证调用方返回其信任的在线 worker（带公钥/指纹）和可操作工作区，id = `nodeId/remoteId`；保留扁平 `workspaces` 供插件使用。
+1. `POST /availableNodes`：按认证调用方返回其信任的在线 worker，`workspaces` 嵌套在节点里；请求带 jsonbom 树，按需返回字段。
 2. `NodeControlClient`：WebClient + Hub 签名 + 超时 + 错误映射。
-3. `POST /quests`：校验、幂等、落台账、转发、更新状态。
+3. `POST /quests/publish`：校验、幂等、落台账、通过 SSE 下发任务。
 4. `GET /quests/{id}` 的本地台账视图。
 5. 启动时对 `ACCEPTED` 超时项做一次对账。
 
@@ -102,7 +102,7 @@
 1. `NodeLinkManager` + `SseLink`：连接、ready、事件解析、退避、状态落库。
 2. `ReportRelayService`：定位台账、UPSERT round、写 event、推 origin。
 3. `GET /events`：ready、报告事件、心跳、origin 过滤、`Last-Event-ID`。
-4. `POST /quests/status` 批量对账。
+4. `POST /quests` 的 jsonbom 查询（替代批量对账）。
 5. 慢订阅者有界队列 + 丢弃 metric。
 
 测试：
@@ -215,7 +215,7 @@
 1. `feat: application bootstrap + workspaces`（阶段 1）
 2. `feat: schema migrator + node repository`（阶段 1/2）
 3. `feat: ed25519 web filter + nonce`（阶段 2）
-4. `feat: static directory + workspaces`（阶段 2/3）
+4. `feat: static directory + availableNodes`（阶段 2/3）
 5. `feat: publish relay + idempotency`（阶段 3）
 
 每个 PR 都带对应测试和文档更新；`guild-api` 的变更单独 review，避免协议漂移。

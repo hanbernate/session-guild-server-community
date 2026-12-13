@@ -1,6 +1,7 @@
 package io.github.hanbernate.guild.api.web.response;
 
 import io.github.hanbernate.guild.api.GuildIds;
+import io.github.hanbernate.jsonbom.api.BomMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -10,12 +11,15 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public class RelayInfo {
 
     @Schema(description = "Original origin node id")
+    @BomMapping("originNodeId")
     private String originNodeId;
 
     @Schema(description = "Worker node id")
+    @BomMapping("targetNodeId")
     private String targetNodeId;
 
     @Schema(description = "Session id on the worker node")
+    @BomMapping("targetSessionId")
     private String targetSessionId;
 
     public RelayInfo() {

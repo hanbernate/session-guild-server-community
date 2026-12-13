@@ -2,6 +2,7 @@ package io.github.hanbernate.guild.api.web.response;
 
 import io.github.hanbernate.guild.api.GuildIds;
 import io.github.hanbernate.guild.api.model.WorkspaceKey;
+import io.github.hanbernate.jsonbom.api.BomMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -16,19 +17,24 @@ public class Workspace {
 
     @Schema(description = "Routing key nodeId/remoteId",
             example = "winbox/6b0e6f0e-3a62-4a54-b8aa-1c0d4c0f0a11")
+    @BomMapping("id")
     private String id;
 
     @Schema(description = "Display title", example = "Rendering pipeline")
+    @BomMapping("title")
     private String title;
 
     @Schema(description = "Worker node id", example = "winbox")
+    @BomMapping("nodeId")
     private String nodeId;
 
     @Schema(description = "Worker node name", example = "Render box")
+    @BomMapping("nodeName")
     private String nodeName;
 
     @Schema(description = "Workspace id inside the worker",
             example = "6b0e6f0e-3a62-4a54-b8aa-1c0d4c0f0a11")
+    @BomMapping("remoteId")
     private String remoteId;
 
     public Workspace() {

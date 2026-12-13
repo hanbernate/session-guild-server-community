@@ -85,8 +85,8 @@ erDiagram
 | `endpoint_url` | Hub 出站地址；为空表示只入站（例如纯发起节点） |
 | `public_key` | base64url SPKI DER；私钥永不入库 |
 | `key_fingerprint` | SHA-256(base64url)，唯一；轮换时先更新这里 |
-| `role_origin` | 允许调用 `/quests` 发布 |
-| `role_worker` | 允许被转发、出现在 `/workspaces` |
+| `role_origin` | 允许调用 `/quests/publish` 发布 |
+| `role_worker` | 允许被转发、出现在 `/availableNodes` |
 | `enabled` | 禁用后所有入站 401、出站链路停止；不删历史 |
 | `link_state` | `UNKNOWN` / `ONLINE` / `OFFLINE` / `DISABLED`，运行态 |
 | `protocol_version` | 最近一次注册 / `ready` 报告的版本 |
@@ -101,8 +101,8 @@ erDiagram
 节点暴露的工作区快照。`remote_id` 是目标节点内部 id；对外 id 是
 `node_id || '/' || remote_id`，不落库，避免冗余和不一致。
 
-- 每次 `GET /workspaces` 成功后做差异 upsert，并删除本轮未出现的行（节点撤销暴露）。
-- 节点离线时保留快照，但 `/workspaces` 只返回在线节点；管理员可查全量。
+- 每次 `POST /availableNodes` 查询/注册同步成功后做差异 upsert，并删除本轮未出现的行（节点撤销暴露）。
+- 节点离线时保留快照，但 `/availableNodes` 只返回在线节点；管理员可查全量。
 - `title` 只用于展示，不参与路由。
 
 ### `guild_quest`

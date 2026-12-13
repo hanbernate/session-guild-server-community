@@ -17,6 +17,7 @@ dependencies {
     api(platform(libs.spring.boot.bom))
     api("org.springframework:spring-webflux")
     api(libs.swagger.annotations)
+    api(libs.jsonbom)
 
     testImplementation(libs.junit.jupiter)
     testImplementation("org.springframework:spring-test")

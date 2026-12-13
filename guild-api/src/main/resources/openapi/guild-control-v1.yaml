@@ -43,37 +43,39 @@ tags:
     description: Signed content-addressed file transfer.
 
 paths:
-  /workspaces:
-    get:
+  /availableNodes:
+    post:
       tags: [control]
-      operationId: listWorkspaces
-      summary: List trusted nodes and operable workspaces
+      operationId: availableNodes
+      summary: Query available nodes and workspaces
       description: |
         The hub authenticates the caller and returns only nodes that caller may
-        use, plus the workspaces it may operate on. `workspaces[].id` is the routing key
-        `nodeId/remoteWorkspaceId`, so a caller can pass it straight back to
-        `POST /quests`. Filesystem paths are never exposed.
+        use, with workspaces nested. The request carries optional filters and a
+        jsonbom field-selection tree; only requested fields are populated.
+        Filesystem paths are never exposed.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
         - $ref: "#/components/parameters/GuildAuth"
-        - name: nodeId
-          in: query
-          required: false
-          description: Only return workspaces of this registered node.
-          schema:
-            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AvailableNodesRequest"
       responses:
         "200":
-          description: Workspaces
+          description: Available nodes
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ListWorkspacesResponse"
+                $ref: "#/components/schemas/AvailableNodesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-  /quests:
+  /quests/publish:
     post:
       tags: [control]
       operationId: publishQuest
@@ -125,14 +127,14 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "502":
           $ref: "#/components/responses/BadGateway"
-  /quests/status:
+  /quests:
     post:
       tags: [control]
-      operationId: batchQuestStatus
-      summary: Reconcile the state of several quests
+      operationId: queryQuests
+      summary: Query quests on demand
       description: |
-        Used after a reconnect. Each item is answered independently; one missing
-        quest does not fail the batch. At most 200 items are read.
+        Replaces the old batch status endpoint. Filters are ordinary fields;
+        the jsonbom tree selects which response fields are populated.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
         - $ref: "#/components/parameters/GuildAuth"
@@ -141,14 +143,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/BatchStatusRequest"
+              $ref: "#/components/schemas/QuestsQueryRequest"
       responses:
         "200":
-          description: Per-quest status
+          description: Matching quests
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/BatchStatusResponse"
+                $ref: "#/components/schemas/QuestsQueryResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -523,7 +525,7 @@ components:
         name:
           type: string
 
-    TrustedNode:
+    AvailableNode:
       type: object
       required: [id, name]
       properties:
@@ -534,6 +536,11 @@ components:
         description:
           type: string
           description: Free-form node description.
+        workspaces:
+          type: array
+          description: Workspaces the caller may operate on this node.
+          items:
+            $ref: "#/components/schemas/Workspace"
 
     Workspace:
       type: object
@@ -552,9 +559,21 @@ components:
         remoteId:
           type: string
 
-    ListWorkspacesResponse:
+    AvailableNodesRequest:
       type: object
-      required: [ok, protocol, nodes, workspaces]
+      description: Filters plus a jsonbom field-selection tree.
+      properties:
+        nodeId:
+          type: string
+          description: Optional node id filter.
+        bom:
+          type: object
+          additionalProperties: true
+          description: jsonbom tree; only keys present here are populated in the response.
+
+    AvailableNodesResponse:
+      type: object
+      required: [ok, protocol, nodes]
       properties:
         ok:
           type: boolean
@@ -564,14 +583,8 @@ components:
           const: 1
         nodes:
           type: array
-          description: Nodes trusted by the authenticated caller.
           items:
-            $ref: "#/components/schemas/TrustedNode"
-        workspaces:
-          type: array
-          description: Workspaces the caller may operate on; the flat projection the plugin consumes.
-          items:
-            $ref: "#/components/schemas/Workspace"
+            $ref: "#/components/schemas/AvailableNode"
 
     Client:
       type: object
@@ -773,23 +786,34 @@ components:
             targetSessionId:
               type: string
 
-    BatchStatusRequest:
+    QuestsQueryRequest:
       type: object
-      required: [quests]
+      description: Filters plus a jsonbom field-selection tree.
       properties:
-        quests:
+        questIds:
           type: array
           maxItems: 200
           items:
-            type: object
-            required: [questId]
-            properties:
-              questId:
-                type: string
-              sessionId:
-                type: string
+            type: string
+        status:
+          type: string
+          enum: [in_progress, completed, declined]
+        workspace:
+          type: string
+        round:
+          type: integer
+          minimum: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 100
+        bom:
+          type: object
+          additionalProperties: true
+          description: jsonbom tree; only keys present here are populated in the response.
 
-    BatchStatusResponse:
+    QuestsQueryResponse:
       type: object
       required: [ok, protocol, quests]
       properties:
@@ -802,26 +826,7 @@ components:
         quests:
           type: array
           items:
-            oneOf:
-              - $ref: "#/components/schemas/QuestStatusResponse"
-              - $ref: "#/components/schemas/QuestStatusError"
-
-    QuestStatusError:
-      type: object
-      required: [ok, questId, status, code, error]
-      properties:
-        ok:
-          type: boolean
-          const: false
-        questId:
-          type: string
-        status:
-          type: string
-          const: missing
-        code:
-          type: string
-        error:
-          type: string
+            $ref: "#/components/schemas/QuestStatusResponse"
 
     AppendQuestRequest:
       type: object

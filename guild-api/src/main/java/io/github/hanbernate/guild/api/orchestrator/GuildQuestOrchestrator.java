@@ -2,8 +2,8 @@ package io.github.hanbernate.guild.api.orchestrator;
 
 import io.github.hanbernate.guild.api.web.request.AppendQuestRequest;
 import io.github.hanbernate.guild.api.web.response.AppendQuestResponse;
-import io.github.hanbernate.guild.api.web.request.BatchStatusRequest;
-import io.github.hanbernate.guild.api.web.response.BatchStatusResponse;
+import io.github.hanbernate.guild.api.web.request.QuestsQueryRequest;
+import io.github.hanbernate.guild.api.web.response.QuestsQueryResponse;
 import io.github.hanbernate.guild.api.web.request.CancelQuestRequest;
 import io.github.hanbernate.guild.api.web.response.CancelQuestResponse;
 import io.github.hanbernate.guild.api.web.request.PublishQuestRequest;
@@ -25,7 +25,7 @@ public interface GuildQuestOrchestrator {
 
     Mono<QuestStatusResponse> status(GuildPrincipal caller, String questId, String sessionId);
 
-    Mono<BatchStatusResponse> batchStatus(GuildPrincipal caller, BatchStatusRequest request);
+    Mono<QuestsQueryResponse> query(GuildPrincipal caller, QuestsQueryRequest request);
 
     Mono<AppendQuestResponse> append(GuildPrincipal caller, String questId, AppendQuestRequest request);
 

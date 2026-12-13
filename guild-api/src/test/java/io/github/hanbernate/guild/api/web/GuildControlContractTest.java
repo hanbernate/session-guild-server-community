@@ -8,21 +8,21 @@ import io.github.hanbernate.guild.api.model.GuildPrincipal;
 import io.github.hanbernate.guild.api.model.QuestStatus;
 import io.github.hanbernate.guild.api.orchestrator.GuildOrchestrator;
 import io.github.hanbernate.guild.api.web.request.AppendQuestRequest;
-import io.github.hanbernate.guild.api.web.request.BatchStatusRequest;
+import io.github.hanbernate.guild.api.web.request.AvailableNodesRequest;
 import io.github.hanbernate.guild.api.web.request.CancelQuestRequest;
 import io.github.hanbernate.guild.api.web.request.PublishQuestRequest;
+import io.github.hanbernate.guild.api.web.request.QuestsQueryRequest;
 import io.github.hanbernate.guild.api.web.request.ResumeQuestRequest;
-import io.github.hanbernate.guild.api.web.request.StatusQuery;
 import io.github.hanbernate.guild.api.web.response.AppendQuestResponse;
-import io.github.hanbernate.guild.api.web.response.BatchStatusResponse;
+import io.github.hanbernate.guild.api.web.response.AvailableNodesResponse;
 import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
 import io.github.hanbernate.guild.api.web.response.CancelQuestResponse;
 import io.github.hanbernate.guild.api.web.response.GuildEvent;
-import io.github.hanbernate.guild.api.web.response.ListWorkspacesResponse;
 import io.github.hanbernate.guild.api.web.response.NodeRef;
 import io.github.hanbernate.guild.api.web.response.PublishQuestResponse;
 import io.github.hanbernate.guild.api.web.response.QuestReportedEvent;
 import io.github.hanbernate.guild.api.web.response.QuestStatusResponse;
+import io.github.hanbernate.guild.api.web.response.QuestsQueryResponse;
 import io.github.hanbernate.guild.api.web.response.ReadyEvent;
 import io.github.hanbernate.guild.api.web.response.ResumeQuestResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -37,7 +37,6 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
-import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -84,7 +83,7 @@ class GuildControlContractTest {
     }
 
     @Test
-    void batchStatusSupportsMissingItems() {
+    void questStatusSupportsMissingItems() {
         QuestStatusResponse missing = QuestStatusResponse.missing("q-1", "not-found", "gone");
 
         assertFalse(missing.isOk());
@@ -105,17 +104,14 @@ class GuildControlContractTest {
     }
 
     @Test
-    void batchLimitIsEnforced() {
-        List<StatusQuery> tooMany = IntStream.range(0, 201)
-                .mapToObj(i -> {
-                    StatusQuery query = new StatusQuery();
-                    query.setQuestId("q-" + i);
-                    return query;
-                })
-                .toList();
+    void questQueryLimitAndIdsAreBounded() {
+        QuestsQueryRequest request = new QuestsQueryRequest();
+        assertThrows(IllegalArgumentException.class, () -> request.setLimit(201));
 
-        BatchStatusRequest request = new BatchStatusRequest();
-        assertThrows(IllegalArgumentException.class, () -> request.setQuests(tooMany));
+        List<String> tooMany = java.util.stream.IntStream.range(0, 201)
+                .mapToObj(i -> "q-" + i)
+                .toList();
+        assertThrows(IllegalArgumentException.class, () -> request.setQuestIds(tooMany));
     }
 
     @Test
@@ -154,6 +150,9 @@ class GuildControlContractTest {
         assertTrue(GuildControlApi.class
                 .getMethod("publishQuest", PublishQuestRequest.class, GuildPrincipal.class)
                 .isAnnotationPresent(PostMapping.class));
+        assertTrue(GuildControlApi.class
+                .getMethod("queryQuests", QuestsQueryRequest.class, GuildPrincipal.class)
+                .isAnnotationPresent(PostMapping.class));
         assertTrue(PublishQuestRequest.class.isAnnotationPresent(Schema.class));
         assertEquals(10, java.util.Arrays.stream(GuildControlApi.class.getMethods())
                 .filter(method -> method.isAnnotationPresent(GetMapping.class)
@@ -165,14 +164,16 @@ class GuildControlContractTest {
     void orchestratorContractIsImplementableByAnEdition() {
         GuildOrchestrator orchestrator = new FakeOrchestrator();
 
-        assertNotNull(orchestrator.listWorkspaces(new GuildPrincipal("hub", "Hub"), null));
+        assertNotNull(orchestrator.availableNodes(new GuildPrincipal("hub", "Hub"), new AvailableNodesRequest()));
+        assertNotNull(orchestrator.query(new GuildPrincipal("hub", "Hub"), new QuestsQueryRequest()));
         assertNotNull(orchestrator.events(new GuildPrincipal("hub", "Hub"), null));
     }
 
     private static final class FakeOrchestrator implements GuildOrchestrator {
 
         @Override
-        public Mono<ListWorkspacesResponse> listWorkspaces(GuildPrincipal caller, String nodeIdFilter) {
+        public Mono<AvailableNodesResponse> availableNodes(
+                GuildPrincipal caller, AvailableNodesRequest request) {
             return Mono.empty();
         }
 
@@ -182,12 +183,12 @@ class GuildControlContractTest {
         }
 
         @Override
-        public Mono<QuestStatusResponse> status(GuildPrincipal caller, String questId, String sessionId) {
+        public Mono<QuestsQueryResponse> query(GuildPrincipal caller, QuestsQueryRequest request) {
             return Mono.empty();
         }
 
         @Override
-        public Mono<BatchStatusResponse> batchStatus(GuildPrincipal caller, BatchStatusRequest request) {
+        public Mono<QuestStatusResponse> status(GuildPrincipal caller, String questId, String sessionId) {
             return Mono.empty();
         }
 

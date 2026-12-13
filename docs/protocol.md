@@ -94,9 +94,9 @@ nonce 或密钥内容。可能的 `error` 文案：
 
 | 方法 | 路径 | 作用 | 成功状态 |
 |---|---|---|---|
-| GET | `/workspaces` | 当前节点信任的节点 + 可操作工作区 | 200 |
-| POST | `/quests` | 发布委托并转发 | 201 / 200（幂等） |
-| POST | `/quests/status` | 批量对账 | 200 |
+| POST | `/availableNodes` | jsonbom 查询可用节点 + 嵌套工作区 | 200 |
+| POST | `/quests` | jsonbom 查询委托 | 200 |
+| POST | `/quests/publish` | 发布委托并下发 | 201 / 200（幂等） |
 | GET | `/quests/{questId}` | 单条查询 | 200 |
 | POST | `/quests/{questId}/append` | 追加/开新一轮 | 200 |
 | POST | `/quests/{questId}/resume` | 唤醒/恢复受托会话 | 200 |
@@ -107,7 +107,27 @@ nonce 或密钥内容。可能的 `error` 文案：
 
 ## 4. 端点语义
 
-### 4.1 `GET /workspaces`
+### 4.1 `POST /availableNodes`
+
+请求由“筛选字段 + jsonbom 树”组成；`bom` 只放要返回的字段：
+
+```json
+{
+  "nodeId": "winbox",
+  "bom": {
+    "nodes": {
+      "id": "",
+      "name": "",
+      "workspaces": {
+        "id": "",
+        "title": ""
+      }
+    }
+  }
+}
+```
+
+响应只包含 `bom` 里出现的字段：
 
 ```json
 {
@@ -117,36 +137,71 @@ nonce 或密钥内容。可能的 `error` 文案：
     {
       "id": "winbox",
       "name": "渲染机",
-      "description": "渲染节点"
-    }
-  ],
-  "workspaces": [
-    {
-      "id": "winbox/6b0e6f0e-3a62-4a54-b8aa-1c0d4c0f0a11",
-      "title": "渲染管线",
-      "nodeId": "winbox",
-      "nodeName": "渲染机",
-      "remoteId": "6b0e6f0e-3a62-4a54-b8aa-1c0d4c0f0a11"
+      "workspaces": [
+        {
+          "id": "winbox/6b0e6f0e-…",
+          "title": "渲染管线"
+        }
+      ]
     }
   ]
 }
 ```
 
-- **响应按调用方过滤**：Hub 先认证 `X-Guild-Node`，再返回该节点信任、且在线可用的
-  worker 节点，以及它实际可操作的工作区。不同调用方看到的 `nodes` / `workspaces` 不同。
-- `nodes` 只用于选择目标工作区；调用方不直接连接 worker，因此不再返回 worker 公钥。
-- `workspaces` 是扁平投影，保留给现有插件：插件只读这个数组，`nodeId` 用来关联
-  `nodes[].id`；新客户端可以只用 `nodes` + `workspaces.nodeId` 分组。
-- 只列 `role_worker=true` 且 `link_state=ONLINE`、且在调用方 ACL 内的节点。
-- `?nodeId=winbox` 只返回该节点的工作区，供管理面使用。
-- 节点离线/链路断开时只是从 `nodes` / `workspaces` 中摘除；已经发布的委托保持
-  `in_progress`，不会因为离线上报失败或取消。重新上线后按 status 对账补报告。
-- `id` 是路由键。插件可以原样回传；Hub 不要求调用方解析它。
-- 不返回路径。标题重复时由插件按 id/标题/basename 的既有顺序匹配；Hub 保证 id 唯一。
+- 节点按调用方 ACL 过滤；离线节点直接摘除，已有委托保持 `in_progress`。
+- `nodeId` 是普通筛选字段，不放进 `bom`。
+- 不返回路径，也不返回 worker 公钥；调用方不直接连接 worker。
+- `workspaces[].id` 是路由键 `nodeId/remoteId`，publish 时原样使用。
 
 ### 4.2 `POST /quests`
 
-请求（与插件 `peers.publish` 相同）：
+查询替代原来的 `/quests/status`；筛选字段和 `bom` 一起放在请求体：
+
+```json
+{
+  "status": "in_progress",
+  "questIds": ["q-1a2b3c4d"],
+  "workspace": "winbox/6b0e6f0e-…",
+  "round": 1,
+  "limit": 50,
+  "bom": {
+    "quests": {
+      "questId": "",
+      "status": "",
+      "summary": "",
+      "artifacts": {
+        "path": "",
+        "exists": ""
+      }
+    }
+  }
+}
+```
+
+响应：
+
+```json
+{
+  "ok": true,
+  "protocol": 1,
+  "quests": [
+    {
+      "questId": "q-1a2b3c4d",
+      "status": "in_progress",
+      "summary": "……"
+    }
+  ]
+}
+```
+
+- 只返回当前认证节点作为 origin 的委托。
+- `questIds` 最多 200；`limit` 默认 100、最大 200。
+- 只有 `bom` 里出现的字段会被填充；不需要的字段返回 `null`/缺省。
+- 单条读取仍可用 `GET /quests/{questId}`。
+
+### 4.3 `POST /quests/publish`
+
+发布请求：
 
 ```json
 {
@@ -200,19 +255,18 @@ nonce 或密钥内容。可能的 `error` 文案：
 - `questId` 在 `origin_node_id` 范围内幂等。同 id 同 hash 返回第一次的结果并置
   `duplicate: true`；同 id 不同 hash 返回 `409 conflict`。
 - `client` 是原始委托人：节点、会话和展示信息；`guild` 是 guild-server（Hub）本身。
-  Hub 转发时用认证后的 principal 填 `client.nodeId`，用自身身份填
-  `guild`；请求体里的这两个字段只作为展示提示，不能用来冒用别的节点。
-- 目标节点把报告文件存在 `guild.nodeId` 的 blob 命名空间下，所以 `guild` 必须是 Hub，
-  报告文件才能被 Hub 取回。原始委托人由 Hub 台账 `client_json`、Hub 信息由
-  `guild_json` 负责。
+  server 用认证后的 principal 填 `client.nodeId`，用自己的信息填 `guild`；请求体里的
+  这两个字段只作为展示提示，不能用来冒用别的节点。
+- worker 把报告文件存在 `guild.nodeId` 的 peer/blob 命名空间下，server 才能取回。
+  原始委托人由 `client_json`、guild 信息由 `guild_json` 负责。
 - `quest` 正文自己包含回报纪律（review/unattended 之类的文字）；协议不再有 `mode`
   字段，也没有 `selection`。调用方要把“完成后先给谁确认/是否立即回报”写进需求正文。
 - `permission` 是请求提示，不是授权。目标节点返回的 `permission` 才是实际授予值。
-- 带 `files` 时，调用方必须先把字节 `POST /blobs` 到 Hub；Hub 在转发前把字节推到目标
-  节点。任一 digest 在 Hub 缺失返回 `409 blob-missing`；目标节点缺失返回同样错误。
+- 带 `files` 时，调用方先把字节 `POST /blobs` 到 server；任务事件只带 digest/name/bytes，
+  worker 再按需从 server 下载。任一 digest 缺失返回 `409 blob-missing`。
 - Hub 扩展字段 `relay` 可忽略；插件不会因为它改变行为。
 
-### 4.3 `GET /quests/{questId}` 与 `POST /quests/status`
+### 4.4 `GET /quests/{questId}`
 
 单条响应是插件的 `statusOfQuest` 形状：
 
@@ -239,11 +293,9 @@ nonce 或密钥内容。可能的 `error` 文案：
 - `status` 只允许 `in_progress` / `completed` / `declined`，与插件一致。Hub 内部的
   `ACCEPTED`、`DISPATCHED`、`FAILED` 映射为 `in_progress` 或错误，见第 6 节。
 - `summary` / `outcome` / `artifacts` / `files` 只在有报告时出现。
-- 批量请求最多 200 条；单条失败返回 `{ok:false, questId, status:"missing", code, error}`，
-  不影响其他条目。
 - 别的发起节点的 quest 返回 `404`，不是 `403`，避免泄露 id 存在性。
 
-### 4.4 append / resume / cancel
+### 4.5 append / resume / cancel
 
 ```json
 // append
@@ -257,7 +309,7 @@ nonce 或密钥内容。可能的 `error` 文案：
 响应分别带 `round`、`restored/delivered`、`cancelled`。`sessionId` 必须与 Hub 台账一致，
 否则 `409 conflict`。`append` 的 `round` 缺省为 1；Hub 取 `max(当前轮, 请求轮)`。
 
-### 4.5 `GET /events`
+### 4.6 `GET /events`
 
 SSE 帧：
 
@@ -278,7 +330,7 @@ data: {"type":"quest.reported","questId":"q-1a2b3c4d","sessionId":"session-…",
 - 心跳每 15 秒一行注释；代理必须关闭缓冲（`X-Accel-Buffering: no`）。
 - 慢订阅者不阻塞报告落库；被丢弃的事件由 status/Last-Event-ID 补回。
 
-### 4.6 Blob
+### 4.7 Blob
 
 上传：
 

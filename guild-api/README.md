@@ -7,8 +7,8 @@
 | 路径 | 作用 |
 |---|---|
 | `web/GuildControlApi` | Spring WebFlux HTTP 端点接口：`@RequestMapping`、`@GetMapping`、`@PostMapping`、`@RequestAttribute`，全部带 Swagger 注解 |
-| `web/request/*` | 请求 POJO（普通 JavaBean，不用 record） |
-| `web/response/*` | 返回 POJO 与 SSE payload（普通 JavaBean，不用 record） |
+| `web/request/*` | 请求 POJO（普通 JavaBean，不用 record）；查询请求带 jsonbom 的 `Bom` 树 |
+| `web/response/*` | 返回 POJO 与 SSE payload（普通 JavaBean，不用 record）；查询响应字段带 `@BomMapping` |
 | `web/FileDescriptor` | 请求和返回共用的 web DTO |
 | `orchestrator/*` | `GuildNodeOrchestrator`、`GuildQuestOrchestrator`、`GuildBlobOrchestrator`、`GuildEventOrchestrator` 及聚合 `GuildOrchestrator` |
 | `model` | `GuildPrincipal`、`BlobContent`、`QuestStatus`、`QuestOutcome`、`GuildEventType`、`WorkspaceKey` |
@@ -40,6 +40,7 @@ CommunityGuildOrchestrator / EnterpriseGuildOrchestrator
 
 - `spring-webflux`：HTTP 注解、`Mono`/`Flux`、`ServerSentEvent`、`DataBuffer`；
 - `swagger-annotations-jakarta`：`@Tag`、`@Operation`、`@Schema` 等；
+- `io.github.hanbernate:jsonbom`：`Bom` 请求树与 `@BomMapping` 按需映射；
 - 不依赖 Spring Boot server、R2DBC、数据库或任何 edition 的实现。
 
 Swagger 注解由 server 的 `springdoc-openapi-starter-webflux-ui` 在运行时读取；
@@ -77,7 +78,7 @@ dependencies {
 - `web/request` / `web/response` 全部请求/返回 POJO、枚举、错误码；
 - orchestrator 接口与一个可编译的假实现；
 - Ed25519 canonical request / sign / verify / key 解析；
-- 19 个测试，包含 Spring WebFlux 映射、`@RequestAttribute` 继承与单 header 鉴权串验证。
+- 20 个测试，包含 Spring WebFlux 映射、`@RequestAttribute` 继承与单 header 鉴权串验证。
 
 `guild-server-community` 的 `GuildControlController` 与
 `CommunityGuildOrchestrator` 是下一步实现，不在本模块。

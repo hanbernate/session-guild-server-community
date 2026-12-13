@@ -1,28 +1,35 @@
 package io.github.hanbernate.guild.api.web.response;
 
 import io.github.hanbernate.guild.api.GuildIds;
+import io.github.hanbernate.jsonbom.api.BomMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/**
- * One node trusted by the requesting node.
- *
- * <p>Which nodes appear here is decided by the hub after authenticating the
- * caller. A relay client uses these entries to pick a workspace; it does not
- * verify the workers directly, so no public key is returned.</p>
- */
-@Schema(description = "A node trusted by the requesting node")
-public class TrustedNode {
+import java.util.ArrayList;
+import java.util.List;
 
+/**
+ * One worker node available to the caller, with its workspaces nested.
+ */
+@Schema(description = "An available worker node and its workspaces")
+public class AvailableNode {
+
+    @BomMapping("id")
     @Schema(description = "Registered node id", example = "winbox")
     private String id;
 
+    @BomMapping("name")
     @Schema(description = "Human-readable node name", example = "Render box")
     private String name;
 
+    @BomMapping("description")
     @Schema(description = "Free-form node description")
     private String description;
 
-    public TrustedNode() {
+    @BomMapping("workspaces")
+    @Schema(description = "Workspaces the caller may operate on this node")
+    private List<Workspace> workspaces = new ArrayList<>();
+
+    public AvailableNode() {
     }
 
     public String getId() {
@@ -47,5 +54,13 @@ public class TrustedNode {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public List<Workspace> getWorkspaces() {
+        return workspaces;
+    }
+
+    public void setWorkspaces(List<Workspace> workspaces) {
+        this.workspaces = workspaces == null ? new ArrayList<>() : new ArrayList<>(workspaces);
     }
 }

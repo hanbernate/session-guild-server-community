@@ -1,17 +1,18 @@
 package io.github.hanbernate.guild.api.web;
 
 import io.github.hanbernate.guild.api.web.request.AppendQuestRequest;
-import io.github.hanbernate.guild.api.web.request.BatchStatusRequest;
+import io.github.hanbernate.guild.api.web.request.AvailableNodesRequest;
 import io.github.hanbernate.guild.api.web.request.CancelQuestRequest;
 import io.github.hanbernate.guild.api.web.request.PublishQuestRequest;
+import io.github.hanbernate.guild.api.web.request.QuestsQueryRequest;
 import io.github.hanbernate.guild.api.web.request.ResumeQuestRequest;
 import io.github.hanbernate.guild.api.web.response.AppendQuestResponse;
-import io.github.hanbernate.guild.api.web.response.BatchStatusResponse;
+import io.github.hanbernate.guild.api.web.response.AvailableNodesResponse;
 import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
 import io.github.hanbernate.guild.api.web.response.CancelQuestResponse;
 import io.github.hanbernate.guild.api.web.response.GuildEvent;
-import io.github.hanbernate.guild.api.web.response.ListWorkspacesResponse;
 import io.github.hanbernate.guild.api.web.response.PublishQuestResponse;
+import io.github.hanbernate.guild.api.web.response.QuestsQueryResponse;
 import io.github.hanbernate.guild.api.web.response.QuestStatusResponse;
 import io.github.hanbernate.guild.api.web.response.ResumeQuestResponse;
 
@@ -68,24 +69,24 @@ public interface GuildControlApi {
     String SECURITY_SCHEME = "GuildAuth";
 
     @Operation(
-            operationId = "listWorkspaces",
-            summary = "List trusted nodes and operable workspaces",
-            description = "Returns the nodes trusted by the authenticated caller (with their published public keys) "
-                    + "and the workspaces that caller may operate on. The hub filters both lists by the caller identity."
+            operationId = "availableNodes",
+            summary = "Query available nodes and their workspaces",
+            description = "Returns nodes trusted by the authenticated caller, with workspaces nested. "
+                    + "The request body carries filters and a jsonbom field-selection tree."
     )
-    @GetMapping(value = "/workspaces", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(value = "/availableNodes", consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
-    Mono<ListWorkspacesResponse> listWorkspaces(
+    Mono<AvailableNodesResponse> availableNodes(
+            @RequestBody AvailableNodesRequest request,
             @Parameter(hidden = true)
-            @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller,
-            @Parameter(description = "Only return workspaces of this worker node")
-            @RequestParam(name = "nodeId", required = false) String nodeId
+            @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
     );
 
     @Operation(
             operationId = "publishQuest",
             summary = "Publish a quest",
-            description = "Stores an idempotent ledger row, forwards the quest to the target worker and returns its session."
+            description = "Stores an idempotent ledger row, dispatches the task to the worker over SSE and returns its session."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Accepted and delivered",
@@ -98,7 +99,7 @@ public interface GuildControlApi {
             @ApiResponse(responseCode = "413", description = "Body or files too large"),
             @ApiResponse(responseCode = "502", description = "Target worker unavailable")
     })
-    @PostMapping(value = "/quests", consumes = MediaType.APPLICATION_JSON_VALUE,
+    @PostMapping(value = "/quests/publish", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
     Mono<ResponseEntity<PublishQuestResponse>> publishQuest(
@@ -108,15 +109,16 @@ public interface GuildControlApi {
     );
 
     @Operation(
-            operationId = "batchQuestStatus",
-            summary = "Reconcile several quests",
-            description = "Each item is answered independently; one missing quest does not fail the batch."
+            operationId = "queryQuests",
+            summary = "Query quests on demand",
+            description = "Replaces the batch status endpoint. Filters are ordinary fields; the jsonbom tree selects "
+                    + "which response fields are populated."
     )
-    @PostMapping(value = "/quests/status", consumes = MediaType.APPLICATION_JSON_VALUE,
+    @PostMapping(value = "/quests", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
-    Mono<BatchStatusResponse> batchQuestStatus(
-            @RequestBody BatchStatusRequest request,
+    Mono<QuestsQueryResponse> queryQuests(
+            @RequestBody QuestsQueryRequest request,
             @Parameter(hidden = true)
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
     );

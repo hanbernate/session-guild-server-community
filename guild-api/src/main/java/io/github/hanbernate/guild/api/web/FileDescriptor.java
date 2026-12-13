@@ -1,6 +1,7 @@
 package io.github.hanbernate.guild.api.web;
 
 import io.github.hanbernate.guild.api.GuildIds;
+import io.github.hanbernate.jsonbom.api.BomMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -11,12 +12,15 @@ public class FileDescriptor {
 
     @Schema(description = "sha256:<64 lowercase hex>",
             example = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+    @BomMapping("digest")
     private String digest;
 
     @Schema(description = "Original file name", example = "frame.exr")
+    @BomMapping("name")
     private String name;
 
     @Schema(description = "Exact byte length", example = "1048576")
+    @BomMapping("bytes")
     private long bytes;
 
     public FileDescriptor() {

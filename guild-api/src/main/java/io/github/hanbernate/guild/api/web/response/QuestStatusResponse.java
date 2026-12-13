@@ -5,6 +5,7 @@ import io.github.hanbernate.guild.api.GuildProtocol;
 import io.github.hanbernate.guild.api.model.QuestOutcome;
 import io.github.hanbernate.guild.api.model.QuestStatus;
 import io.github.hanbernate.guild.api.web.FileDescriptor;
+import io.github.hanbernate.jsonbom.api.BomMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.ArrayList;
@@ -26,55 +27,72 @@ public class QuestStatusResponse {
     private Integer protocol = GuildProtocol.VERSION;
 
     @Schema(description = "Quest id")
+    @BomMapping("questId")
     private String questId;
 
     @Schema(description = "Contractor session id")
+    @BomMapping("sessionId")
     private String sessionId;
 
     @Schema(description = "in_progress, completed, declined, or missing for a batch error",
             allowableValues = {"in_progress", "completed", "declined", "missing"})
+    @BomMapping("status")
     private String status;
 
     @Schema(description = "Current round", example = "1")
+    @BomMapping("round")
     private Integer round;
 
     @Schema(description = "Current round summary")
+    @BomMapping("summary")
     private String summary;
 
     @Schema(description = "Reported outcome", allowableValues = {"completed", "declined"})
+    @BomMapping("outcome")
     private String outcome;
 
     @Schema(description = "Artifact paths")
+    @BomMapping("artifacts")
     private List<Artifact> artifacts = new ArrayList<>();
 
     @Schema(description = "Report file descriptors")
+    @BomMapping("files")
     private List<FileDescriptor> files = new ArrayList<>();
 
     @Schema(description = "Contractor session title")
+    @BomMapping("title")
     private String title;
 
     @Schema(description = "Whether the contractor session is archived")
+    @BomMapping("archived")
     private Boolean archived;
 
     @Schema(description = "Whether the contractor turn is running")
+    @BomMapping("running")
     private Boolean running;
 
     @Schema(description = "Whether the contractor session is active")
+    @BomMapping("active")
     private Boolean active;
 
     @Schema(description = "Observation timestamp, Unix epoch milliseconds")
+    @BomMapping("checkedAt")
     private Long checkedAt;
 
     @Schema(description = "Hub extension: summary was truncated at the storage limit")
+    @BomMapping("truncated")
     private Boolean truncated;
 
     @Schema(description = "Hub relay metadata")
+    @BomMapping("relay")
     private RelayInfo relay;
 
     @Schema(description = "Error code for a batch failure item")
+    @BomMapping("code")
     private String code;
 
     @Schema(description = "Error text for a batch failure item")
+    @BomMapping("error")
     private String error;
 
     public QuestStatusResponse() {
