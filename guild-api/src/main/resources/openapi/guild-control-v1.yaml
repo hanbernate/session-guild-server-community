@@ -51,7 +51,7 @@ paths:
       operationId: getIdentity
       summary: Public node identity
       description: |
-        Returns the hub's node id, protocol version, capabilities and Ed25519
+        Returns the hub's node id, protocol version, description and Ed25519
         public key. A node needs this key once to trust the hub as a peer.
       security: []
       responses:
@@ -67,7 +67,7 @@ paths:
     get:
       tags: [control]
       operationId: getHealth
-      summary: Authenticated liveness, protocol version and capabilities
+      summary: Authenticated liveness, protocol version and description
       description: |
         Signed like every control request. The plugin's doctor uses this route
         to prove that the peer accepts its signature, so it must not be public.
@@ -377,7 +377,7 @@ paths:
       summary: Server-sent event stream of relayed reports
       description: |
         The first frame is `event: ready` with the hub identity and
-        capabilities. Afterwards the hub emits `event: quest.reported` for
+        description. Afterwards the hub emits `event: quest.reported` for
         reports of quests owned by the authenticated origin node. A comment
         frame (`: ping`) is written every 15 seconds. `id:` carries the durable
         event sequence and may be replayed with `Last-Event-ID`.
@@ -630,28 +630,6 @@ components:
         name:
           type: string
 
-    Capabilities:
-      type: object
-      additionalProperties: true
-      properties:
-        os:
-          type: string
-          examples: [linux]
-        arch:
-          type: string
-          examples: [amd64]
-        files:
-          type: boolean
-          description: Whether content-addressed file transfer is available.
-        maxFileBytes:
-          type: integer
-          format: int64
-        maxFilesPerSet:
-          type: integer
-        maxFileSetBytes:
-          type: integer
-          format: int64
-
     IdentityResponse:
       type: object
       required: [ok, protocol, node, auth]
@@ -667,8 +645,9 @@ components:
         auth:
           type: string
           enum: [ed25519, static]
-        capabilities:
-          $ref: "#/components/schemas/Capabilities"
+        description:
+          type: string
+          description: Free-form node description.
         publicKey:
           type: string
           description: base64url SPKI DER of the hub's node key.
@@ -687,8 +666,9 @@ components:
           const: 1
         node:
           $ref: "#/components/schemas/NodeRef"
-        capabilities:
-          $ref: "#/components/schemas/Capabilities"
+        description:
+          type: string
+          description: Free-form node description.
         plugin:
           type: string
           description: Compatibility marker; the hub reports `guild-server-community`.
@@ -770,8 +750,9 @@ components:
             in the hub ledger.
         nodeName:
           type: string
-        capabilities:
-          $ref: "#/components/schemas/Capabilities"
+        description:
+          type: string
+          description: Free-form node description.
         origin:
           type: object
           description: Hub extension; ignored by the existing plugin.
@@ -1132,8 +1113,9 @@ components:
           const: 1
         node:
           $ref: "#/components/schemas/NodeRef"
-        capabilities:
-          $ref: "#/components/schemas/Capabilities"
+        description:
+          type: string
+          description: Free-form node description.
 
     QuestReportedEvent:
       type: object

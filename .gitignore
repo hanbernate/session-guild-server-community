@@ -2,6 +2,7 @@
 .gradle/
 build/
 **/build/
+bin/
 
 # IDE
 .idea/

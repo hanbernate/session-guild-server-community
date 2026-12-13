@@ -6,8 +6,10 @@
 
 | 路径 | 作用 |
 |---|---|
-| `control/v1/GuildControlApi` | Spring WebFlux HTTP 端点接口：`@RequestMapping`、`@GetMapping`、`@PostMapping`、`@RequestAttribute`，全部带 Swagger 注解 |
-| `control/v1/*Request` / `*Response` | 与 JSON 一一对应的 record；组件名就是 wire 字段名 |
+| `web/GuildControlApi` | Spring WebFlux HTTP 端点接口：`@RequestMapping`、`@GetMapping`、`@PostMapping`、`@RequestAttribute`，全部带 Swagger 注解 |
+| `web/request/*` | 请求 POJO（普通 JavaBean，不用 record） |
+| `web/response/*` | 返回 POJO 与 SSE payload（普通 JavaBean，不用 record） |
+| `web/FileDescriptor` | 请求和返回共用的 web DTO |
 | `orchestrator/*` | `GuildNodeOrchestrator`、`GuildQuestOrchestrator`、`GuildBlobOrchestrator`、`GuildEventOrchestrator` 及聚合 `GuildOrchestrator` |
 | `model` | `GuildPrincipal`、`BlobContent`、`QuestMode`、`QuestStatus`、`QuestOutcome`、`GuildEventType`、`WorkspaceKey` |
 | `error` | `GuildErrorCode`、`GuildException` |
@@ -72,7 +74,7 @@ dependencies {
 `0.0.x` 已落地：
 
 - 12 个 HTTP 端点接口（含 SSE 与 blob 流）；
-- 全部请求/响应 record、枚举、错误码；
+- `web/request` / `web/response` 全部请求/返回 POJO、枚举、错误码；
 - orchestrator 接口与一个可编译的假实现；
 - Ed25519 canonical request / sign / verify / key 解析；
 - 18 个测试，包含 Spring WebFlux 映射与 `@RequestAttribute` 继承验证。

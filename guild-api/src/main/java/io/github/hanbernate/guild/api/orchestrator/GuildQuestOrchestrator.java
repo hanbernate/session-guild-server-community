@@ -1,16 +1,16 @@
 package io.github.hanbernate.guild.api.orchestrator;
 
-import io.github.hanbernate.guild.api.control.v1.AppendQuestRequest;
-import io.github.hanbernate.guild.api.control.v1.AppendQuestResponse;
-import io.github.hanbernate.guild.api.control.v1.BatchStatusRequest;
-import io.github.hanbernate.guild.api.control.v1.BatchStatusResponse;
-import io.github.hanbernate.guild.api.control.v1.CancelQuestRequest;
-import io.github.hanbernate.guild.api.control.v1.CancelQuestResponse;
-import io.github.hanbernate.guild.api.control.v1.PublishQuestRequest;
-import io.github.hanbernate.guild.api.control.v1.PublishQuestResponse;
-import io.github.hanbernate.guild.api.control.v1.QuestStatusResponse;
-import io.github.hanbernate.guild.api.control.v1.ResumeQuestRequest;
-import io.github.hanbernate.guild.api.control.v1.ResumeQuestResponse;
+import io.github.hanbernate.guild.api.web.request.AppendQuestRequest;
+import io.github.hanbernate.guild.api.web.response.AppendQuestResponse;
+import io.github.hanbernate.guild.api.web.request.BatchStatusRequest;
+import io.github.hanbernate.guild.api.web.response.BatchStatusResponse;
+import io.github.hanbernate.guild.api.web.request.CancelQuestRequest;
+import io.github.hanbernate.guild.api.web.response.CancelQuestResponse;
+import io.github.hanbernate.guild.api.web.request.PublishQuestRequest;
+import io.github.hanbernate.guild.api.web.response.PublishQuestResponse;
+import io.github.hanbernate.guild.api.web.response.QuestStatusResponse;
+import io.github.hanbernate.guild.api.web.request.ResumeQuestRequest;
+import io.github.hanbernate.guild.api.web.response.ResumeQuestResponse;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
 import reactor.core.publisher.Mono;
 

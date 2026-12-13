@@ -1,8 +1,8 @@
 package io.github.hanbernate.guild.api.orchestrator;
 
-import io.github.hanbernate.guild.api.control.v1.HealthResponse;
-import io.github.hanbernate.guild.api.control.v1.IdentityResponse;
-import io.github.hanbernate.guild.api.control.v1.ListWorkspacesResponse;
+import io.github.hanbernate.guild.api.web.response.HealthResponse;
+import io.github.hanbernate.guild.api.web.response.IdentityResponse;
+import io.github.hanbernate.guild.api.web.response.ListWorkspacesResponse;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
 import reactor.core.publisher.Mono;
 

@@ -243,7 +243,7 @@ QuantTrade 的分层是 Controller → 具体 Orchestrator；如果照搬具体�
 
 1. `GuildControlApi`：Spring WebFlux 端点接口，方法上带 `@GetMapping`/`@PostMapping`、
    参数绑定和 Swagger 注解；
-2. 请求/响应 record 与枚举；
+2. `web/request` 与 `web/response` 的 POJO 及枚举；
 3. `GuildNodeOrchestrator`、`GuildQuestOrchestrator`、`GuildBlobOrchestrator`、
    `GuildEventOrchestrator` 及聚合 `GuildOrchestrator` 接口；
 4. `GuildPrincipal`、`GuildException` 和 Ed25519 协议工具。
@@ -260,5 +260,5 @@ QuantTrade 的分层是 Controller → 具体 Orchestrator；如果照搬具体�
   WebFlux”的技术选型一致，企业版换 Web 栈才需要重新评估。
 - 控制器实现可以极薄；映射与参数注解从接口继承，`GuildControlApiBindingTest` 已
   验证 `@RequestMapping` 与 `@RequestAttribute` 的继承。
-- wire record 仍是 JSON 的直接投影；Swagger 注解不改变序列化形状。
+- 请求/返回 POJO 仍是 JSON 的直接投影；Swagger 注解不改变序列化形状。
 - 静态 OpenAPI YAML 与注解需要保持同步；下一步用 Springdoc 生成结果做契约 diff。

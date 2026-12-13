@@ -4,7 +4,7 @@
 节点登记、工作区聚合、委托中继、报告回传与离线对账都在这里完成。
 
 > **当前状态：0.0.x 已落地 `guild-api`。**
-> `guild-api` 提供 HTTP 端点接口（Swagger 注解）、wire record、Ed25519 工具和
+> `guild-api` 提供 HTTP 端点接口（Swagger 注解）、请求/返回 POJO、Ed25519 工具和
 > orchestrator 接口；`guild-server-community` 的业务实现尚未开始。
 > 多模块 Gradle、数据库基线、Docker/Compose、运维文档已就位；
 > 第一个可运行切片见 [docs/implementation-plan.md](docs/implementation-plan.md)。

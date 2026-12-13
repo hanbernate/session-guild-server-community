@@ -1,6 +1,6 @@
 package io.github.hanbernate.guild.api.orchestrator;
 
-import io.github.hanbernate.guild.api.control.v1.GuildEvent;
+import io.github.hanbernate.guild.api.web.response.GuildEvent;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
 import reactor.core.publisher.Flux;
 

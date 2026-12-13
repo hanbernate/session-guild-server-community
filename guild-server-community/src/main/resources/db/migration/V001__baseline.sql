@@ -25,7 +25,7 @@ CREATE TABLE guild_node (
     enabled             BOOLEAN         NOT NULL DEFAULT TRUE,
     link_state          VARCHAR(16)     NOT NULL DEFAULT 'UNKNOWN',
     protocol_version    INTEGER         NOT NULL DEFAULT 1,
-    capabilities_json   VARCHAR(65536),
+    description         VARCHAR(2048),
     last_seen_at        TIMESTAMP WITH TIME ZONE,
     last_connected_at   TIMESTAMP WITH TIME ZONE,
     last_error          VARCHAR(2048),

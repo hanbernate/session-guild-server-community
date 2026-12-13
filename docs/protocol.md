@@ -79,7 +79,7 @@ nonce 或密钥内容。可能的 `error` 文案：
 
 | 方法 | 路径 | 作用 | 成功状态 |
 |---|---|---|---|
-| GET | `/identity` | Hub 节点 id、协议、公钥、能力 | 200 |
+| GET | `/identity` | Hub 节点 id、协议、公钥、描述 | 200 |
 | GET | `/health` | 兼容健康检查 | 200 |
 | GET | `/workspaces` | 聚合在线 worker 的工作区 | 200 |
 | POST | `/quests` | 发布委托并转发 | 201 / 200（幂等） |
@@ -102,12 +102,7 @@ nonce 或密钥内容。可能的 `error` 文案：
   "protocol": 1,
   "node": { "id": "guild-hub", "name": "社区公会" },
   "auth": "ed25519",
-  "capabilities": {
-    "files": true,
-    "maxFileBytes": 67108864,
-    "maxFilesPerSet": 100,
-    "maxFileSetBytes": 268435456
-  },
+  "description": "Community guild hub",
   "publicKey": "MCowBQYDK2VwAyEA…",
   "fingerprint": "…"
 }
@@ -158,7 +153,7 @@ nonce 或密钥内容。可能的 `error` 文案：
   "initiator": {
     "nodeId": "hub-dev",
     "nodeName": "开发机",
-    "capabilities": { "files": true }
+    "description": "dev workstation"
   },
   "files": [
     { "digest": "sha256:…", "name": "frame.exr", "bytes": 1048576 }
@@ -198,7 +193,7 @@ nonce 或密钥内容。可能的 `error` 文案：
   {
     "nodeId": "guild-hub",
     "nodeName": "开发机（经 社区公会）",
-    "capabilities": { "files": true },
+    "description": "dev workstation",
     "origin": { "nodeId": "hub-dev", "nodeName": "开发机" }
   }
   ```
@@ -266,7 +261,7 @@ SSE 帧：
 
 ```text
 event: ready
-data: {"protocol":1,"node":{"id":"guild-hub","name":"社区公会"},"capabilities":{"files":true}}
+data: {"protocol":1,"node":{"id":"guild-hub","name":"社区公会"},"description":"Community guild hub"}
 
 id: 42
 event: quest.reported
@@ -311,7 +306,7 @@ X-Guild-File-Name: frame.exr
 
 | 事件名 | 何时 | data |
 |---|---|---|
-| `ready` | 连接建立后立即 | `ReadyEvent`：`protocol`、`node`、`capabilities` |
+| `ready` | 连接建立后立即 | `ReadyEvent`：`protocol`、`node`、`description` |
 | `quest.reported` | 目标节点报告一轮完成/拒绝 | `QuestReportedEvent`：questId、sessionId、round、status、outcome、summary、artifacts、files、reportedAt |
 
 Hub 不转发目标节点的其他事件（`ready` 除外），也不发明新的持久事件类型。`id` 只用于
@@ -448,7 +443,7 @@ worker 不需要知道发起节点，只需要信任 Hub：
 | 单次文件总量 | 256 MiB | 413 |
 | 单次 status 批量 | 200 | 只处理前 200 条 |
 
-限额是可配的；Hub 在转发前用自己的限额和 worker 广告的限额取较小值。
+限额是可配的；Hub 在转发前用自己的限额预检，目标节点收到请求后仍会再次校验。
 
 ## 11. 已知限制
 

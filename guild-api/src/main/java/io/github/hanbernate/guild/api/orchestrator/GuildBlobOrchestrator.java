@@ -1,6 +1,6 @@
 package io.github.hanbernate.guild.api.orchestrator;
 
-import io.github.hanbernate.guild.api.control.v1.BlobUploadResponse;
+import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
 import io.github.hanbernate.guild.api.model.BlobContent;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
 import org.springframework.core.io.buffer.DataBuffer;

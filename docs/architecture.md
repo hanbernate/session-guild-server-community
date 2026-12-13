@@ -110,7 +110,7 @@ sequenceDiagram
 - 节点链路是 **Hub 主动出站** 的 SSE。节点不需要知道 Hub 的回调地址。
 - 断线按指数退避重连（1s → 30s），超过 `node-offline-after` 未恢复则标 `OFFLINE`，
   但不清空工作区快照。
-- `ready` 帧携带节点能力（`files`、文件限额），Hub 用它决定是否转发文件。
+- `ready` 帧携带节点描述；文件转发不再依赖能力协商，Hub 用自己的配置限额，目标节点收到后再次校验。
 - 工作区刷新失败不影响已有 SSE；只记录 `last_error`，下一轮重试。
 
 ### 3.2 发布委托
@@ -220,7 +220,9 @@ sequenceDiagram
 
 ```text
 guild-api
-  ├── control/v1      GuildControlApi（HTTP 映射 + Swagger 注解）+ wire record
+  ├── web             GuildControlApi（HTTP 映射 + Swagger 注解）
+  │   ├── request     请求 POJO（普通 JavaBean）
+  │   └── response    返回 POJO / SSE payload（普通 JavaBean）
   ├── orchestrator    入站端口：Node / Quest / Blob / Event + GuildOrchestrator
   ├── model           GuildPrincipal / BlobContent + wire 枚举
   ├── error           GuildErrorCode / GuildException
@@ -246,13 +248,15 @@ guild-server-community
   repository / relay。
 - `adapter` 可以依赖 `application` 和 `domain`，但 adapter 之间不互相调用。
 - `guild-api` 依赖 Spring WebFlux 注解和 Swagger 注解，不依赖 Boot server、数据库或
-  任一 edition 的实现；wire record 直接作为 JSON 形状。
+  任一 edition 的实现；web request/response POJO 直接作为 JSON 形状。
 
 ### 4.1 包职责
 
 | 包 | 放什么 | 不放什么 |
 |---|---|---|
-| `guild-api.control.v1` | `GuildControlApi`、请求/响应 record、Swagger 元数据 | 业务规则、仓储、事务 |
+| `guild-api.web` | `GuildControlApi`、请求/返回 POJO、Swagger 元数据 | 业务规则、仓储、事务 |
+| `guild-api.web.request` | 请求 POJO（JavaBean） | 返回体、业务逻辑 |
+| `guild-api.web.response` | 返回 POJO、SSE payload | 请求体、业务逻辑 |
 | `guild-api.orchestrator` | 各 edition 必须实现的入站用例接口 | 控制器、SQL、relay |
 | `domain.model` | `Node`、`Workspace`、`Quest`、`QuestRound`、`GuildEvent`、`BlobRef` | Jackson/Spring 注解 |
 | `domain.port.in` | 内部任务端口（例如 reconcile 定时任务）；外部 HTTP 入站契约在 `guild-api.orchestrator` | HTTP 细节 |
@@ -318,8 +322,7 @@ DISABLED ── enable ──▶ CONNECTING ──ready──▶ ONLINE
   tmpfs）；
 - 表 `guild_blob` 记录 owner、文件名、大小、相对路径和过期时间；
 - 上传按流写盘，不把整个文件读进内存；下载用 `Flux<DataBuffer>`；
-- 转发前用目标节点 `ready` / `/health` 广告的 `maxFileBytes` 等限额预检，避免传到一半
-  才被目标拒绝；Hub 自己的限额是上限，不是目标的替代；
+- 转发前用 Hub 自己的 `maxFileBytes` 等限额预检；目标节点收到后仍会按它的限额再校验。
 - blob 上传/下载的签名按**空 body** 校验（插件在流开始前签名），文件内容靠 digest 和
   长度独立校验；
 - 清理任务按 `expires_at` 删除行与文件；启动时跑一次。

@@ -90,7 +90,7 @@ erDiagram
 | `enabled` | 禁用后所有入站 401、出站链路停止；不删历史 |
 | `link_state` | `UNKNOWN` / `ONLINE` / `OFFLINE` / `DISABLED`，运行态 |
 | `protocol_version` | 最近一次 `/identity` / `ready` 报告的版本 |
-| `capabilities_json` | 文件限额、os/arch 等，原样保留 |
+| `description` | 节点自由文本描述，仅用于展示 |
 | `last_seen_at` | 最近一次成功入站请求或链路心跳 |
 | `last_error` | 最近一次链路/转发失败原因，截断到 2 KiB |
 
