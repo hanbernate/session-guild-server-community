@@ -11,7 +11,7 @@ import java.util.Optional;
  * {@link #REQUEST} by a client that does not know them.</p>
  */
 public enum GuildErrorCode {
-    UNREACHABLE("unreachable", 502, true),
+    UNREACHABLE("unreachable", 502, false),
     TIMEOUT("timeout", 504, false),
     UNAUTHORIZED("unauthorized", 401, true),
     FORBIDDEN("forbidden", 403, true),
@@ -26,7 +26,7 @@ public enum GuildErrorCode {
     BLOB_MISSING("blob-missing", 409, true),
     NODE_OFFLINE("node-offline", 503, false),
     WORKSPACE_NOT_FOUND("workspace-not-found", 400, true),
-    QUOTA_EXCEEDED("quota-exceeded", 413, true),
+    QUOTA_EXCEEDED("quota-exceeded", 413, false),
     RATE_LIMITED("rate-limited", 429, false);
 
     private final String wireCode;
