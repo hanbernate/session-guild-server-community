@@ -1,0 +1,15 @@
+.git
+.gitignore
+.gradle
+**/build
+.idea
+.vscode
+.script
+data
+.env
+deploy/nodes.yml
+*.log
+*.hprof
+*.mv.db
+*.trace.db
+docs

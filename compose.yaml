@@ -1,0 +1,42 @@
+name: guild-server-community
+
+services:
+  guild:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: guild-server-community:local
+    restart: unless-stopped
+    ports:
+      # Bound to loopback by default. Set GUILD_HTTP_BIND=0.0.0.0 only behind
+      # a TLS-terminating reverse proxy or on a trusted private network.
+      - "${GUILD_HTTP_BIND:-127.0.0.1}:8080:8080"
+    environment:
+      GUILD_DATA_DIR: /var/lib/guild
+      GUILD_NODE_ID: ${GUILD_NODE_ID:-guild-hub}
+      GUILD_NODE_NAME: ${GUILD_NODE_NAME:-公会服务}
+      GUILD_ADMIN_TOKEN: ${GUILD_ADMIN_TOKEN:-}
+      SPRING_CONFIG_ADDITIONAL_LOCATION: optional:file:/etc/guild/
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - guild-data:/var/lib/guild
+      # Static node directory for phase 1. Copy deploy/nodes.example.yml to
+      # deploy/nodes.yml, fill in node ids/URLs/public keys, then uncomment.
+      # It is mounted as application.yml so Spring Boot's config-data loader
+      # merges it without needing a profile.
+      # - ./deploy/nodes.yml:/etc/guild/application.yml:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  guild-data:
+    name: guild-server-community-data

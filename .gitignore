@@ -1,0 +1,24 @@
+# Gradle
+.gradle/
+build/
+**/build/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# Local runtime state
+.env
+deploy/nodes.yml
+data/
+*.log
+*.hprof
+*.mv.db
+*.trace.db
+
+# Scratch scripts and probes live here by convention, never in source dirs.
+.script/

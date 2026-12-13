@@ -1,0 +1,28 @@
+# Static node directory for the community hub (phase 1).
+#
+# Copy to deploy/nodes.yml, replace every placeholder, then uncomment the bind
+# mount in compose.yaml (mounted as /etc/guild/application.yml). Changes require
+# a hub restart until the admin API lands.
+#
+# Two-way trust:
+#   * hub trusts this node: public-key below (node's $DSH_HOME/session-guild/node-key.pub)
+#   * node trusts hub: add the hub public key to the node's control.peers[].
+# Get the hub key from GET /guild-remote/v1/identity or $GUILD_DATA_DIR/keys/node-key.pub.
+
+guild:
+  nodes:
+    - id: hub-dev
+      name: 开发机
+      url: http://192.168.0.10:3080
+      public-key: MCowBQYDK2VwAyEA_REPLACE_WITH_NODE_PUBLIC_KEY
+      origin: true
+      worker: false
+      enabled: true
+
+    - id: winbox
+      name: 渲染机
+      url: http://192.168.0.16:3080
+      public-key: MCowBQYDK2VwAyEA_REPLACE_WITH_NODE_PUBLIC_KEY
+      origin: true
+      worker: true
+      enabled: true

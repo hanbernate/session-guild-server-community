@@ -1,0 +1,212 @@
+# 实施计划
+
+目标不是“一次写完”，而是每一步都能独立验证，并且尽早与真实插件对接。每个切片都必须
+能启动、能回滚、有测试；不允许把多个切片压成一个大 PR。
+
+## 阶段 0：骨架（当前）
+
+- [x] Gradle 多模块、wrapper、版本目录
+- [x] `guild-api` 零依赖模块 + OpenAPI v1
+- [x] 社区版包骨架、`application.yml`、基线 DDL
+- [x] Dockerfile / Compose / 数据卷 / 非 root
+- [x] 架构、协议、数据模型、运维、决策文档
+
+验收：`./gradlew projects`、`:guild-api:build`、`:guild-server-community:bootJar` 通过；
+`docker compose config` 通过。**没有 Java 业务类。**
+
+## 阶段 1：可启动的 Foundation
+
+交付：
+
+1. `GuildServerApplication`（`@SpringBootApplication`）。
+2. `GuildProperties`（`@ConfigurationProperties("guild")`，含 node/control/relay/blobs/nodes）。
+3. 启动时创建数据目录；Hub Ed25519 身份加载/生成（PKCS#8 PEM，0600，`.pub` 伴生）。
+   - 目录必须在 R2DBC `ConnectionFactory` 初始化**之前**存在（H2 不创建父目录），用
+     `ApplicationContextInitializer`/`EnvironmentPostProcessor` 做，不能等
+     `CommandLineRunner`。
+4. R2DBC 迁移器 + `guild_schema_history`；启动应用 `V001`。
+5. `GET /guild-remote/v1/identity`、`/health`；actuator health。
+6. 全局错误映射骨架 + `traceId`。
+
+测试：
+
+- 身份文件不存在时生成、存在时复用、权限 0600；
+- 迁移在空库上执行成功，二次启动无重复；
+- checksum 被篡改时启动失败；
+- `WebTestClient` 验证 identity/health 的 wire 形状。
+
+验收：`docker compose up` 后容器 healthy；`GET /identity` 返回公钥；重启后数据与身份不变。
+
+## 阶段 2：入站认证与节点目录
+
+交付：
+
+1. 签名 WebFilter：缓存 body、校验头、查节点、时间窗、nonce、Ed25519。
+   - 用 `ServerWebExchangeUtils` 缓存**原始字节**并装饰请求，控制器仍能读 body；
+     不要用 ObjectMapper 重新序列化后验签。
+   - `/blobs` 上传/下载不缓存 body：按空 body 验签后直接流式处理。
+   - 先校验时间戳/公钥/签名，再插 nonce，避免无效请求污染 nonce 表。
+   - canonical path 用 **raw path + raw query**（不解码）；URL 解码后再拼会让签名对不上。
+2. `guild_nonce` 插入/清理；失败 fail closed。
+3. 静态 `guild.nodes[]` 启动导入/更新；`NodeRepository`。
+4. 管理面最小只读：`GET /api/v1/admin/nodes`（token）。
+5. 节点 `enabled/role` 校验。
+
+测试：
+
+- 正确签名 200；错 key、过期 timestamp、重复 nonce、未注册节点 401；
+- body 为空/GET 的 canonical 哈希；
+- 静态目录重复 id 启动失败；
+- 并发同 nonce 只有一个成功；
+- 管理面无 token 401/404。
+
+验收：用插件 `guild-doctor` 或 Node 脚本对 Hub 发一个签名请求，能通过认证拿到 200/404；
+重放同一请求被 401 拒绝。
+
+## 阶段 3：工作区聚合与发布转发
+
+交付：
+
+1. `GET /workspaces`：聚合在线 worker，id = `nodeId/remoteId`。
+2. `NodeControlClient`：WebClient + Hub 签名 + 超时 + 错误映射。
+3. `POST /quests`：校验、幂等、落台账、转发、更新状态。
+4. `GET /quests/{id}` 的本地台账视图。
+5. 启动时对 `ACCEPTED` 超时项做一次对账。
+
+测试：
+
+- 两个 fake worker 的工作区聚合与过滤；
+- 同 questId 同/不同 hash 的 200/409；
+- 目标 201 → Hub 201 且台账 `IN_PROGRESS`；
+- 目标 500/超时 → Hub 502/504，台账 `FAILED`，同 id 可重试；
+- 目标已接受但响应丢失（fake 返回超时，随后 status 可见）→ 重试幂等；
+- Hub 用认证 principal 记录 origin，转发时 `initiator.nodeId` 改写为 Hub，并带
+  `initiator.origin` 展示字段；不能直接把请求体的 `initiator` 透传（可被伪造）。
+
+验收：插件把 Hub 当 peer，`guild_list_workspaces` 能看到聚合工作区，
+`guild_publish_quest` 能在 fake/真实 worker 上建会话。
+
+## 阶段 4：节点链路与报告回传
+
+交付：
+
+1. `NodeLinkManager` + `SseLink`：连接、ready、事件解析、退避、状态落库。
+2. `ReportRelayService`：定位台账、UPSERT round、写 event、推 origin。
+3. `GET /events`：ready、报告事件、心跳、origin 过滤、`Last-Event-ID`。
+4. `POST /quests/status` 批量对账。
+5. 慢订阅者有界队列 + 丢弃 metric。
+
+测试：
+
+- fake SSE 推 `quest.reported` → 台账/事件/SSE 三者一致；
+- 重复事件只产生一条；
+- origin A 收不到 origin B 的事件；
+- 断线重连后 status 补齐；
+- Hub 重启后事件表可重放；
+- 慢订阅者不阻塞写入。
+
+验收：真实插件发布 → 目标回报 → 发起端 `guild_collect` 收到摘要。
+
+## 阶段 5：append / resume / cancel 与对账
+
+交付：
+
+1. 三个端点 + 轮次/会话校验 + 转发。
+2. 启动恢复、定时对账、轮次状态机。
+3. 管理面：按 origin/target/status 查委托、重试失败项。
+4. 事件/轮次/quest 的事务一致性。
+
+测试：
+
+- append 开新一轮、同轮 steering、会话不匹配 409；
+- resume 不改轮次、不新建会话；
+- cancel 只取消当前 turn；
+- 目标归档/恢复路径；
+- 对账不重复建会话、不重复发事件。
+
+验收：插件 `guild_append`/`guild_resume`/任务取消在 Hub 链路上行为与直连一致。
+
+## 阶段 6：文件中继
+
+交付：
+
+1. `POST /blobs` 流式上传、SHA-256、原子落盘、owner 隔离。
+2. 发布前 Hub → worker 上传；报告后 worker → Hub 下载。
+3. 限额、TTL 清理、磁盘配额检查。
+4. `GET /blobs/{digest}` 流式下载与 404。
+5. 报告文件失败时 `filesUnavailable`。
+
+测试：
+
+- 大文件不 OOM（限制内存的集成测试）；
+- digest 不匹配拒绝；
+- 跨 owner 下载 404；
+- 发布缺 blob → 409 且不建会话；
+- TTL 清理不删除未过期文件。
+
+验收：插件带 `files` 发布/回报，文件在两端可读，大小/digest 一致。
+
+## 阶段 7：真实双实例 E2E 与发布
+
+交付：
+
+1. 用 `dsh-session-guild` 的两个隔离 `DSH_HOME`：A 发起、B 受托，Hub 在中间。
+2. 场景：发现、发布、review 回报、unattended、append、resume、cancel、文件、断线重连、
+   Hub 重启、worker 重启。
+3. Compose 一键起 Hub；E2E 脚本/文档。
+4. 镜像 tag、健康检查、SBOM/依赖扫描（可选）。
+
+验收：E2E 全绿；失败场景有明确错误码；重启后无重复会话/重复报告。
+
+## 阶段 8：后续能力（不在当前承诺内）
+
+按价值排序，每项单独立项：
+
+1. 动态注册/心跳 + enrollment token + 撤销；
+2. `origin × target × workspace` ACL；
+3. 反向通道（节点主动连 Hub），解决双向 NAT；
+4. 离线队列（明确“已接受”语义后再做）；
+5. 多实例/Postgres/HA；
+6. Web 管理台、指标面板、审计；
+7. 评价/撮合/计费（企业版）。
+
+## 测试策略
+
+| 层 | 工具 | 重点 |
+|---|---|---|
+| 领域 | JUnit 6 + AssertJ | 状态机、幂等、轮次、归属 |
+| 用例 | Reactor Test `StepVerifier` | 事务边界、错误传播 |
+| Web 切片 | `WebTestClient` | wire 形状、状态码、签名头 |
+| 持久化 | R2DBC H2（mem/file） | SQL、约束、乐观锁、迁移 |
+| 中继 | 本地 `HttpServer`/MockWebServer | 签名、超时、SSE、错误映射 |
+| 契约 | JSON fixtures + OpenAPI | `guild-api` 与实现不漂移 |
+| E2E | 真实插件 + 双 DSH_HOME | 端到端语义 |
+
+规则：
+
+- 每个失败分支至少一个测试；401 的每种原因分开测。
+- 不 mock `WebClient` 的链式 API；用本地 HTTP 服务验证真实签名/字节。
+- 测试不依赖公网；H2 用临时目录，结束删除。
+- 所有集成测试有超时，避免 Reactor 挂起。
+
+## 风险与缓解
+
+| 风险 | 影响 | 缓解 |
+|---|---|---|
+| 插件 SSE 不发送 Last-Event-ID | 断线后依赖 status | Hub 保证 status 与事件同源；E2E 覆盖断线 |
+| 目标节点幂等行为差异 | 重试重复建会话 | 转发保留 questId；先落台账；E2E 重试验证 |
+| H2 单文件/单实例 | 不能水平扩展 | 明确非目标；企业版 Postgres |
+| 文件占用磁盘 | 磁盘满导致不可用 | 限额 + TTL + 磁盘告警 |
+| 时钟偏差 | 签名 401 | 部署 NTP；错误文案指出 timestamp |
+| 反向代理缓冲 SSE | 报告延迟 | `X-Accel-Buffering: no` + 心跳 + 运维文档 |
+| Hub 成为信任单点 | 私钥泄露影响所有节点 | 私钥 0600/卷加密；轮换流程；企业版 KMS |
+
+## 第一个 PR 的建议拆分
+
+1. `feat: application bootstrap + identity + health`（阶段 1）
+2. `feat: schema migrator + node repository`（阶段 1/2）
+3. `feat: ed25519 web filter + nonce`（阶段 2）
+4. `feat: static directory + workspaces`（阶段 2/3）
+5. `feat: publish relay + idempotency`（阶段 3）
+
+每个 PR 都带对应测试和文档更新；`guild-api` 的变更单独 review，避免协议漂移。
