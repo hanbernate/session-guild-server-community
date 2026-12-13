@@ -55,6 +55,9 @@ class GuildControlContractTest {
         request.setQuest("render the third shot");
 
         assertEquals(1, request.getProtocol());
+        assertNull(request.getGroup());
+        request.setGroup(" ");
+        assertNull(request.getGroup());
         assertEquals("750", request.getAccess().mode());
         assertEquals("rwxr-x---", request.getAccess().symbolic());
         assertTrue(request.getFiles().isEmpty());

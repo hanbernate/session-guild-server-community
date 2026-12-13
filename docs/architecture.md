@@ -97,7 +97,8 @@ owner  group  other
 ```
 
 - `owner`：发布者，由认证 principal 决定；
-- `group`：`guild_group_member` 里的节点；只决定 ACL 受众，不改变单目标路由；
+- `group`：`guild_group_member` 里的节点；只决定 ACL 受众，不改变单目标路由。publish 可省略，
+  省略时用 owner 的主 group；解析后的 `group_id` 落到台账；
 - `other`：其他已认证节点；
 - `r`：读正文、状态、报告、事件；
 - `w`：追加/steer、取消；不能改写已发布正文；

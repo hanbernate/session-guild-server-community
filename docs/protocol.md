@@ -263,7 +263,9 @@ nonce 或密钥内容。可能的 `error` 文案：
   原始委托人由 `client_json`、guild 信息由 `guild_json` 负责。
 - `quest` 正文自己包含回报纪律（review/unattended 之类的文字）；协议不再有 `mode`
   字段，也没有 `selection`。调用方要把“完成后先给谁确认/是否立即回报”写进需求正文。
-- `group` 是 ACL 受众；`workspace` 仍是执行目标。group 不是 worker 池，不会改变“一个任务一个目标节点”。
+- `group` 是 ACL 受众，可省略；省略时用 owner（发布者）所属的主 group。`workspace` 仍是执行目标；
+  group 不是 worker 池，不会改变“一个任务一个目标节点”。响应里的 `group` 是解析后的有效 group。
+  如果 owner 没有主 group 或归属有歧义，发布返回 400/403，要求显式指定 group。
 - `access` 是任务级 ACL，三个主体 `owner` / `group` / `other`，三个动作 `r` / `w` / `x`：
   - `read`：读正文、状态、报告、事件；
   - `write`：追加/steer、取消；不允许改写已发布正文；

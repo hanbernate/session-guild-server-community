@@ -31,7 +31,7 @@ public class PublishQuestRequest {
     @Schema(description = "Requirement text", maxLength = 1048576)
     private String quest;
 
-    @Schema(description = "Receiving group id; members get the group ACL bits")
+    @Schema(description = "Receiving group id; omit to use the owner's primary group")
     private String group;
 
     @Schema(description = "Quest ACL (owner/group/other x read/write/complete); default 750")
@@ -104,7 +104,8 @@ public class PublishQuestRequest {
     }
 
     public void setGroup(String group) {
-        this.group = GuildIds.requireGroupId(group);
+        String normalized = GuildIds.blankToNull(group);
+        this.group = normalized == null ? null : GuildIds.requireGroupId(normalized);
     }
 
     public QuestAccess getAccess() {

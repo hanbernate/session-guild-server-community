@@ -125,7 +125,7 @@ ACL 受众组。组本身不含执行节点池语义；`guild_quest.group_id` �
 | `id` | 插件生成的 `q-xxxxxxxx` |
 | `target_node_id` | 路由到的 worker |
 | `target_workspace_id` | worker 内部 workspace id（不含 `nodeId/`） |
-| `group_id` | 接收 ACL 组 |
+| `group_id` | 解析后的有效 ACL 组；请求可省略，服务端填 owner 的主 group |
 | `access_mode` | 任务 ACL，9 字符 `rwxr-x---`，默认 `rwxr-x---`（750） |
 | `contractor_session_id` | 目标节点创建成功后的 Session id；转发前为空 |
 | `title` | 展示标题 |

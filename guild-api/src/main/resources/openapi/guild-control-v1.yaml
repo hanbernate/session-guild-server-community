@@ -651,7 +651,7 @@ components:
 
     PublishQuestRequest:
       type: object
-      required: [questId, workspace, quest, group]
+      required: [questId, workspace, quest]
       properties:
         protocol:
           type: integer
@@ -672,7 +672,7 @@ components:
           maxLength: 1048576
         group:
           type: string
-          description: Receiving ACL group; members get the group bits.
+          description: Optional receiving ACL group; omitted means the owner's primary group. The response carries the effective group.
           pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
         access:
           $ref: "#/components/schemas/QuestAccess"
@@ -717,6 +717,7 @@ components:
           type: string
         group:
           type: string
+          description: Effective ACL group (owner fallback resolved by the server).
         access:
           $ref: "#/components/schemas/QuestAccess"
         files:
@@ -798,6 +799,7 @@ components:
           type: string
         group:
           type: string
+          description: Effective ACL group.
         access:
           $ref: "#/components/schemas/QuestAccess"
         archived:
