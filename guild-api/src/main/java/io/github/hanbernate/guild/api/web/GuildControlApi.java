@@ -84,8 +84,9 @@ public interface GuildControlApi {
 
     @Operation(
             operationId = "getHealth",
-            summary = "Authenticated health",
-            description = "Signed like every control request; the plugin doctor uses this to prove pairing."
+            summary = "Basic liveness",
+            description = "Signed like every control request. Only proves that the process answers and accepts "
+                    + "the caller's signature; it is not used to decide node availability."
     )
     @GetMapping(value = "/health", produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)

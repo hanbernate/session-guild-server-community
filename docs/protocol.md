@@ -58,10 +58,11 @@ v1
 
 ### 2.3 公开端点
 
-只有 `GET /identity` 不需要签名；它只返回 Hub 公钥，绝不返回私钥。`/health` 必须签名：
-插件的 `guild-doctor` 正是用“签名 GET /health 返回 200”来证明配对成立，公开化会让这项
-自检失去意义。基础设施探针走 `/actuator/health`。其余端点（含 `/blobs` 与 `/events`）
-都必须签名。
+只有 `GET /identity` 不需要签名；它只返回 Hub 公钥，绝不返回私钥。`GET /health` 是
+**签名的基础探活**，只返回 `ok/protocol/node`，用于证明对端接受本机签名；它不包含能力、
+文件限额或节点统计，也不用于判定节点可用性。其余端点（含 `/workspaces`、`/blobs` 与
+`/events`）都必须签名。服务进程自身的探针走 `/actuator/health`；远端节点是否可用只由
+链路状态决定。
 
 ### 2.4 签名失败
 
@@ -80,7 +81,7 @@ nonce 或密钥内容。可能的 `error` 文案：
 | 方法 | 路径 | 作用 | 成功状态 |
 |---|---|---|---|
 | GET | `/identity` | Hub 节点 id、协议、公钥、描述 | 200 |
-| GET | `/health` | 兼容健康检查 | 200 |
+| GET | `/health` | 基础探活（签名） | 200 |
 | GET | `/workspaces` | 当前节点信任的节点 + 可操作工作区 | 200 |
 | POST | `/quests` | 发布委托并转发 | 201 / 200（幂等） |
 | POST | `/quests/status` | 批量对账 | 200 |
@@ -111,6 +112,9 @@ nonce 或密钥内容。可能的 `error` 文案：
 `publicKey` 是 base64url SPKI DER，和插件 `node-key.pub` 的格式一致；可以直接写进
 节点的 `control.peers[].publicKey`。这里返回的是**应答节点自己的身份**，不是节点目录；
 按调用方过滤的目录（信任节点 + 可操作工作区）在 `GET /workspaces`。
+
+`GET /health` 是签名的基础探活，只返回 `ok`、`protocol`、`node`；不含能力、文件限额
+或在线统计，也不作为节点可用性的依据。
 
 ### 4.2 `GET /workspaces`
 
@@ -147,6 +151,8 @@ nonce 或密钥内容。可能的 `error` 文案：
   `nodes[].id`；新客户端可以只用 `nodes` + `workspaces.nodeId` 分组。
 - 只列 `role_worker=true` 且 `link_state=ONLINE`、且在调用方 ACL 内的节点。
 - `?nodeId=winbox` 只返回该节点的工作区，供管理面使用。
+- 节点离线/链路断开时只是从 `nodes` / `workspaces` 中摘除；已经发布的委托保持
+  `in_progress`，不会因为离线上报失败或取消。重新上线后按 status 对账补报告。
 - `id` 是路由键。插件可以原样回传；Hub 不要求调用方解析它。
 - 不返回路径。标题重复时由插件按 id/标题/basename 的既有顺序匹配；Hub 保证 id 唯一。
 

@@ -67,11 +67,11 @@ paths:
     get:
       tags: [control]
       operationId: getHealth
-      summary: Authenticated liveness, protocol version and description
+      summary: Basic liveness
       description: |
-        Signed like every control request. The plugin's doctor uses this route
-        to prove that the peer accepts its signature, so it must not be public.
-        Infrastructure probes should use `/actuator/health` instead.
+        Signed like every control request. Only proves that the process answers
+        and accepts the caller's signature; it is not used to decide node
+        availability. Service-process probes use `/actuator/health`.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
         - $ref: "#/components/parameters/GuildKeyFingerprint"
@@ -80,7 +80,7 @@ paths:
         - $ref: "#/components/parameters/GuildSignature"
       responses:
         "200":
-          description: Healthy
+          description: Alive
           content:
             application/json:
               schema:
@@ -89,12 +89,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "429":
           $ref: "#/components/responses/TooManyRequests"
-        "503":
-          description: Degraded (database or mandatory dependency unavailable)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
   /workspaces:
     get:
       tags: [control]
@@ -667,21 +661,6 @@ components:
           const: 1
         node:
           $ref: "#/components/schemas/NodeRef"
-        description:
-          type: string
-          description: Free-form node description.
-        plugin:
-          type: string
-          description: Compatibility marker; the hub reports `guild-server-community`.
-        nodes:
-          type: object
-          properties:
-            total:
-              type: integer
-            online:
-              type: integer
-            offline:
-              type: integer
 
     Workspace:
       type: object

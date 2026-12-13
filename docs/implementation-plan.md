@@ -29,7 +29,7 @@
      `CommandLineRunner`。
 4. R2DBC 迁移器 + `guild_schema_history`；启动应用 `V001`。
 5. `GuildControlController implements GuildControlApi`，类上只加 `@RestController`；
-   `CommunityGuildOrchestrator implements GuildOrchestrator`，先实现 identity/health。
+   `CommunityGuildOrchestrator implements GuildOrchestrator`，先实现 identity、基础 health、workspaces。
 6. `springdoc-openapi-starter-webflux-ui`，暴露 `/v3/api-docs` 与 `/swagger-ui`；
    Swagger 注解作为运行时文档来源。
 7. 全局错误映射骨架 + `traceId`。
@@ -39,7 +39,7 @@
 - 身份文件不存在时生成、存在时复用、权限 0600；
 - 迁移在空库上执行成功，二次启动无重复；
 - checksum 被篡改时启动失败；
-- `WebTestClient` 验证 identity/health 的 wire 形状；
+- `WebTestClient` 验证 identity/health/workspaces 的 wire 形状；
 - `GuildControlApi` 的 HTTP 映射与参数注解由实现类继承。
 
 验收：`docker compose up` 后容器 healthy；`GET /identity` 返回公钥；重启后数据与身份不变。
@@ -213,7 +213,7 @@
 
 ## 第一个 PR 的建议拆分
 
-1. `feat: application bootstrap + identity + health`（阶段 1）
+1. `feat: application bootstrap + identity + health + workspaces`（阶段 1）
 2. `feat: schema migrator + node repository`（阶段 1/2）
 3. `feat: ed25519 web filter + nonce`（阶段 2）
 4. `feat: static directory + workspaces`（阶段 2/3）

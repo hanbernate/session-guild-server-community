@@ -67,15 +67,6 @@ class GuildControlApiBindingTest {
                     assertTrue(result.getResponseBody().contains("\"id\":\"guild-hub\""));
                 });
 
-        var healthResult = client.get()
-                .uri("/guild-remote/v1/health")
-                .exchange()
-                .expectBody(String.class)
-                .returnResult();
-        assertTrue(healthResult.getStatus().is2xxSuccessful(),
-                () -> "health status=" + healthResult.getStatus() + " body=" + healthResult.getResponseBody());
-        assertTrue(healthResult.getResponseBody().contains("\"id\":\"hub-dev\""));
-
         client.get()
                 .uri("/guild-remote/v1/workspaces?nodeId=winbox")
                 .exchange()
@@ -87,6 +78,13 @@ class GuildControlApiBindingTest {
                     assertTrue(body.contains("\"publicKey\":\"winbox-pub\""));
                     assertTrue(body.contains("\"id\":\"winbox/abc\""));
                 });
+
+        client.get()
+                .uri("/guild-remote/v1/health")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .consumeWith(result -> assertTrue(result.getResponseBody().contains("\"id\":\"hub-dev\"")));
 
         client.post()
                 .uri("/guild-remote/v1/quests")
@@ -150,16 +148,6 @@ class GuildControlApiBindingTest {
         }
 
         @Override
-        public Mono<HealthResponse> getHealth(GuildPrincipal caller) {
-            assertNotNull(caller, "the principal request attribute must be resolved");
-            HealthResponse response = new HealthResponse();
-            response.setNode(node(caller.nodeId(), caller.nodeName()));
-            response.setDescription("test node");
-            response.setPlugin("test");
-            return Mono.just(response);
-        }
-
-        @Override
         public Mono<ListWorkspacesResponse> listWorkspaces(GuildPrincipal caller, String nodeId) {
             assertEquals("winbox", nodeId);
 
@@ -175,6 +163,13 @@ class GuildControlApiBindingTest {
             ListWorkspacesResponse response = new ListWorkspacesResponse();
             response.setNodes(List.of(trusted));
             response.setWorkspaces(List.of(workspace));
+            return Mono.just(response);
+        }
+
+        @Override
+        public Mono<HealthResponse> getHealth(GuildPrincipal caller) {
+            HealthResponse response = new HealthResponse();
+            response.setNode(node(caller.nodeId(), caller.nodeName()));
             return Mono.just(response);
         }
 

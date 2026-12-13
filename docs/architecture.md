@@ -118,8 +118,9 @@ sequenceDiagram
 ```
 
 - 节点链路是 **Hub 主动出站** 的 SSE。节点不需要知道 Hub 的回调地址。
+- Hub 不轮询远端 `/health`；节点在线与否只看 SSE 链路的 `ready` 与断开。
 - 断线按指数退避重连（1s → 30s），超过 `node-offline-after` 未恢复则标 `OFFLINE`，
-  但不清空工作区快照。
+  但不清空工作区快照；`/workspaces` 会把该节点摘除，已有委托仍保持 `in_progress`。
 - `ready` 帧携带节点描述；文件转发不再依赖能力协商，Hub 用自己的配置限额，目标节点收到后再次校验。
 - 工作区刷新失败不影响已有 SSE；只记录 `last_error`，下一轮重试。
 
@@ -285,7 +286,7 @@ guild-server-community
 ### 5.1 控制面
 
 - 一个 `WebFilter` 守护 `guild.control.path` 前缀，读取并缓存请求体后验签；只有
-  `/identity` 公开放行，`/health` 也要验签（插件 doctor 依赖这一点）。
+  `/identity` 公开放行。`/health` 仍要验签，但只做基础探活，不参与节点可用性判定。
 - `GuildControlController` 实现 `GuildControlApi`：映射、参数绑定和 Swagger 元数据
   从接口继承，类上只加 `@RestController`。它把 wire DTO 交给 `GuildOrchestrator`，
   不直接访问 repository / relay。
@@ -310,7 +311,7 @@ DISABLED ── enable ──▶ CONNECTING ──ready──▶ ONLINE
 - 每个链路一个 `SseLink`：签名 GET `/events`，解析 `ready` / `quest.reported` /
   注释心跳，断线后按配置退避。
 - 链路只负责传输；事件处理交给 `ReportRelayService`。
-- 节点状态写回 `guild_node.link_state`，供健康检查和 `GET /workspaces` 过滤。
+- 节点状态写回 `guild_node.link_state`，供 `GET /workspaces` 过滤；不对远端做健康检查。
 - 启动时先把所有节点重置为 `UNKNOWN`，再按链路结果推进，避免上次崩溃留下的
   `ONLINE` 被误读。
 - 单实例内链路状态在内存；重启后从数据库的节点目录重建。多实例部署需要分布式
@@ -402,8 +403,8 @@ DISABLED ── enable ──▶ CONNECTING ──ready──▶ ONLINE
 
 ## 9. 可观测性
 
-- 健康：`/actuator/health` 包含 DB、磁盘、节点在线数；`/health` 是协议兼容端点，
-  不泄露内部细节。
+- 健康：`/actuator/health` 包含 DB、磁盘、节点在线数；协议 `/health` 只做基础探活，
+  不泄露内部细节，也不检查远端节点。
 - 指标（Micrometer）：
   - `guild.relay.requests{operation,result}`；
   - `guild.node.link.state{node}`（gauge 0/1/2）；
@@ -424,7 +425,7 @@ DISABLED ── enable ──▶ CONNECTING ──ready──▶ ONLINE
 | 目标节点超时 | 504 `timeout` | `FAILED` + last_error | 同左；目标可能已建会话，重试幂等 |
 | 目标拒绝权限 | 目标原状态码 + code | `FAILED` | 发起端改请求或目标放行 |
 | Hub 转发 401（Hub 密钥不被信） | 502 `server` | `FAILED` | 把 Hub 公钥加入目标 `control.peers` |
-| SSE 断开 | 无直接错误 | 委托仍 `IN_PROGRESS` | 重连 + status 对账 |
+| 节点离线 / SSE 断开 | 该节点从 `/workspaces` 摘除；已有委托不报错 | 委托仍 `IN_PROGRESS`，不标 failed | 重连 + status 对账 |
 | Hub 重启 | 短暂 5xx | 台账保留 | 链路重建 + 对账 |
 | 发起端断线 | 事件入库不丢 | — | 重连后 status / Last-Event-ID |
 | 重复 publish | 200 duplicate | 不重复建会话 | — |

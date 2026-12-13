@@ -83,7 +83,7 @@ cp .env.example .env
 # 编辑 .env：节点名、管理员 token、监听地址
 docker compose up --build
 curl -s http://127.0.0.1:8080/guild-remote/v1/identity | jq
-# /health 需要节点签名；基础设施探针用 /actuator/health
+# /health 是签名的基础探活；服务进程探针用 /actuator/health
 ```
 
 数据默认落在命名卷 `guild-server-community-data`。用 bind mount 时先把宿主机目录

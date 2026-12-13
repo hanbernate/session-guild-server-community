@@ -4,10 +4,13 @@ import io.github.hanbernate.guild.api.GuildProtocol;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * Authenticated health response used by the plugin's doctor and
- * by the hub's node link.
+ * Minimal liveness response.
+ *
+ * <p>This is not a health check of remote nodes. It exists so a peer can prove
+ * that its signature is accepted and that the process is answering; node
+ * availability is derived from the link, never from this route.</p>
  */
-@Schema(description = "Authenticated node health")
+@Schema(description = "Basic liveness response")
 public class HealthResponse {
 
     @Schema(description = "Always true")
@@ -16,17 +19,8 @@ public class HealthResponse {
     @Schema(description = "Protocol version", example = "1")
     private int protocol = GuildProtocol.VERSION;
 
-    @Schema(description = "This node")
+    @Schema(description = "Responding node")
     private NodeRef node;
-
-    @Schema(description = "Free-form node description")
-    private String description;
-
-    @Schema(description = "Implementation marker", example = "guild-server-community")
-    private String plugin;
-
-    @Schema(description = "Optional node counts")
-    private NodeCounts nodes;
 
     public HealthResponse() {
     }
@@ -59,29 +53,5 @@ public class HealthResponse {
             throw new IllegalArgumentException("node must not be null");
         }
         this.node = node;
-    }
-
-    public String getDescription() {
-        return description;
-    }
-
-    public void setDescription(String description) {
-        this.description = description;
-    }
-
-    public String getPlugin() {
-        return plugin;
-    }
-
-    public void setPlugin(String plugin) {
-        this.plugin = plugin;
-    }
-
-    public NodeCounts getNodes() {
-        return nodes;
-    }
-
-    public void setNodes(NodeCounts nodes) {
-        this.nodes = nodes;
     }
 }
