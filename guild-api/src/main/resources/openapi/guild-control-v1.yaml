@@ -99,12 +99,13 @@ paths:
     get:
       tags: [control]
       operationId: listWorkspaces
-      summary: List exposed workspaces across registered worker nodes
+      summary: List trusted nodes and operable workspaces
       description: |
-        The hub aggregates the workspace lists of every online worker node.
-        `id` is the routing key `nodeId/remoteWorkspaceId`, so a caller can
-        pass it straight back to `POST /quests`. Filesystem paths are never
-        exposed.
+        The hub authenticates the caller and returns only nodes that caller may
+        use, with each node's published public key, plus the workspaces it may
+        operate on. `workspaces[].id` is the routing key
+        `nodeId/remoteWorkspaceId`, so a caller can pass it straight back to
+        `POST /quests`. Filesystem paths are never exposed.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
         - $ref: "#/components/parameters/GuildKeyFingerprint"
@@ -700,9 +701,27 @@ components:
           type: string
           description: Workspace id inside the worker node.
 
+    TrustedNode:
+      type: object
+      required: [id, name, publicKey, fingerprint]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          description: Free-form node description.
+        publicKey:
+          type: string
+          description: base64url SPKI DER published by this node at registration.
+        fingerprint:
+          type: string
+          description: base64url SHA-256 fingerprint of the SPKI key.
+
     ListWorkspacesResponse:
       type: object
-      required: [ok, protocol, node, workspaces]
+      required: [ok, protocol, nodes, workspaces]
       properties:
         ok:
           type: boolean
@@ -710,10 +729,14 @@ components:
         protocol:
           type: integer
           const: 1
-        node:
-          $ref: "#/components/schemas/NodeRef"
+        nodes:
+          type: array
+          description: Nodes trusted by the authenticated caller.
+          items:
+            $ref: "#/components/schemas/TrustedNode"
         workspaces:
           type: array
+          description: Workspaces the caller may operate on; the flat projection the plugin consumes.
           items:
             $ref: "#/components/schemas/Workspace"
 

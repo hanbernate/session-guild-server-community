@@ -68,6 +68,16 @@ nodeId/remoteWorkspaceId
 v1 要求 `remoteId` 匹配 `[A-Za-z0-9][A-Za-z0-9._-]{0,127}`（DSH 的 workspace id 是
 UUID，满足）；含 `/` 等字符的工作区不会被暴露，避免路由键歧义。
 
+每个节点注册时上报自己的 Ed25519 公钥，Hub 把它存进节点目录。`GET /workspaces` 不是
+“返回 Hub 这个单节点”，而是**按认证后的调用方过滤**：
+
+- `nodes`：该调用方信任、且在线可用的 worker 节点，带 `publicKey` / `fingerprint`；
+- `workspaces`：该调用方实际可操作的工作区（扁平数组，保留给现有插件），
+  `workspace.nodeId` 关联 `nodes[].id`。
+
+不同调用方看到的 `nodes` / `workspaces` 可以不同。Hub 自己的身份仍由公开的
+`GET /identity` 返回，用于首次建立信任；目录是按调用方授权的，不能放在公开端点。
+
 ### 2.2 Hub 作为节点
 
 Hub 有自己的 Ed25519 身份（`guild.node.id`，默认 `guild-hub`）。它对目标节点发起

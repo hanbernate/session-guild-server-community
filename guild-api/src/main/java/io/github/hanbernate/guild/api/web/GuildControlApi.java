@@ -96,8 +96,9 @@ public interface GuildControlApi {
 
     @Operation(
             operationId = "listWorkspaces",
-            summary = "List visible workspaces",
-            description = "Aggregates exposed workspaces of online worker nodes. Ids are nodeId/remoteId routing keys."
+            summary = "List trusted nodes and operable workspaces",
+            description = "Returns the nodes trusted by the authenticated caller (with their published public keys) "
+                    + "and the workspaces that caller may operate on. The hub filters both lists by the caller identity."
     )
     @GetMapping(value = "/workspaces", produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)

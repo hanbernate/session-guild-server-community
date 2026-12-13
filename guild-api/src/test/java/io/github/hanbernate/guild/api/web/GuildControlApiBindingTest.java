@@ -20,6 +20,8 @@ import io.github.hanbernate.guild.api.web.response.PublishQuestResponse;
 import io.github.hanbernate.guild.api.web.response.QuestStatusResponse;
 import io.github.hanbernate.guild.api.web.response.ReadyEvent;
 import io.github.hanbernate.guild.api.web.response.ResumeQuestResponse;
+import io.github.hanbernate.guild.api.web.response.TrustedNode;
+import io.github.hanbernate.guild.api.web.response.Workspace;
 import io.github.hanbernate.guild.api.web.response.WorkspaceRef;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.buffer.DataBuffer;
@@ -73,6 +75,18 @@ class GuildControlApiBindingTest {
         assertTrue(healthResult.getStatus().is2xxSuccessful(),
                 () -> "health status=" + healthResult.getStatus() + " body=" + healthResult.getResponseBody());
         assertTrue(healthResult.getResponseBody().contains("\"id\":\"hub-dev\""));
+
+        client.get()
+                .uri("/guild-remote/v1/workspaces?nodeId=winbox")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .consumeWith(result -> {
+                    String body = result.getResponseBody();
+                    assertTrue(body.contains("\"nodes\""));
+                    assertTrue(body.contains("\"publicKey\":\"winbox-pub\""));
+                    assertTrue(body.contains("\"id\":\"winbox/abc\""));
+                });
 
         client.post()
                 .uri("/guild-remote/v1/quests")
@@ -147,7 +161,21 @@ class GuildControlApiBindingTest {
 
         @Override
         public Mono<ListWorkspacesResponse> listWorkspaces(GuildPrincipal caller, String nodeId) {
-            return Mono.empty();
+            assertEquals("winbox", nodeId);
+
+            TrustedNode trusted = new TrustedNode();
+            trusted.setId("winbox");
+            trusted.setName("Render box");
+            trusted.setDescription("render worker");
+            trusted.setPublicKey("winbox-pub");
+            trusted.setFingerprint("winbox-fp");
+
+            Workspace workspace = Workspace.of("winbox", "Render box", "abc", "Render workspace");
+
+            ListWorkspacesResponse response = new ListWorkspacesResponse();
+            response.setNodes(List.of(trusted));
+            response.setWorkspaces(List.of(workspace));
+            return Mono.just(response);
         }
 
         @Override

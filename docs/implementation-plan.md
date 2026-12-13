@@ -76,7 +76,7 @@
 
 交付：
 
-1. `GET /workspaces`：聚合在线 worker，id = `nodeId/remoteId`。
+1. `GET /workspaces`：按认证调用方返回其信任的在线 worker（带公钥/指纹）和可操作工作区，id = `nodeId/remoteId`；保留扁平 `workspaces` 供插件使用。
 2. `NodeControlClient`：WebClient + Hub 签名 + 超时 + 错误映射。
 3. `POST /quests`：校验、幂等、落台账、转发、更新状态。
 4. `GET /quests/{id}` 的本地台账视图。
@@ -84,7 +84,8 @@
 
 测试：
 
-- 两个 fake worker 的工作区聚合与过滤；
+- 两个 fake worker 的工作区聚合与过滤；不同调用方看到不同的 `nodes` / `workspaces`；
+- `nodes[].publicKey` 与该节点注册公钥一致；
 - 同 questId 同/不同 hash 的 200/409；
 - 目标 201 → Hub 201 且台账 `IN_PROGRESS`；
 - 目标 500/超时 → Hub 502/504，台账 `FAILED`，同 id 可重试；
@@ -92,7 +93,7 @@
 - Hub 用认证 principal 记录 origin，转发时 `initiator.nodeId` 改写为 Hub，并带
   `initiator.origin` 展示字段；不能直接把请求体的 `initiator` 透传（可被伪造）。
 
-验收：插件把 Hub 当 peer，`guild_list_workspaces` 能看到聚合工作区，
+验收：插件把 Hub 当 peer，`guild_list_workspaces` 能看到按调用方过滤的工作区；新客户端能从 `nodes` 拿到公钥，
 `guild_publish_quest` 能在 fake/真实 worker 上建会话。
 
 ## 阶段 4：节点链路与报告回传

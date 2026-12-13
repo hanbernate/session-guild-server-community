@@ -81,7 +81,7 @@ nonce 或密钥内容。可能的 `error` 文案：
 |---|---|---|---|
 | GET | `/identity` | Hub 节点 id、协议、公钥、描述 | 200 |
 | GET | `/health` | 兼容健康检查 | 200 |
-| GET | `/workspaces` | 聚合在线 worker 的工作区 | 200 |
+| GET | `/workspaces` | 当前节点信任的节点 + 可操作工作区 | 200 |
 | POST | `/quests` | 发布委托并转发 | 201 / 200（幂等） |
 | POST | `/quests/status` | 批量对账 | 200 |
 | GET | `/quests/{questId}` | 单条查询 | 200 |
@@ -109,7 +109,8 @@ nonce 或密钥内容。可能的 `error` 文案：
 ```
 
 `publicKey` 是 base64url SPKI DER，和插件 `node-key.pub` 的格式一致；可以直接写进
-节点的 `control.peers[].publicKey`。
+节点的 `control.peers[].publicKey`。这里返回的是**应答节点自己的身份**，不是节点目录；
+按调用方过滤的目录（信任节点 + 可操作工作区）在 `GET /workspaces`。
 
 ### 4.2 `GET /workspaces`
 
@@ -117,7 +118,15 @@ nonce 或密钥内容。可能的 `error` 文案：
 {
   "ok": true,
   "protocol": 1,
-  "node": { "id": "guild-hub", "name": "社区公会" },
+  "nodes": [
+    {
+      "id": "winbox",
+      "name": "渲染机",
+      "description": "渲染节点",
+      "publicKey": "MCowBQYDK2VwAyEA…",
+      "fingerprint": "…"
+    }
+  ],
   "workspaces": [
     {
       "id": "winbox/6b0e6f0e-3a62-4a54-b8aa-1c0d4c0f0a11",
@@ -130,10 +139,16 @@ nonce 或密钥内容。可能的 `error` 文案：
 }
 ```
 
-- 只列 `role_worker=true` 且 `link_state=ONLINE` 的节点。
+- **响应按调用方过滤**：Hub 先认证 `X-Guild-Node`，再返回该节点信任、且在线可用的
+  worker 节点，以及它实际可操作的工作区。不同调用方看到的 `nodes` / `workspaces` 不同。
+- `nodes` 里的 `publicKey` / `fingerprint` 来自节点注册时上报的公钥；调用方可以直接用它
+  验证该节点的签名，也可以只作展示。
+- `workspaces` 是扁平投影，保留给现有插件：插件只读这个数组，`nodeId` 用来关联
+  `nodes[].id`；新客户端可以只用 `nodes` + `workspaces.nodeId` 分组。
+- 只列 `role_worker=true` 且 `link_state=ONLINE`、且在调用方 ACL 内的节点。
+- `?nodeId=winbox` 只返回该节点的工作区，供管理面使用。
 - `id` 是路由键。插件可以原样回传；Hub 不要求调用方解析它。
 - 不返回路径。标题重复时由插件按 id/标题/basename 的既有顺序匹配；Hub 保证 id 唯一。
-- `?nodeId=winbox` 只返回该节点的工作区，供管理面使用。
 
 ### 4.3 `POST /quests`
 
