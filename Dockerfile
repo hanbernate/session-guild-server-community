@@ -34,7 +34,7 @@ FROM eclipse-temurin:21-jre-alpine
 # chowned to 10001:10001 before first start.
 RUN addgroup -S -g 10001 guild \
     && adduser -S -D -H -u 10001 -G guild -s /sbin/nologin guild \
-    && mkdir -p /app /var/lib/guild/db /var/lib/guild/blobs /var/lib/guild/keys /var/lib/guild/tmp \
+    && mkdir -p /app /var/lib/guild/db /var/lib/guild/blobs /var/lib/guild/tmp \
     && chown -R 10001:10001 /app /var/lib/guild
 
 COPY --from=build --chown=10001:10001 \

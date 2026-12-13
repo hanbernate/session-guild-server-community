@@ -9,9 +9,6 @@
 ├── db/
 │   ├── guild.mv.db          # H2 主文件
 │   └── guild.trace.db       # 仅异常时出现
-├── keys/
-│   ├── node-key.pem         # Hub 私钥，0600，首次启动生成
-│   └── node-key.pub         # Hub 公钥，base64url SPKI
 ├── blobs/
 │   └── <ownerNodeId>/<aa>/<sha256>…
 └── tmp/                     # 上传临时文件；不要依赖 /tmp
@@ -32,7 +29,6 @@
 | `GUILD_HTTP_PORT` | `8080` | 监听端口 |
 | `GUILD_NODE_ID` | `guild-hub` | Hub 节点 id，写入签名头 |
 | `GUILD_NODE_NAME` | `公会服务` | 展示名 |
-| `GUILD_NODE_KEY_FILE` | `${GUILD_DATA_DIR}/keys/node-key.pem` | Hub 私钥路径 |
 | `GUILD_BLOB_DIR` | `${GUILD_DATA_DIR}/blobs` | blob 根目录 |
 | `GUILD_ADMIN_TOKEN` | 空 | 非空才启用管理面；空 = 关闭 |
 | `SPRING_CONFIG_ADDITIONAL_LOCATION` | — | 额外配置目录，例如 `optional:file:/etc/guild/` |
@@ -106,7 +102,6 @@ cp deploy/nodes.example.yml deploy/nodes.yml
 docker compose up -d --build
 docker compose logs -f guild
 curl -s http://127.0.0.1:8080/actuator/health | jq
-curl -s http://127.0.0.1:8080/guild-remote/v1/identity | jq
 ```
 
 Compose 默认只绑定 `127.0.0.1`。需要局域网访问时：
@@ -122,8 +117,7 @@ GUILD_HTTP_BIND=0.0.0.0 docker compose up -d
 先创建数据目录；H2 不会自动创建父目录：
 
 ```bash
-mkdir -p /srv/guild/{db,keys,blobs,tmp}
-chmod 700 /srv/guild/keys
+mkdir -p /srv/guild/{db,blobs,tmp}
 
 java -jar guild-server-community/build/libs/guild-server-community.jar \
   --server.port=8080 \
@@ -166,21 +160,15 @@ docker run --rm \
 docker compose start
 ```
 
-更严格的环境用 LVM/ZFS 快照在停机后做块级备份；备份里包含 Hub 私钥和委托正文，
+更严格的环境用 LVM/ZFS 快照在停机后做块级备份；备份里包含插件公钥目录和委托正文，
 必须加密存放。
 
 ## 5. 密钥轮换
 
-### 5.1 Hub 私钥
+### 5.1 服务端身份
 
-1. 停服务；
-2. 备份并移走 `keys/node-key.pem` 与 `node-key.pub`；
-3. 启动，Hub 生成新密钥；
-4. 读取新 `node-key.pub`（或 `GET /identity`）；
-5. 更新所有节点 `control.peers[]` 里 Hub 的 `publicKey`；
-6. 更新所有节点配置后，再让节点重连/重启。
-
-旧 Hub 公钥在节点侧删除前，旧请求仍可能被接受；先撤销再删密钥更安全。
+服务端不持有自己的协议私钥，也不签发 `/identity`：它只验证插件公钥。TLS 由外层
+nginx/反代终止。因此没有“Hub 私钥轮换”这一步；需要轮换的是插件注册时上报的公钥。
 
 ### 5.2 节点密钥
 
@@ -189,8 +177,7 @@ docker compose start
 3. 重启 Hub（或管理面更新）；
 4. 节点重新建立 SSE 链路。
 
-失败表现：Hub 入站返回 401 `key fingerprint does not match`；节点出站被 Hub 拒绝时
-不会自动重试到成功，需要修配置后重启链路。
+失败表现：插件请求 server 返回 401 `key fingerprint does not match` 时，插件需要更新注册公钥后重连 SSE；server 不主动重试。
 
 ## 6. 升级
 
@@ -219,7 +206,6 @@ curl -s http://127.0.0.1:8080/actuator/health | jq
 | `GET /actuator/metrics` | Micrometer 指标 |
 | `GET /actuator/prometheus` | Prometheus 抓取 |
 | `GET /guild-remote/v1/health` | 基础探活（需要节点签名；不用于判定远端节点可用性） |
-| `GET /guild-remote/v1/identity` | Hub 公钥/协议/能力（公开） |
 
 建议告警：
 
@@ -234,8 +220,8 @@ curl -s http://127.0.0.1:8080/actuator/health | jq
 
 | 现象 | 优先检查 |
 |---|---|
-| 节点调用 Hub 返回 401 | `X-Guild-Node` 是否在 `guild.nodes`；公钥是否与节点 `node-key.pub` 一致；时钟是否 ±5 分钟；nonce 是否重复 |
-| Hub 调用节点返回 401 | 节点 `control.peers[]` 是否登记 Hub 公钥；节点 `control.auth` 是否为 `ed25519`；Hub 时钟 |
+| 插件调用 server 返回 401 | `X-Guild-Node` 是否已注册；公钥是否与插件 `node-key.pub` 一致；时钟是否 ±5 分钟；nonce 是否重复 |
+| server → 插件 SSE 任务 | server 不反向调用插件；任务通过插件主动建立的 SSE 下发 |
 | publish 返回 502 | 目标 `url` 是否可达；目标 `control.enabled`；防火墙；Hub 到目标的签名是否被接受 |
 | publish 返回 409 conflict | 同 questId 内容变了；换 questId 或清理旧台账 |
 | 工作区列表为空 | 目标节点是否在线；`role_worker` 是否为 true；目标 `allowedWorkspaces` 是否暴露 |
@@ -251,7 +237,7 @@ curl -s http://127.0.0.1:8080/actuator/health | jq
 - [ ] 防火墙只放行反向代理到 Hub，以及 Hub 到节点控制端口。
 - [ ] `GUILD_ADMIN_TOKEN` 强随机；管理面不暴露公网。
 - [ ] 数据卷加密（LUKS/云盘加密），备份加密。
-- [ ] 节点私钥 0600；Hub 私钥 0600；不要把密钥打进镜像。
+- [ ] 插件私钥 0600；服务端不持有协议私钥；不要把插件密钥打进镜像。
 - [ ] 日志不包含 quest 正文、summary、token、签名。
 - [ ] 限制 `guild.nodes[]` 的修改权限；节点 URL 是受信配置，不是用户输入。
 - [ ] 定期轮换节点密钥；撤销离开的节点（`enabled=false`，再删）。

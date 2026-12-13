@@ -23,26 +23,26 @@
 
 1. `GuildServerApplication`（`@SpringBootApplication`）。
 2. `GuildProperties`（`@ConfigurationProperties("guild")`，含 node/control/relay/blobs/nodes）。
-3. 启动时创建数据目录；Hub Ed25519 身份加载/生成（PKCS#8 PEM，0600，`.pub` 伴生）。
+3. 启动时创建数据目录。
    - 目录必须在 R2DBC `ConnectionFactory` 初始化**之前**存在（H2 不创建父目录），用
      `ApplicationContextInitializer`/`EnvironmentPostProcessor` 做，不能等
      `CommandLineRunner`。
+   - 服务端不生成/持有协议私钥；插件公钥由注册流程写入 `guild_node`。
 4. R2DBC 迁移器 + `guild_schema_history`；启动应用 `V001`。
 5. `GuildControlController implements GuildControlApi`，类上只加 `@RestController`；
-   `CommunityGuildOrchestrator implements GuildOrchestrator`，先实现 identity、基础 health、workspaces。
+   `CommunityGuildOrchestrator implements GuildOrchestrator`，先实现基础 health、workspaces。
 6. `springdoc-openapi-starter-webflux-ui`，暴露 `/v3/api-docs` 与 `/swagger-ui`；
    Swagger 注解作为运行时文档来源。
 7. 全局错误映射骨架 + `traceId`。
 
 测试：
 
-- 身份文件不存在时生成、存在时复用、权限 0600；
 - 迁移在空库上执行成功，二次启动无重复；
 - checksum 被篡改时启动失败；
-- `WebTestClient` 验证 identity/health/workspaces 的 wire 形状；
+- `WebTestClient` 验证 health/workspaces 的 wire 形状；
 - `GuildControlApi` 的 HTTP 映射与参数注解由实现类继承。
 
-验收：`docker compose up` 后容器 healthy；`GET /identity` 返回公钥；重启后数据与身份不变。
+验收：`docker compose up` 后容器 healthy；`/actuator/health` 正常；重启后数据不变。
 
 ## 阶段 2：入站认证与节点目录
 
@@ -85,7 +85,6 @@
 测试：
 
 - 两个 fake worker 的工作区聚合与过滤；不同调用方看到不同的 `nodes` / `workspaces`；
-- `nodes[].publicKey` 与该节点注册公钥一致；
 - 同 questId 同/不同 hash 的 200/409；
 - 目标 201 → Hub 201 且台账 `IN_PROGRESS`；
 - 目标 500/超时 → Hub 502/504，台账 `FAILED`，同 id 可重试；
@@ -213,7 +212,7 @@
 
 ## 第一个 PR 的建议拆分
 
-1. `feat: application bootstrap + identity + health + workspaces`（阶段 1）
+1. `feat: application bootstrap + health + workspaces`（阶段 1）
 2. `feat: schema migrator + node repository`（阶段 1/2）
 3. `feat: ed25519 web filter + nonce`（阶段 2）
 4. `feat: static directory + workspaces`（阶段 2/3）

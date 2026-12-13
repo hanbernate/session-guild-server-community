@@ -6,10 +6,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 /**
  * One node trusted by the requesting node.
  *
- * <p>The public key is published by the node itself during registration, so a
- * caller can verify a direct response or display the peer from this response
- * without a second lookup. Which nodes appear here is decided by the hub after
- * authenticating the caller.</p>
+ * <p>Which nodes appear here is decided by the hub after authenticating the
+ * caller. A relay client uses these entries to pick a workspace; it does not
+ * verify the workers directly, so no public key is returned.</p>
  */
 @Schema(description = "A node trusted by the requesting node")
 public class TrustedNode {
@@ -22,12 +21,6 @@ public class TrustedNode {
 
     @Schema(description = "Free-form node description")
     private String description;
-
-    @Schema(description = "base64url SPKI DER public key")
-    private String publicKey;
-
-    @Schema(description = "base64url SHA-256 fingerprint of the SPKI key")
-    private String fingerprint;
 
     public TrustedNode() {
     }
@@ -54,21 +47,5 @@ public class TrustedNode {
 
     public void setDescription(String description) {
         this.description = description;
-    }
-
-    public String getPublicKey() {
-        return publicKey;
-    }
-
-    public void setPublicKey(String publicKey) {
-        this.publicKey = GuildIds.requireNonBlank(publicKey, "publicKey");
-    }
-
-    public String getFingerprint() {
-        return fingerprint;
-    }
-
-    public void setFingerprint(String fingerprint) {
-        this.fingerprint = GuildIds.requireNonBlank(fingerprint, "fingerprint");
     }
 }

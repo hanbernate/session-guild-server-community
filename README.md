@@ -16,7 +16,7 @@
 - 委托仍然在目标 DSH 节点上创建一个普通 Session，出现在那台机器的侧栏里；
 - Hub 只负责把需求送过去、把报告带回来，并保存可对账的委托台账；
 - 现有 `dsh-session-guild` 插件把 `peers[].url` 指向 Hub 即可，不需要改插件；
-- Hub 自己也是一个 Ed25519 节点，向目标节点转发时用 Hub 私钥签名；
+- Hub 不持有协议私钥；插件用自己的私钥签名，Hub 保存插件公钥来验签；
 - 目标节点只需信任 Hub 一个节点；按 origin 区分的接收策略由 Hub 的 ACL 承担
   （报告文件必须落在 Hub 的 blob 命名空间，Hub 才能取回，见
   [ADR-015](docs/decisions.md)）。
@@ -82,8 +82,8 @@ docker compose config
 cp .env.example .env
 # 编辑 .env：节点名、管理员 token、监听地址
 docker compose up --build
-curl -s http://127.0.0.1:8080/guild-remote/v1/identity | jq
-# /health 是签名的基础探活；服务进程探针用 /actuator/health
+# 所有协议端点都要签名；服务进程探针用 /actuator/health
+curl -s http://127.0.0.1:8080/actuator/health | jq
 ```
 
 数据默认落在命名卷 `guild-server-community-data`。用 bind mount 时先把宿主机目录

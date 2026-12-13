@@ -73,7 +73,7 @@ dependencies {
 
 `0.0.x` 已落地：
 
-- 12 个 HTTP 端点接口（含基础探活、SSE 与 blob 流）；
+- 11 个 HTTP 端点接口（含基础探活、SSE 与 blob 流）；
 - `web/request` / `web/response` 全部请求/返回 POJO、枚举、错误码；
 - orchestrator 接口与一个可编译的假实现；
 - Ed25519 canonical request / sign / verify / key 解析；

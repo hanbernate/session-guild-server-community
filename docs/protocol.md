@@ -68,13 +68,15 @@ v1
 - nonce 来自 `X-Guild-Auth`，在 TTL 内只能成功使用一次；Hub 用 `guild_nonce` 主键做原子防重放。
 - 签名只覆盖身份与完整性，不加密 body。
 
-### 2.3 公开端点
+### 2.3 没有公开端点
 
-只有 `GET /identity` 不需要签名；它只返回 Hub 公钥，绝不返回私钥。`GET /health` 是
-**签名的基础探活**，只返回 `ok/protocol/node`，用于证明对端接受本机签名；它不包含能力、
-文件限额或节点统计，也不用于判定节点可用性。其余端点（含 `/workspaces`、`/blobs` 与
-`/events`）都必须签名。服务进程自身的探针走 `/actuator/health`；远端节点是否可用只由
-链路状态决定。
+所有端点都必须签名，包括基础探活 `GET /health`。插件不需要服务端公钥：它主动连接
+配置好的服务端 SSE 端点，信任这条连接；服务端只保存插件公钥，用来验证插件发来的
+请求。`GET /health` 只返回 `ok/protocol/node`，不包含能力、文件限额或节点统计，也不
+用于判定节点可用性。服务进程自身的探针走 `/actuator/health`；远端节点是否可用只由
+SSE 链路状态决定。
+
+TLS 不在本服务实现，由外层反向代理（如 nginx）终止；服务端只监听内网 HTTP。
 
 ### 2.4 签名失败
 
@@ -94,7 +96,6 @@ nonce 或密钥内容。可能的 `error` 文案：
 
 | 方法 | 路径 | 作用 | 成功状态 |
 |---|---|---|---|
-| GET | `/identity` | Hub 节点 id、协议、公钥、描述 | 200 |
 | GET | `/health` | 基础探活（签名） | 200 |
 | GET | `/workspaces` | 当前节点信任的节点 + 可操作工作区 | 200 |
 | POST | `/quests` | 发布委托并转发 | 201 / 200（幂等） |
@@ -109,28 +110,7 @@ nonce 或密钥内容。可能的 `error` 文案：
 
 ## 4. 端点语义
 
-### 4.1 `GET /identity`
-
-```json
-{
-  "ok": true,
-  "protocol": 1,
-  "node": { "id": "guild-hub", "name": "社区公会" },
-  "auth": "ed25519",
-  "description": "Community guild hub",
-  "publicKey": "MCowBQYDK2VwAyEA…",
-  "fingerprint": "…"
-}
-```
-
-`publicKey` 是 base64url SPKI DER，和插件 `node-key.pub` 的格式一致；可以直接写进
-节点的 `control.peers[].publicKey`。这里返回的是**应答节点自己的身份**，不是节点目录；
-按调用方过滤的目录（信任节点 + 可操作工作区）在 `GET /workspaces`。
-
-`GET /health` 是签名的基础探活，只返回 `ok`、`protocol`、`node`；不含能力、文件限额
-或在线统计，也不作为节点可用性的依据。
-
-### 4.2 `GET /workspaces`
+### 4.1 `GET /workspaces`
 
 ```json
 {
@@ -140,9 +120,7 @@ nonce 或密钥内容。可能的 `error` 文案：
     {
       "id": "winbox",
       "name": "渲染机",
-      "description": "渲染节点",
-      "publicKey": "MCowBQYDK2VwAyEA…",
-      "fingerprint": "…"
+      "description": "渲染节点"
     }
   ],
   "workspaces": [
@@ -159,8 +137,7 @@ nonce 或密钥内容。可能的 `error` 文案：
 
 - **响应按调用方过滤**：Hub 先认证 `X-Guild-Node`，再返回该节点信任、且在线可用的
   worker 节点，以及它实际可操作的工作区。不同调用方看到的 `nodes` / `workspaces` 不同。
-- `nodes` 里的 `publicKey` / `fingerprint` 来自节点注册时上报的公钥；调用方可以直接用它
-  验证该节点的签名，也可以只作展示。
+- `nodes` 只用于选择目标工作区；调用方不直接连接 worker，因此不再返回 worker 公钥。
 - `workspaces` 是扁平投影，保留给现有插件：插件只读这个数组，`nodeId` 用来关联
   `nodes[].id`；新客户端可以只用 `nodes` + `workspaces.nodeId` 分组。
 - 只列 `role_worker=true` 且 `link_state=ONLINE`、且在调用方 ACL 内的节点。
@@ -170,7 +147,7 @@ nonce 或密钥内容。可能的 `error` 文案：
 - `id` 是路由键。插件可以原样回传；Hub 不要求调用方解析它。
 - 不返回路径。标题重复时由插件按 id/标题/basename 的既有顺序匹配；Hub 保证 id 唯一。
 
-### 4.3 `POST /quests`
+### 4.2 `POST /quests`
 
 请求（与插件 `peers.publish` 相同）：
 
@@ -192,9 +169,7 @@ nonce 或密钥内容。可能的 `error` 文案：
   "guild": {
     "nodeId": "guild-hub",
     "nodeName": "社区公会",
-    "description": "Community guild hub",
-    "publicKey": "MCowBQYDK2VwAyEA…",
-    "fingerprint": "…"
+    "description": "Community guild hub"
   },
   "files": [
     { "digest": "sha256:…", "name": "frame.exr", "bytes": 1048576 }
@@ -227,8 +202,8 @@ nonce 或密钥内容。可能的 `error` 文案：
 
 - `questId` 在 `origin_node_id` 范围内幂等。同 id 同 hash 返回第一次的结果并置
   `duplicate: true`；同 id 不同 hash 返回 `409 conflict`。
-- `client` 是原始委托人：节点、会话和展示信息；`guild` 是 guild-server（Hub）本身，
-  带公钥/指纹。Hub 转发时用认证后的 principal 填 `client.nodeId`，用自身身份填
+- `client` 是原始委托人：节点、会话和展示信息；`guild` 是 guild-server（Hub）本身。
+  Hub 转发时用认证后的 principal 填 `client.nodeId`，用自身身份填
   `guild`；请求体里的这两个字段只作为展示提示，不能用来冒用别的节点。
 - 目标节点把报告文件存在 `guild.nodeId` 的 blob 命名空间下，所以 `guild` 必须是 Hub，
   报告文件才能被 Hub 取回。原始委托人由 Hub 台账 `client_json`、Hub 信息由
@@ -240,7 +215,7 @@ nonce 或密钥内容。可能的 `error` 文案：
   节点。任一 digest 在 Hub 缺失返回 `409 blob-missing`；目标节点缺失返回同样错误。
 - Hub 扩展字段 `relay` 可忽略；插件不会因为它改变行为。
 
-### 4.4 `GET /quests/{questId}` 与 `POST /quests/status`
+### 4.3 `GET /quests/{questId}` 与 `POST /quests/status`
 
 单条响应是插件的 `statusOfQuest` 形状：
 
@@ -271,7 +246,7 @@ nonce 或密钥内容。可能的 `error` 文案：
   不影响其他条目。
 - 别的发起节点的 quest 返回 `404`，不是 `403`，避免泄露 id 存在性。
 
-### 4.5 append / resume / cancel
+### 4.4 append / resume / cancel
 
 ```json
 // append
@@ -285,7 +260,7 @@ nonce 或密钥内容。可能的 `error` 文案：
 响应分别带 `round`、`restored/delivered`、`cancelled`。`sessionId` 必须与 Hub 台账一致，
 否则 `409 conflict`。`append` 的 `round` 缺省为 1；Hub 取 `max(当前轮, 请求轮)`。
 
-### 4.6 `GET /events`
+### 4.5 `GET /events`
 
 SSE 帧：
 
@@ -306,7 +281,7 @@ data: {"type":"quest.reported","questId":"q-1a2b3c4d","sessionId":"session-…",
 - 心跳每 15 秒一行注释；代理必须关闭缓冲（`X-Accel-Buffering: no`）。
 - 慢订阅者不阻塞报告落库；被丢弃的事件由 status/Last-Event-ID 补回。
 
-### 4.7 Blob
+### 4.6 Blob
 
 上传：
 
@@ -374,85 +349,24 @@ Hub 不转发目标节点的其他事件（`ready` 除外），也不发明新�
 | append 重试同 round | 目标节点按 requestId 幂等；Hub 轮次不重复递增 |
 | 文件重复 digest | 内容寻址，天然幂等 |
 
-## 8. 与插件的配置示例
+## 8. 配置归属
 
-### 8.1 发起节点（DSH 侧）
+服务端只负责：
 
-```yaml
-- id: session-guild
-  config:
-    control:
-      enabled: true
-      auth: ed25519
-      nodeId: hub-dev
-      nodeName: 开发机
-      privateKeyFile: /home/me/.dsh/session-guild/node-key.pem
-      peers:
-        - id: guild-hub
-          name: 社区公会
-          publicKey: <GET /identity 返回的 publicKey>
-    peers:
-      - id: guild-hub
-        name: 社区公会
-        url: https://guild.example.com
-        publicKey: <同上>
-        timeoutMs: 30000
-```
+- 保存插件注册时上报的公钥（`guild_node.public_key`）；
+- 保存插件的 nodeId、描述、工作区和链路状态；
+- 用这些公钥验证插件发来的 SSE 连接、发布/回报请求。
 
-### 8.2 Hub 侧静态节点目录
+插件侧：
 
-```yaml
-guild:
-  nodes:
-    - id: hub-dev
-      name: 开发机
-      url: http://192.168.0.10:3080
-      public-key: <该节点 node-key.pub>
-      origin: true
-      worker: false
-    - id: winbox
-      name: 渲染机
-      url: http://192.168.0.16:3080
-      public-key: <该节点 node-key.pub>
-      origin: true
-      worker: true
-```
+- 配置 guild-server 的 SSE URL；
+- 配置自己的 nodeId 和私钥（`X-Guild-Node` + `X-Guild-Auth`）；
+- **不需要** guild-server 的公钥，也不需要调用 `/identity`；
+- 具体配置项由插件仓库的 `docs/remote.md` 维护，本仓库不重复。
 
-信任方向要分清：
+TLS 由外层 nginx/反代终止；服务端只监听内网 HTTP，不配置证书。
 
-- **发起节点 → Hub**：Hub 用发起节点的公钥验签入站；发起节点不需要 Hub 公钥才能发出
-  请求，但把 Hub 配成 `peers[]` 时通常一并写入，便于以后反向调用。
-- **Hub → worker**：worker 用 `control.peers[]` 里 Hub 的公钥验签，必须登记；Hub 调用
-  worker 时用的是自己的私钥。
-- **worker 作为 origin → Hub**：如果 worker 也会发布委托，它的公钥同样要进 Hub 的节点
-  目录。
-- 受托节点不需要认识发起节点；它只认识 Hub。
-
-### 8.3 受托节点（worker，DSH 侧）
-
-worker 不需要知道发起节点，只需要信任 Hub：
-
-```yaml
-- id: session-guild
-  config:
-    control:
-      enabled: true
-      auth: ed25519
-      nodeId: winbox
-      nodeName: 渲染机
-      privateKeyFile: C:/Users/me/.dsh/session-guild/node-key.pem
-      listen: true
-      allowedWorkspaces: [w-video]
-      peers:
-        - id: guild-hub
-          name: 社区公会
-          publicKey: <GET /identity 返回的 publicKey>
-```
-
-`allowedWorkspaces` 只决定暴露哪些工作区；接不接仍由本机 `guild-receive` 的本机策略
-判断。使用 Hub 时，该策略的节点维度看到的是 `guild-hub`。
-
-## 9. 兼容规则
+## 9. 兼容规则## 9. 兼容规则
 
 1. 端点和字段只增不改；新增字段必须可选，旧客户端可忽略。
 2. 不改变既有字段的类型、枚举值或语义。`status` 永远只有三个值。
@@ -477,10 +391,9 @@ worker 不需要知道发起节点，只需要信任 Hub：
 
 ## 11. 已知限制
 
-- 现有插件的 SSE 客户端不发送 `Last-Event-ID`；断线重连依靠 status 对账，Hub 必须
-  保证 status 与事件同源。
+- 插件断开 SSE 只影响可用节点列表；已有委托保持 `in_progress`，重连后按 status 对账。
 - 插件用 Node 的 `http/https` 发签名请求，浏览器 `EventSource` 不能带自定义头；
   Hub 的 SSE 需要 Node 客户端或反向代理注入凭据，未来可加短期查询凭据。
-- 签名不加密正文；公网必须 TLS。
+- 签名不加密正文；公网必须由外层反代终止 TLS。
 - 静态 token 认证不在社区版实现；需要兼容旧部署时，在反向代理层做额外鉴权不能替代
   节点签名（Hub 仍要求 Ed25519）。

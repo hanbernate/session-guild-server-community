@@ -13,8 +13,8 @@ info:
 
     Authentication is Ed25519 request signing (see `GuildAuth`).
     `X-Guild-Node` identifies the caller; the hub looks up the registered
-    public key and verifies the canonical request. The identity route and the
-    health route are public.
+    public key and verifies the canonical request. Every route is authenticated;
+    the server's own public key is not part of this contract.
 
     Error responses use the plugin's existing shape `{ok, code, error,
     protocol}` rather than RFC 9457 problem details, so older clients can
@@ -35,8 +35,6 @@ servers:
 security:
   - GuildAuth: []
 tags:
-  - name: public
-    description: Unauthenticated identity and health endpoints.
   - name: control
     description: Signed quest lifecycle and workspace discovery.
   - name: stream
@@ -45,24 +43,6 @@ tags:
     description: Signed content-addressed file transfer.
 
 paths:
-  /identity:
-    get:
-      tags: [public]
-      operationId: getIdentity
-      summary: Public node identity
-      description: |
-        Returns the hub's node id, protocol version, description and Ed25519
-        public key. A node needs this key once to trust the hub as a peer.
-      security: []
-      responses:
-        "200":
-          description: Identity
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/IdentityResponse"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
   /health:
     get:
       tags: [control]
@@ -93,8 +73,7 @@ paths:
       summary: List trusted nodes and operable workspaces
       description: |
         The hub authenticates the caller and returns only nodes that caller may
-        use, with each node's published public key, plus the workspaces it may
-        operate on. `workspaces[].id` is the routing key
+        use, plus the workspaces it may operate on. `workspaces[].id` is the routing key
         `nodeId/remoteWorkspaceId`, so a caller can pass it straight back to
         `POST /quests`. Filesystem paths are never exposed.
       parameters:
@@ -574,30 +553,6 @@ components:
         name:
           type: string
 
-    IdentityResponse:
-      type: object
-      required: [ok, protocol, node, auth]
-      properties:
-        ok:
-          type: boolean
-          const: true
-        protocol:
-          type: integer
-          const: 1
-        node:
-          $ref: "#/components/schemas/NodeRef"
-        auth:
-          type: string
-          enum: [ed25519, static]
-        description:
-          type: string
-          description: Free-form node description.
-        publicKey:
-          type: string
-          description: base64url SPKI DER of the hub's node key.
-        fingerprint:
-          type: string
-
     HealthResponse:
       type: object
       required: [ok, protocol, node]
@@ -610,6 +565,18 @@ components:
           const: 1
         node:
           $ref: "#/components/schemas/NodeRef"
+
+    TrustedNode:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          description: Free-form node description.
 
     Workspace:
       type: object
@@ -627,25 +594,6 @@ components:
           type: string
         remoteId:
           type: string
-          description: Workspace id inside the worker node.
-
-    TrustedNode:
-      type: object
-      required: [id, name, publicKey, fingerprint]
-      properties:
-        id:
-          type: string
-        name:
-          type: string
-        description:
-          type: string
-          description: Free-form node description.
-        publicKey:
-          type: string
-          description: base64url SPKI DER published by this node at registration.
-        fingerprint:
-          type: string
-          description: base64url SHA-256 fingerprint of the SPKI key.
 
     ListWorkspacesResponse:
       type: object
@@ -698,12 +646,6 @@ components:
         description:
           type: string
           description: Free-form guild description.
-        publicKey:
-          type: string
-          description: base64url SPKI DER public key.
-        fingerprint:
-          type: string
-          description: base64url SHA-256 fingerprint of the SPKI key.
 
     FileDescriptor:
       type: object

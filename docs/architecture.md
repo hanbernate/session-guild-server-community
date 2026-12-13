@@ -71,25 +71,22 @@ UUID，满足）；含 `/` 等字符的工作区不会被暴露，避免路由�
 每个节点注册时上报自己的 Ed25519 公钥，Hub 把它存进节点目录。`GET /workspaces` 不是
 “返回 Hub 这个单节点”，而是**按认证后的调用方过滤**：
 
-- `nodes`：该调用方信任、且在线可用的 worker 节点，带 `publicKey` / `fingerprint`；
+- `nodes`：该调用方信任、且在线可用的 worker 节点；插件不直连 worker，不返回公钥；
 - `workspaces`：该调用方实际可操作的工作区（扁平数组，保留给现有插件），
   `workspace.nodeId` 关联 `nodes[].id`。
 
-不同调用方看到的 `nodes` / `workspaces` 可以不同。Hub 自己的身份仍由公开的
-`GET /identity` 返回，用于首次建立信任；目录是按调用方授权的，不能放在公开端点。
+不同调用方看到的 `nodes` / `workspaces` 可以不同。插件信任的是自己主动连接的
+guild-server SSE 端点，不需要 server 公钥；服务端只保存插件公钥来验插件入站请求。
 
-### 2.2 Hub 作为节点
+### 2.2 guild-server 不持有协议私钥
 
-Hub 有自己的 Ed25519 身份（`guild.node.id`，默认 `guild-hub`）。它对目标节点发起
-`/workspaces`、`/events`、`/quests` 等请求时，和插件一样带：
+服务端不主动调用插件端点，也不签发 `/identity`。它保存每个插件注册时上报的公钥，
+用于验证插件发来的 SSE 连接、发布/回报请求；`X-Guild-Node` + `X-Guild-Auth` 是唯一
+鉴权入口。
 
-```http
-X-Guild-Node: guild-hub
-X-Guild-Auth: v1.<timestamp>.<nonce>.<fingerprint>.<signature>
-```
-
-因此每个受托节点的 `control.peers[]` 里要登记 Hub 的公钥。Hub 的公钥从
-`GET /guild-remote/v1/identity` 获取，或读数据目录下的 `keys/node-key.pub`。
+插件主动连接服务端 SSE，接收 `task.*` 任务事件；它不需要服务端公钥，也不考虑被钓鱼
+到伪造 server 的情况。TLS 不在本服务实现，由外层 nginx/反代终止；服务端只监听内网
+HTTP。
 
 ## 3. 请求链路
 
@@ -99,23 +96,20 @@ X-Guild-Auth: v1.<timestamp>.<nonce>.<fingerprint>.<signature>
 sequenceDiagram
     participant H as Hub
     participant N as DSH 节点
-    H->>H: 读取/生成 node-key.pem
     H->>H: R2DBC 迁移 + 载入静态节点目录
-    loop 每个启用的节点
-        H->>N: GET /identity（签名）
-        H->>N: GET /workspaces（签名）
-        H->>N: GET /events（签名，长连接）
-        N-->>H: event: ready
-        H->>H: 更新 node.link_state=ONLINE，写入工作区快照
+    loop 每个启用的 worker
+        N->>H: GET /events（签名 SSE）
+        H-->>N: event: ready
+        H->>H: 登记链路，上报/更新工作区快照
     end
-    loop 每 30s / ready 时
-        H->>N: GET /workspaces
-        H->>H: 差异更新 guild_workspace
+    loop SSE 心跳/重连
+        N->>H: 保持链路
+        H->>H: 更新 node.link_state
     end
 ```
 
-- 节点链路是 **Hub 主动出站** 的 SSE。节点不需要知道 Hub 的回调地址。
-- Hub 不轮询远端 `/health`；节点在线与否只看 SSE 链路的 `ready` 与断开。
+- 节点链路是 **插件主动出站** 的 SSE。server 不保存 worker 回调地址，也不反向调用。
+- server 不轮询远端 `/health`；节点在线与否只看 SSE 链路的连接与断开。
 - 断线按指数退避重连（1s → 30s），超过 `node-offline-after` 未恢复则标 `OFFLINE`，
   但不清空工作区快照；`/workspaces` 会把该节点摘除，已有委托仍保持 `in_progress`。
 - `ready` 帧携带节点描述；文件转发不再依赖能力协商，Hub 用自己的配置限额，目标节点收到后再次校验。
@@ -282,8 +276,8 @@ guild-server-community
 
 ### 5.1 控制面
 
-- 一个 `WebFilter` 守护 `guild.control.path` 前缀，读取并缓存请求体后验签；只有
-  `/identity` 公开放行。`/health` 仍要验签，但只做基础探活，不参与节点可用性判定。
+- 一个 `WebFilter` 守护 `guild.control.path` 前缀，读取并缓存请求体后验签；没有公开
+  端点，`/health` 也要验签但只做基础探活，不参与节点可用性判定。
 - `GuildControlController` 实现 `GuildControlApi`：映射、参数绑定和 Swagger 元数据
   从接口继承，类上只加 `@RestController`。它把 wire DTO 交给 `GuildOrchestrator`，
   不直接访问 repository / relay。
@@ -294,34 +288,25 @@ guild-server-community
 - SSE 端点是一个 `Flux<ServerSentEvent>`，订阅进程内 `EventPublisher`；每个订阅者
   只收到 `origin_node_id` 等于自己的事件。
 
-### 5.2 节点链路
+### 5.2 插件链路
 
-`NodeLinkManager` 为每个启用节点维护一个状态机：
-
-```text
-DISABLED ── enable ──▶ CONNECTING ──ready──▶ ONLINE
-                         │  ▲                 │
-                         │  └── backoff ──────┘
-                         └── error ──▶ OFFLINE
-```
-
-- 每个链路一个 `SseLink`：签名 GET `/events`，解析 `ready` / `quest.reported` /
-  注释心跳，断线后按配置退避。
-- 链路只负责传输；事件处理交给 `ReportRelayService`。
-- 节点状态写回 `guild_node.link_state`，供 `GET /workspaces` 过滤；不对远端做健康检查。
+- worker 插件主动向 server 发起签名 `GET /events` SSE；server 回 `ready` 并登记链路。
+- server 通过这条链路推送 `task.assigned` / `task.appended` / `task.resumed` /
+  `task.cancelled`；插件执行，结果通过签名 HTTP 回报。
+- server 不反向调用插件，也不轮询 `/health`。链路断开即从 `/workspaces` 摘除该节点；
+  已有委托保持 `IN_PROGRESS`，重连后按 status 对账。
 - 启动时先把所有节点重置为 `UNKNOWN`，再按链路结果推进，避免上次崩溃留下的
   `ONLINE` 被误读。
-- 单实例内链路状态在内存；重启后从数据库的节点目录重建。多实例部署需要分布式
-  选主或每节点一条独立链路，属于企业版。
+- 单实例内链路状态在内存；重启后从数据库的节点目录重建。
 
-### 5.3 中继客户端
+### 5.3 任务下发
 
-`NodeControlClient` 用 `WebClient` 实现插件协议的另一半：
+`TaskDispatcher` 按 workspace 找到目标 worker，把任务写成 SSE 事件：
 
-- 对每个请求构造 canonical text 并用 Hub 私钥签名；
-- 连接超时/响应超时分开配置；
-- 把目标节点的 HTTP 错误映射成 `RelayException`，保留 `code` / `status` / 节点 id；
-- 对 `publish` 的幂等重试只允许同 `questId` 同 `requestHash`。
+- 事件带 `questId` / `round` / `workspace` / `client` / `guild` / 文件描述符；
+- 同一事件可重发，worker 以 `questId` + `round` 幂等；
+- worker 不在线时直接失败，不进入离线队列；已有委托状态不变；
+- 没有 `NodeControlClient`，server 不保存 worker 回调地址。
 
 ### 5.4 Blob
 
@@ -375,7 +360,7 @@ DISABLED ── enable ──▶ CONNECTING ──ready──▶ ONLINE
   “签名/时间戳/节点”级别，不回显密钥。
 - **Nonce**：落 `guild_nonce` 表，主键冲突即重放；按 `expires_at` 清理。数据库写失败
   时 fail closed（500），不允许“为了可用性跳过防重放”。
-- **出站**：Hub 私钥签名；目标节点只信任 Hub 公钥。
+- **出站**：server 不主动调用插件；任务通过插件已建立的 SSE 下发，插件信任这条连接。
 - **权限**：Hub 不裁定执行权限。它只做两件事：把 `permission` 原样转发；把目标节点
   返回的 `granted_permission` 记录并回传。目标节点的 preset 目录、sandbox、approval
   仍然生效。
@@ -422,7 +407,6 @@ DISABLED ── enable ──▶ CONNECTING ──ready──▶ ONLINE
 | 目标节点不可达（publish） | 502 `unreachable` | `FAILED` + last_error | 同 questId 重试；或人工清理 |
 | 目标节点超时 | 504 `timeout` | `FAILED` + last_error | 同左；目标可能已建会话，重试幂等 |
 | 目标拒绝权限 | 目标原状态码 + code | `FAILED` | 发起端改请求或目标放行 |
-| Hub 转发 401（Hub 密钥不被信） | 502 `server` | `FAILED` | 把 Hub 公钥加入目标 `control.peers` |
 | 节点离线 / SSE 断开 | 该节点从 `/workspaces` 摘除；已有委托不报错 | 委托仍 `IN_PROGRESS`，不标 failed | 重连 + status 对账 |
 | Hub 重启 | 短暂 5xx | 台账保留 | 链路重建 + 对账 |
 | 发起端断线 | 事件入库不丢 | — | 重连后 status / Last-Event-ID |
@@ -445,7 +429,7 @@ DISABLED ── enable ──▶ CONNECTING ──ready──▶ ONLINE
 1. 端点、请求/响应字段、SSE 事件名以本仓库 [protocol.md](protocol.md) 为准。
    0.0.x 移除了 `mode`、`selection` 和 `initiator`，插件需要按对应委托同步。
 2. Hub 返回的 workspace id 是 `nodeId/remoteId`，插件无需理解它的结构。
-3. publish 保留原始 `questId`；`guild` 是 Hub，`client` 是原始委托人。
+3. publish 保留原始 `questId`；`guild` 是 guild-server，`client` 是原始委托人。
    目标节点的文件命名空间因此归 Hub，报告文件才能被 Hub 取回。原始委托人存在
    `client_json`，Hub 信息存在 `guild_json`。
 4. Hub 只增加字段（`relay`、`filesUnavailable`、`traceId`），不删除、不改类型；

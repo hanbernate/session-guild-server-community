@@ -13,7 +13,6 @@ import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
 import io.github.hanbernate.guild.api.web.response.CancelQuestResponse;
 import io.github.hanbernate.guild.api.web.response.GuildEvent;
 import io.github.hanbernate.guild.api.web.response.HealthResponse;
-import io.github.hanbernate.guild.api.web.response.IdentityResponse;
 import io.github.hanbernate.guild.api.web.response.ListWorkspacesResponse;
 import io.github.hanbernate.guild.api.web.response.NodeRef;
 import io.github.hanbernate.guild.api.web.response.PublishQuestResponse;
@@ -58,16 +57,6 @@ class GuildControlApiBindingTest {
                 .build();
 
         client.get()
-                .uri("/guild-remote/v1/identity")
-                .exchange()
-                .expectStatus().isOk()
-                .expectBody(String.class)
-                .consumeWith(result -> {
-                    assertTrue(result.getResponseBody().contains("\"ok\":true"));
-                    assertTrue(result.getResponseBody().contains("\"id\":\"guild-hub\""));
-                });
-
-        client.get()
                 .uri("/guild-remote/v1/workspaces?nodeId=winbox")
                 .exchange()
                 .expectStatus().isOk()
@@ -75,7 +64,7 @@ class GuildControlApiBindingTest {
                 .consumeWith(result -> {
                     String body = result.getResponseBody();
                     assertTrue(body.contains("\"nodes\""));
-                    assertTrue(body.contains("\"publicKey\":\"winbox-pub\""));
+                    assertTrue(body.contains("\"description\":\"render worker\""));
                     assertTrue(body.contains("\"id\":\"winbox/abc\""));
                 });
 
@@ -92,7 +81,7 @@ class GuildControlApiBindingTest {
                 .bodyValue("""
                         {"protocol":1,"questId":"q-1","workspace":"winbox/abc","quest":"do it",
                          "client":{"nodeId":"hub-dev","sessionId":"session-1","title":"Client"},
-                         "guild":{"nodeId":"guild-hub","publicKey":"hub-pub","fingerprint":"hub-fp"},
+                         "guild":{"nodeId":"guild-hub","nodeName":"Hub","description":"hub"},
                          "files":[{"digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","name":"x","bytes":1}]}
                         """)
                 .exchange()
@@ -140,16 +129,6 @@ class GuildControlApiBindingTest {
     static final class FakeController implements GuildControlApi {
 
         @Override
-        public Mono<IdentityResponse> getIdentity() {
-            IdentityResponse response = new IdentityResponse();
-            response.setNode(node("guild-hub", "Hub"));
-            response.setDescription("test node");
-            response.setPublicKey("public-key");
-            response.setFingerprint("fingerprint");
-            return Mono.just(response);
-        }
-
-        @Override
         public Mono<ListWorkspacesResponse> listWorkspaces(GuildPrincipal caller, String nodeId) {
             assertEquals("winbox", nodeId);
 
@@ -157,8 +136,6 @@ class GuildControlApiBindingTest {
             trusted.setId("winbox");
             trusted.setName("Render box");
             trusted.setDescription("render worker");
-            trusted.setPublicKey("winbox-pub");
-            trusted.setFingerprint("winbox-fp");
 
             Workspace workspace = Workspace.of("winbox", "Render box", "abc", "Render workspace");
 

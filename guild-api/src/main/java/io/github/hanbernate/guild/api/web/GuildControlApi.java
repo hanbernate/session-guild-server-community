@@ -11,7 +11,6 @@ import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
 import io.github.hanbernate.guild.api.web.response.CancelQuestResponse;
 import io.github.hanbernate.guild.api.web.response.GuildEvent;
 import io.github.hanbernate.guild.api.web.response.HealthResponse;
-import io.github.hanbernate.guild.api.web.response.IdentityResponse;
 import io.github.hanbernate.guild.api.web.response.ListWorkspacesResponse;
 import io.github.hanbernate.guild.api.web.response.PublishQuestResponse;
 import io.github.hanbernate.guild.api.web.response.QuestStatusResponse;
@@ -68,20 +67,6 @@ import reactor.core.publisher.Mono;
 public interface GuildControlApi {
 
     String SECURITY_SCHEME = "GuildAuth";
-
-    @Operation(
-            operationId = "getIdentity",
-            summary = "Public node identity",
-            description = "Returns the node id, protocol, description and Ed25519 public key. No signature required.",
-            security = {}
-    )
-    @ApiResponse(
-            responseCode = "200",
-            description = "Identity",
-            content = @Content(schema = @Schema(implementation = IdentityResponse.class))
-    )
-    @GetMapping(value = "/identity", produces = MediaType.APPLICATION_JSON_VALUE)
-    Mono<IdentityResponse> getIdentity();
 
     @Operation(
             operationId = "getHealth",

@@ -14,7 +14,6 @@ public final class GuildProtocol {
     /** Default route prefix used by the plugin and by both server editions. */
     public static final String CONTROL_PATH = "/guild-remote/v1";
 
-    public static final String IDENTITY_PATH = CONTROL_PATH + "/identity";
     public static final String HEALTH_PATH = CONTROL_PATH + "/health";
     public static final String WORKSPACES_PATH = CONTROL_PATH + "/workspaces";
     public static final String QUESTS_PATH = CONTROL_PATH + "/quests";

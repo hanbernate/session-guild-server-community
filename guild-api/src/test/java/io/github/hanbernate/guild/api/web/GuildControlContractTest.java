@@ -19,7 +19,6 @@ import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
 import io.github.hanbernate.guild.api.web.response.CancelQuestResponse;
 import io.github.hanbernate.guild.api.web.response.GuildEvent;
 import io.github.hanbernate.guild.api.web.response.HealthResponse;
-import io.github.hanbernate.guild.api.web.response.IdentityResponse;
 import io.github.hanbernate.guild.api.web.response.ListWorkspacesResponse;
 import io.github.hanbernate.guild.api.web.response.NodeRef;
 import io.github.hanbernate.guild.api.web.response.PublishQuestResponse;
@@ -153,12 +152,11 @@ class GuildControlContractTest {
     void httpContractCarriesSwaggerMetadata() throws Exception {
         assertTrue(GuildControlApi.class.isAnnotationPresent(Tag.class));
         assertTrue(GuildControlApi.class.isAnnotationPresent(SecurityScheme.class));
-        assertTrue(GuildControlApi.class.getMethod("getIdentity").isAnnotationPresent(Operation.class));
         assertTrue(GuildControlApi.class
                 .getMethod("publishQuest", PublishQuestRequest.class, GuildPrincipal.class)
                 .isAnnotationPresent(PostMapping.class));
         assertTrue(PublishQuestRequest.class.isAnnotationPresent(Schema.class));
-        assertEquals(12, java.util.Arrays.stream(GuildControlApi.class.getMethods())
+        assertEquals(11, java.util.Arrays.stream(GuildControlApi.class.getMethods())
                 .filter(method -> method.isAnnotationPresent(GetMapping.class)
                         || method.isAnnotationPresent(PostMapping.class))
                 .count());
@@ -168,16 +166,11 @@ class GuildControlContractTest {
     void orchestratorContractIsImplementableByAnEdition() {
         GuildOrchestrator orchestrator = new FakeOrchestrator();
 
-        assertNotNull(orchestrator.identity());
+        assertNotNull(orchestrator.health(new GuildPrincipal("hub", "Hub")));
         assertNotNull(orchestrator.events(new GuildPrincipal("hub", "Hub"), null));
     }
 
     private static final class FakeOrchestrator implements GuildOrchestrator {
-
-        @Override
-        public Mono<IdentityResponse> identity() {
-            return Mono.empty();
-        }
 
         @Override
         public Mono<HealthResponse> health(GuildPrincipal caller) {

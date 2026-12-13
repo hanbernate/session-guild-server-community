@@ -43,7 +43,6 @@ orchestrator。
 ```text
 $GUILD_DATA_DIR/
 ├── db/guild.mv.db
-├── keys/node-key.pem
 └── blobs/
 ```
 

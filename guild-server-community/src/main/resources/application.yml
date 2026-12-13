@@ -11,7 +11,7 @@ spring:
     # File-backed H2. The directory is the only state the container owns and
     # must be mounted as a volume; see docs/operations.md.
     # Derived from guild.data-dir so --guild.data-dir and GUILD_DATA_DIR stay
-    # consistent (the DB, keys and blobs all move together).
+    # consistent (the DB and blobs move together).
     url: "r2dbc:h2:file://${guild.data-dir}/db/guild;DB_CLOSE_ON_EXIT=FALSE"
     username: sa
     password: ""
@@ -57,11 +57,10 @@ guild:
   # Identity of the hub itself. The key is generated on first start with mode
   # 0600 when the file does not exist; back it up with the data volume.
   node:
-    # Must match [A-Za-z0-9][A-Za-z0-9._-]{0,63}: the target node uses this id
-    # as a blob directory name for report files.
+    # The server has no protocol private key: it only verifies plugin keys.
+    # Must match [A-Za-z0-9][A-Za-z0-9._-]{0,63}.
     id: ${GUILD_NODE_ID:guild-hub}
     name: ${GUILD_NODE_NAME:公会服务}
-    private-key-file: ${GUILD_NODE_KEY_FILE:${guild.data-dir}/keys/node-key.pem}
 
   control:
     path: /guild-remote/v1
@@ -93,7 +92,7 @@ guild:
 
   # Static directory for the first phase. Each entry is a DSH node running
   # dsh-session-guild with control.enabled. The hub is itself a signed peer:
-  # each node must trust the hub public key (GET /guild-remote/v1/identity).
+  # Each plugin registers its own public key; the server never signs.
   #
   # nodes:
   #   - id: winbox
