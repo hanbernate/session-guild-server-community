@@ -1,5 +1,6 @@
 package io.github.hanbernate.guild.api.web.response.event;
 
+import io.github.hanbernate.guild.api.web.FileDescriptor;
 import io.github.hanbernate.guild.api.web.response.Artifact;
 
 import io.github.hanbernate.guild.api.GuildIds;
@@ -36,6 +37,9 @@ public class QuestReportedEvent implements GuildEvent {
 
     @Schema(description = "Artifact paths")
     private List<Artifact> artifacts = new ArrayList<>();
+
+    @Schema(description = "Report attachments; the reader pulls the bytes by digest")
+    private List<FileDescriptor> files = new ArrayList<>();
 
     @Schema(description = "Report timestamp, Unix epoch milliseconds")
     private Long reportedAt;
@@ -114,6 +118,14 @@ public class QuestReportedEvent implements GuildEvent {
 
     public void setArtifacts(List<Artifact> artifacts) {
         this.artifacts = artifacts == null ? new ArrayList<>() : new ArrayList<>(artifacts);
+    }
+
+    public List<FileDescriptor> getFiles() {
+        return files;
+    }
+
+    public void setFiles(List<FileDescriptor> files) {
+        this.files = files == null ? new ArrayList<>() : new ArrayList<>(files);
     }
 
     public Long getReportedAt() {

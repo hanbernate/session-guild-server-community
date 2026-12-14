@@ -1,0 +1,43 @@
+# 社区版 Agent Skills
+
+本目录是 `guild-server-community` 仓库内的可执行约定。**文档描述架构，skill 描述改动时必须遵守的检查表**：
+两者冲突时，以当前代码、`schema.sql`、ADR-021 和 `docs/query-slice.md` 为准，并应回写文档。
+
+## 技能清单与阅读顺序
+
+| Skill | 何时加载 | 约束范围 |
+|---|---|---|
+| `reactor-guidelines` | 改任何 Mono/Flux 代码 | cache、flatMap、Mono 参数跨层、测试替身、映射工具 |
+| `guild-query-pipeline` | 改查询端点/投影读取/BOM | Controller/Orchestrator/Service/Repository 分层、BOM 下推 SQL、jsonbom、默认/控制字段 |
+| `guild-api-contract` | 改 `guild-api`、OpenAPI、wire DTO 或发插件委托 | 插件契约边界、只增不改、OpenAPI/测试同步、委托流程 |
+| `guild-cqrs-eventsourcing` | 做命令侧、事件表、投影、downlink、快照 | aggregate、事件、downlink、同步投影、幂等、重建 |
+| `guild-schema-ops` | 改 schema/数据目录/部署/控制台 | `schema.sql`、H2/JDBC、保留策略、无鉴权控制台、Docker |
+| `post-change-self-check` | 每次代码改动后 | 逐文件自检、违例报告、复检；文档一致性不靠单测 |
+
+推荐顺序：
+
+```text
+改代码前：reactor-guidelines + 对应领域 skill
+改 API：guild-api-contract
+改查询：guild-query-pipeline
+改命令/事件：guild-cqrs-eventsourcing
+改部署/schema：guild-schema-ops
+提交前：post-change-self-check
+```
+
+## 仓库边界（所有 skill 的共同前提）
+
+- `guild-api` 只放插件交互面：`GuildControlApi`、wire DTO、共享 model、错误码、auth、OpenAPI。
+  **没有 `@RestController`、没有 orchestrator/commands/queries、没有仓储。**
+- 控制器在各 edition 的 `adapter/in/web`；社区版是 `GuildControlController`。
+- 六个细粒度 orchestrator 契约在社区版 `application/orchestrator`；没有 `GuildOrchestrator`/`GuildQuestOrchestrator` 聚合接口。
+- Orchestrator 只排序依赖；Service 纯逻辑（普通对象，非 Mono）；Repository 是 IO（Mono 入参/出参）。
+- 查询使用 jsonbom：空/ null BOM 归一为默认全字段，任意 BOM 并入 `questId/missing/code/error` 控制字段；
+  SQL 只读请求列；jsonbom 映射在 Orchestrator；无 `restoreMissing`。
+- 无 nonce 表、无 Flyway、无 `guild_delivery`；schema 用幂等 `schema.sql`。
+
+## 文档一致性规则
+
+- 不用单元测试或 Gradle `build`/`test` 断言文档内容；需要校验时写独立脚本，按需运行。
+- 行为/代码不变量仍必须有测试；判断标准是“断言失败时该改代码还是改文档”。
+- 新增 skill 必须：frontmatter 的 `name`/`description` 完整、规则可执行、引用真实类名/路径、给出反模式。

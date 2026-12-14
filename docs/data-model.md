@@ -1,5 +1,12 @@
 # 数据模型
 
+> **实现状态提示（2026-12）**：基线 DDL 已改为
+> [`schema.sql`](../guild-server-community/src/main/resources/schema.sql)，不是 R2DBC 迁移器：
+> `guild_quest` 以 `quest_id` 为主键；新增 `guild_quest_event`（含 downlink 列）、
+> `guild_quest_snapshot`、`guild_quest_message`、`guild_quest_attachment`；
+> `guild_blob` 改为全局 digest；`guild_event`、`guild_delivery`、`guild_nonce` 已移除。
+> 本文其余章节待同步。
+
 基线 DDL 在
 [`V001__baseline.sql`](../guild-server-community/src/main/resources/db/migration/V001__baseline.sql)。
 本文解释表之间的关系、状态机、保留策略和迁移约定。

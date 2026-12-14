@@ -1,6 +1,7 @@
 package io.github.hanbernate.guild.api.web.response;
 
 import io.github.hanbernate.guild.api.GuildIds;
+import io.github.hanbernate.guild.api.web.FileDescriptor;
 import io.github.hanbernate.guild.api.model.QuestOutcome;
 import io.github.hanbernate.guild.api.model.QuestStatus;
 import io.github.hanbernate.guild.api.web.QuestAccess;
@@ -48,6 +49,10 @@ public class Quest {
     @Schema(description = "Artifact paths")
     @BomMapping("artifacts")
     private List<Artifact> artifacts = new ArrayList<>();
+
+    @Schema(description = "Report attachments; the reader pulls the bytes by digest")
+    @BomMapping("files")
+    private List<FileDescriptor> files = new ArrayList<>();
 
     @Schema(description = "Contractor session title")
     @BomMapping("title")
@@ -148,6 +153,14 @@ public class Quest {
 
     public void setArtifacts(List<Artifact> artifacts) {
         this.artifacts = artifacts == null ? new ArrayList<>() : new ArrayList<>(artifacts);
+    }
+
+    public List<FileDescriptor> getFiles() {
+        return files;
+    }
+
+    public void setFiles(List<FileDescriptor> files) {
+        this.files = files == null ? new ArrayList<>() : new ArrayList<>(files);
     }
 
     public String getTitle() {

@@ -1,22 +1,23 @@
 package io.github.hanbernate.guild.api.web;
 
+import io.github.hanbernate.guild.api.GuildHeaders;
+import io.github.hanbernate.guild.api.GuildProtocol;
+import io.github.hanbernate.guild.api.model.GuildPrincipal;
 import io.github.hanbernate.guild.api.web.request.AppendQuestRequest;
 import io.github.hanbernate.guild.api.web.request.AvailableNodesRequest;
 import io.github.hanbernate.guild.api.web.request.PublishQuestRequest;
 import io.github.hanbernate.guild.api.web.request.QuestsQueryRequest;
 import io.github.hanbernate.guild.api.web.request.ReportQuestRequest;
 import io.github.hanbernate.guild.api.web.request.ResumeQuestRequest;
+import io.github.hanbernate.guild.api.web.request.WorkspaceRegistrationRequest;
 import io.github.hanbernate.guild.api.web.response.AvailableNodesResponse;
-import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
-import io.github.hanbernate.guild.api.web.response.event.GuildEvent;
 import io.github.hanbernate.guild.api.web.response.HttpResponse;
+import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
 import io.github.hanbernate.guild.api.web.response.PublishQuestResponse;
 import io.github.hanbernate.guild.api.web.response.QuestsQueryResponse;
 import io.github.hanbernate.guild.api.web.response.ResumeQuestResponse;
-
-import io.github.hanbernate.guild.api.GuildHeaders;
-import io.github.hanbernate.guild.api.GuildProtocol;
-import io.github.hanbernate.guild.api.model.GuildPrincipal;
+import io.github.hanbernate.guild.api.web.response.WorkspaceRegistrationResponse;
+import io.github.hanbernate.guild.api.web.response.event.GuildEvent;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeIn;
@@ -84,20 +85,35 @@ public interface GuildControlApi {
     );
 
     @Operation(
+            operationId = "registerWorkspaces",
+            summary = "Replace the workspaces this node exposes",
+            description = "A worker pushes the workspaces it accepts quests for. The list is authoritative: "
+                    + "a workspace missing from it disappears from discovery. Sending an empty list exposes nothing."
+    )
+    @PostMapping(value = "/workspaces", consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
+    Mono<WorkspaceRegistrationResponse> registerWorkspaces(
+            @RequestBody WorkspaceRegistrationRequest request,
+            @Parameter(hidden = true)
+            @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
+    );
+
+    @Operation(
             operationId = "publishQuest",
             summary = "Publish a quest",
-            description = "Stores an idempotent ledger row, dispatches the task to the worker over SSE and returns its session."
+            description = "Stores an idempotent ledger row and queues the quest for the target node. "
+                    + "A 201 means the quest reached the hub, not that the target created a session yet."
     )
     @ApiResponses({
-            @ApiResponse(responseCode = "201", description = "Accepted and delivered",
+            @ApiResponse(responseCode = "201", description = "Accepted by the hub and queued",
                     content = @Content(schema = @Schema(implementation = PublishQuestResponse.class))),
             @ApiResponse(responseCode = "200", description = "Idempotent duplicate"),
             @ApiResponse(responseCode = "400", description = "Malformed request"),
             @ApiResponse(responseCode = "401", description = "Signature rejected"),
             @ApiResponse(responseCode = "403", description = "Not allowed"),
             @ApiResponse(responseCode = "409", description = "Idempotency conflict or missing blob"),
-            @ApiResponse(responseCode = "413", description = "Body or files too large"),
-            @ApiResponse(responseCode = "502", description = "Target worker unavailable")
+            @ApiResponse(responseCode = "413", description = "Body or files too large")
     })
     @PostMapping(value = "/quests/publish", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
@@ -184,7 +200,8 @@ public interface GuildControlApi {
     @Operation(
             operationId = "uploadBlob",
             summary = "Upload one content-addressed file",
-            description = "The signature covers the empty body, matching the plugin's stream upload."
+            description = "The signature covers the empty body, matching the plugin's stream upload. "
+                    + "Uploaded bytes are staged only until the receiving node pulls them or the retention expires."
     )
     @PostMapping(value = "/blobs", consumes = MediaType.APPLICATION_OCTET_STREAM_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
@@ -197,4 +214,19 @@ public interface GuildControlApi {
             @RequestBody Flux<DataBuffer> body
     );
 
+    @Operation(
+            operationId = "downloadBlob",
+            summary = "Download one attachment a quest references",
+            description = "The caller must be able to read the quest (owner, target, or an ACL reader). "
+                    + "Signature covers the empty body. The response is streamed octet-stream with "
+                    + "X-Guild-Digest and X-Guild-File-Name headers."
+    )
+    @GetMapping(value = "/quests/{questId}/blobs/{digest}", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
+    Mono<ResponseEntity<Flux<DataBuffer>>> downloadBlob(
+            @PathVariable("questId") String questId,
+            @PathVariable("digest") String digest,
+            @Parameter(hidden = true)
+            @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
+    );
 }

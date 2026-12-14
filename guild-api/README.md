@@ -1,6 +1,6 @@
 # guild-api
 
-社区版与企业版共享的 HTTP 协议、Swagger 契约和 orchestrator 接口。
+社区版与企业版共享的、**面向插件的 HTTP 协议**、wire DTO、共享模型与签名工具。
 
 ## 内容
 
@@ -10,8 +10,7 @@
 | `web/request/*` | 请求 POJO（普通 JavaBean，不用 record）；查询请求带 jsonbom 的 `Bom` 树 |
 | `web/response/*` | 返回 POJO 与 SSE payload（普通 JavaBean，不用 record）；查询响应字段带 `@BomMapping` |
 | `web/FileDescriptor` | 请求和返回共用的 web DTO |
-| `orchestrator/*` | `GuildNodeOrchestrator`、`GuildQuestOrchestrator`、`GuildBlobOrchestrator`、`GuildEventOrchestrator` 及聚合 `GuildOrchestrator` |
-| `model` | `GuildPrincipal`、`BlobContent`、`QuestStatus`、`QuestOutcome`、`GuildEventType`、`WorkspaceKey` |
+| `model` | `GuildPrincipal`、`QuestStatus`、`QuestOutcome`、`GuildEventType`、`WorkspaceKey` |
 | `error` | `GuildErrorCode`、`GuildException` |
 | `auth` | `GuildAuthToken`、`GuildCanonicalRequest`、`GuildSignatures`（JDK Ed25519；两个鉴权头） |
 | `resources/openapi/guild-control-v1.yaml` | 审阅用静态契约；运行时文档由 Swagger 注解生成 |
@@ -19,19 +18,19 @@
 ## 分层
 
 ```text
-GuildControlApi（HTTP 接口，api 模块）
+GuildControlApi（HTTP 接口 + wire DTO，api 模块）
         ▲ implements
 GuildControlController（@RestController，各 edition 的 adapter/in/web）
         │ calls
-GuildOrchestrator（接口，api 模块）
-        ▲ implements
-CommunityGuildOrchestrator / EnterpriseGuildOrchestrator
+该 edition 自己的 orchestrator 契约（社区版在 application/orchestrator）
 ```
 
 - **HTTP 接口**负责路径、方法、参数绑定、Swagger 文档和请求属性契约；
   实现类只需要 `@RestController`，不需要重复写 `@GetMapping`/`@PostMapping`。
-- **orchestrator 接口**是 edition 的替换点：社区版与企业版各自实现用例编排、
-  事务边界和存储/中继策略；控制器只做 DTO 与 HTTP 适配。
+- **orchestrator 契约不在本模块**：每个 edition 自己定义命令/查询/结果与细粒度接口，
+  入参/返回值不出现 `web` DTO；控制器负责 DTO ↔ 命令/查询映射。
+- **HTTP 适配器不在本模块**：社区版和企业版各自实现 `GuildControlApi`（信封、状态码、
+  SSE 帧、错误映射），本模块只提供接口与 wire 类型；jsonbom 裁剪在查询编排实现里。
 - **api 模块没有业务实现**：没有仓储、没有 relay、没有 DDL。
 
 ## 依赖
@@ -49,8 +48,8 @@ Swagger 注解由 server 的 `springdoc-openapi-starter-webflux-ui` 在运行时
 ## 实现约定
 
 1. 控制器实现 `GuildControlApi`，类上只加 `@RestController`；映射、参数注解和
-   Swagger 元数据从接口继承（有 `GuildControlApiBindingTest` 守住）。
-2. 控制器注入 `GuildOrchestrator`（或四个窄接口），不直接访问 repository/relay。
+   Swagger 元数据从接口继承（社区版 `GuildControlControllerTest` 守住映射）。
+2. 控制器按需注入六个窄接口，不直接访问 repository/relay，也不依赖聚合契约。
 3. orchestrator 抛 `GuildException`，控制器 advice 映射成 `ErrorResponse` 和 HTTP 状态。
 4. 认证过滤器在 exchange 属性中放入 `GuildPrincipal`，键为
    `GuildPrincipal.ATTRIBUTE`；接口用 `@RequestAttribute` 读取。
@@ -74,11 +73,11 @@ dependencies {
 
 `0.0.x` 已落地：
 
-- 10 个 HTTP 端点接口（含 SSE 与 blob 流）；
+- 10 个 HTTP 端点接口（含 SSE、workspace 上报与 blob 下载）；
 - `web/request` / `web/response` 全部请求/返回 POJO、枚举、错误码；
-- orchestrator 接口与一个可编译的假实现；
-- Ed25519 canonical request / sign / verify / key 解析；
-- 21 个测试，包含 Spring WebFlux 映射、`@RequestAttribute` 继承与单 header 鉴权串验证。
+- Ed25519/RSA canonical request / sign / verify / key 解析；
+- HTTP 接口与 wire DTO 契约测试。
 
-`guild-server-community` 的 `GuildControlController` 与
-`CommunityGuildOrchestrator` 是下一步实现，不在本模块。
+**本模块没有 `@RestController`**。社区版的
+[`GuildControlController`](../guild-server-community/src/main/java/io/github/hanbernate/guild/server/adapter/in/web/GuildControlController.java)
+负责 wire 映射；企业版实现自己的适配器。

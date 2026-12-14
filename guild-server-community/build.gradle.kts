@@ -11,14 +11,16 @@ dependencies {
     implementation(project(":guild-api"))
 
     implementation("org.springframework.boot:spring-boot-starter-webflux")
+    implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-validation")
-    implementation("org.springframework.boot:spring-boot-starter-data-r2dbc")
 
-    // Reactive H2: the app never opens a JDBC connection. Schema changes are
-    // applied by the versioned R2DBC migrator described in docs/architecture.md.
-    implementation("io.r2dbc:r2dbc-h2")
-    implementation("io.r2dbc:r2dbc-pool")
+    // JPA annotations are mapping metadata only, exactly as QuantTrade does it:
+    // no Hibernate and no Spring Data JPA on the classpath. SQL is JdbcTemplate.
+    implementation("jakarta.persistence:jakarta.persistence-api")
+
+    // H2 file storage. Schema is applied by the idempotent classpath:schema.sql;
+    // there is no Flyway history table in the community edition.
     runtimeOnly("com.h2database:h2")
 
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")

@@ -51,4 +51,9 @@ public final class GuildProtocol {
     public static String resumePath(String questId) {
         return questPath(questId) + "/resume";
     }
+
+    /** Download one attachment the quest references. */
+    public static String questBlobPath(String questId, String digest) {
+        return questPath(questId) + "/blobs/" + GuildIds.requireDigest(digest);
+    }
 }

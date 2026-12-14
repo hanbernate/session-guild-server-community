@@ -24,6 +24,7 @@ public enum GuildErrorCode {
     FILES_DISABLED("files-disabled", 403, true),
     FILES_UNSUPPORTED("files-unsupported", 503, false),
     BLOB_MISSING("blob-missing", 409, true),
+    BLOB_EXPIRED("blob-expired", 410, true),
     NODE_OFFLINE("node-offline", 503, false),
     WORKSPACE_NOT_FOUND("workspace-not-found", 400, true),
     QUOTA_EXCEEDED("quota-exceeded", 413, false),

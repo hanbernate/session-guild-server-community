@@ -1,5 +1,10 @@
 # 决策记录
 
+> **实现状态提示（2026-12）**：ADR-009（文件双向中继）与 ADR-018（不提供下载）已被
+> “Hub 暂存附件、接收方按 FileDescriptor 拉取”的实现取代；ADR-008 的 nonce 表与
+> Flyway 迁移器也已移除；ADR-014（控制器放 guild-api）由 ADR-021 取代。
+> 历史决策保留作记录，当前口径见 [query-slice.md](query-slice.md)。
+
 格式：Context / Decision / Consequences。编号稳定，后续决策只追加，不改写历史。
 
 ## ADR-001：Hub 是中继，不是执行器
@@ -233,6 +238,9 @@ Hub 聚合多个节点的工作区，但插件只把 workspace 当作一个字�
 
 ## ADR-014：HTTP 端点与 orchestrator 接口都放在 `guild-api`
 
+> **Superseded by ADR-021.** HTTP 接口与 wire DTO 仍在 `guild-api`，但
+> `GuildControlController` 已下沉到各 edition；orchestrator 只收命令/查询对象。
+
 **Context**
 
 两个 edition 必须暴露同一套 HTTP 端点，Swagger 文档也不能各写一份；同时它们又要用
@@ -377,3 +385,36 @@ Swagger，但共享不了信封构造、状态码选择和错误映射——这�
 - 产物可取性由发起方与受托方按约定位置自行保证；Hub 不再背「必须能取回」的可用性责任。
 - 插件不能再从 Hub 下载文件，`files` 描述符只用于上传与发布入场。
 - 若将来需要 Hub 代存产物，必须作为新能力走新路径，不在 v1 里加回下载端点。
+
+
+## ADR-021：HTTP 适配器下沉到 edition；orchestrator 只收命令/查询
+
+**Context**
+
+ADR-014 把唯一的 `GuildControlController` 放在 `guild-api`，本意是两个 edition 的信封、
+状态码和错误映射不漂移。代价是 orchestrator 接口只能直接收发 `web` DTO，查询/命令用例
+要么被挤进适配器，要么在 API 模块里出现传输层语义（jsonbom、信封、HTTP 状态）。这违反
+“orchestrator 是应用层，DTO 是传输层”的边界，也让两个 edition 无法拥有不同的用例编排。
+
+**Decision**
+
+- `guild-api` 只保留插件需要的东西：`GuildControlApi`（路径/方法/参数/Swagger）、wire DTO、
+  共享 model、签名与错误码；**不包含 `@RestController`，也不包含 orchestrator 契约**。
+- 每个 edition 自己实现 `GuildControlApi`；社区版控制器在
+  `adapter/in/web/GuildControlController`。
+- orchestrator 接口、命令/查询/结果对象属于 edition，放在社区版
+  `application/orchestrator`；企业版自行定义。
+- orchestrator 方法只接受 `Mono<Command>` / `Mono<Query>`，只返回结果对象；
+  不出现 `web` DTO、`HttpResponse`、`ServerSentEvent`。查询的 `Bom` 属于查询对象，
+  由 `QuestQueryOrchestrator` 应用 jsonbom。
+- **不提供聚合 orchestrator 契约**：只保留 Node / QuestCommand / QuestQuery /
+  Workspace / Blob / Event 六个细粒度接口；控制器按需注入。
+- 控制器负责：wire DTO ↔ 命令/查询、`400/401/403/409/410/201/200`、信封、jsonbom 裁剪、
+  SSE 帧、下载头、错误映射。
+
+**Consequences**
+
+- 用例真正落在 orchestrator；查询切片不再靠一个 adapter 薄包装。
+- orchester 的测试可以直接构造命令/查询和断言结果，不需要 HTTP。
+- 两个 edition 的适配器代码各自维护；wire 形状仍由共享接口与 OpenAPI 锁定，契约测试兜底。
+- `guild-api` 不再承担“把信封和错误映射写一次”的职责；这是有意的取舍。

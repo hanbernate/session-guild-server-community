@@ -12,13 +12,15 @@ import io.github.hanbernate.guild.api.web.response.event.QuestAssignedEvent;
 import io.github.hanbernate.guild.api.web.response.event.QuestResumedEvent;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
 import io.github.hanbernate.guild.api.model.QuestStatus;
-import io.github.hanbernate.guild.api.orchestrator.GuildOrchestrator;
+import io.github.hanbernate.guild.api.model.WorkspaceKey;
 import io.github.hanbernate.guild.api.web.request.AppendQuestRequest;
 import io.github.hanbernate.guild.api.web.request.AvailableNodesRequest;
 import io.github.hanbernate.guild.api.web.request.PublishQuestRequest;
 import io.github.hanbernate.guild.api.web.request.QuestsQueryRequest;
 import io.github.hanbernate.guild.api.web.request.ReportQuestRequest;
 import io.github.hanbernate.guild.api.web.request.ResumeQuestRequest;
+import io.github.hanbernate.guild.api.web.request.WorkspaceDescriptor;
+import io.github.hanbernate.guild.api.web.request.WorkspaceRegistrationRequest;
 import io.github.hanbernate.guild.api.web.response.AvailableNode;
 import io.github.hanbernate.guild.api.web.response.AvailableNodesResponse;
 import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
@@ -28,17 +30,15 @@ import io.github.hanbernate.guild.api.web.response.PublishQuestResponse;
 import io.github.hanbernate.guild.api.web.response.Quest;
 import io.github.hanbernate.guild.api.web.response.QuestsQueryResponse;
 import io.github.hanbernate.guild.api.web.response.ResumeQuestResponse;
+import io.github.hanbernate.guild.api.web.response.WorkspaceRegistrationResponse;
 import io.github.hanbernate.guild.api.web.response.Workspace;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import reactor.core.publisher.Flux;
-import reactor.core.publisher.Mono;
 
 import java.util.List;
 import java.util.Map;
@@ -240,69 +240,46 @@ class GuildControlContractTest {
         assertTrue(GuildControlApi.class
                 .getMethod("queryQuests", QuestsQueryRequest.class, GuildPrincipal.class)
                 .isAnnotationPresent(PostMapping.class));
+        assertTrue(GuildControlApi.class
+                .getMethod("registerWorkspaces", WorkspaceRegistrationRequest.class, GuildPrincipal.class)
+                .isAnnotationPresent(PostMapping.class));
+        assertTrue(GuildControlApi.class
+                .getMethod("downloadBlob", String.class, String.class, GuildPrincipal.class)
+                .isAnnotationPresent(GetMapping.class));
         assertTrue(PublishQuestRequest.class.isAnnotationPresent(Schema.class));
-        assertEquals(8, java.util.Arrays.stream(GuildControlApi.class.getMethods())
+        assertEquals(10, java.util.Arrays.stream(GuildControlApi.class.getMethods())
                 .filter(method -> method.isAnnotationPresent(GetMapping.class)
                         || method.isAnnotationPresent(PostMapping.class))
                 .count());
     }
 
     @Test
-    void orchestratorContractIsImplementableByAnEdition() {
-        GuildOrchestrator orchestrator = new FakeOrchestrator();
+    void workspaceRegistrationIsBoundedAndUnique() {
+        WorkspaceRegistrationRequest request = new WorkspaceRegistrationRequest();
+        request.setWorkspaces(List.of(
+                new WorkspaceDescriptor("abc", "Render"),
+                new WorkspaceDescriptor("def", " ")));
+        assertEquals(2, request.getWorkspaces().size());
+        assertNull(request.getWorkspaces().get(1).getTitle());
 
-        assertNotNull(orchestrator.availableNodes(new GuildPrincipal("hub", "Hub"), new AvailableNodesRequest()));
-        assertNotNull(orchestrator.query(new GuildPrincipal("hub", "Hub"), new QuestsQueryRequest()));
-        assertNotNull(orchestrator.events(new GuildPrincipal("hub", "Hub"), null));
+        assertThrows(IllegalArgumentException.class, () -> request.setWorkspaces(List.of(
+                new WorkspaceDescriptor("abc", "a"),
+                new WorkspaceDescriptor("abc", "b"))));
+        assertThrows(IllegalArgumentException.class, () -> new WorkspaceDescriptor("bad id", "x"));
+        List<WorkspaceDescriptor> tooMany = java.util.stream.IntStream
+                .range(0, WorkspaceRegistrationRequest.MAX_WORKSPACES + 1)
+                .mapToObj(i -> new WorkspaceDescriptor("w" + i, null))
+                .toList();
+        assertThrows(IllegalArgumentException.class, () -> request.setWorkspaces(tooMany));
     }
 
-    private static final class FakeOrchestrator implements GuildOrchestrator {
+    @Test
+    void principalCarriesTheAuthNonceWithoutChangingTheWire() {
+        GuildPrincipal legacy = new GuildPrincipal("hub", "Hub");
+        assertNull(legacy.authNonce());
 
-        @Override
-        public Mono<AvailableNodesResponse.Data> availableNodes(
-                GuildPrincipal caller, AvailableNodesRequest request) {
-            return Mono.empty();
-        }
-
-        @Override
-        public Mono<PublishQuestResponse.Data> publish(
-                GuildPrincipal caller, PublishQuestRequest request) {
-            return Mono.empty();
-        }
-
-        @Override
-        public Mono<QuestsQueryResponse.Data> query(
-                GuildPrincipal caller, QuestsQueryRequest request) {
-            return Mono.empty();
-        }
-
-        @Override
-        public Mono<Void> report(
-                GuildPrincipal caller, String questId, ReportQuestRequest request) {
-            return Mono.empty();
-        }
-
-        @Override
-        public Mono<Void> append(
-                GuildPrincipal caller, String questId, AppendQuestRequest request) {
-            return Mono.empty();
-        }
-
-        @Override
-        public Mono<ResumeQuestResponse.Data> resume(
-                GuildPrincipal caller, String questId, ResumeQuestRequest request) {
-            return Mono.empty();
-        }
-
-        @Override
-        public Mono<BlobUploadResponse.Data> upload(
-                GuildPrincipal caller, String fileName, Flux<DataBuffer> body) {
-            return Mono.empty();
-        }
-
-        @Override
-        public Flux<GuildEvent> events(GuildPrincipal caller, String lastEventId) {
-            return Flux.empty();
-        }
+        GuildPrincipal replayKey = new GuildPrincipal("hub", "Hub", "ed25519", "nonce-1");
+        assertEquals("nonce-1", replayKey.authNonce());
+        assertEquals("ed25519", replayKey.authSource());
     }
 }

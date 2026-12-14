@@ -3,29 +3,24 @@ spring:
     name: guild-server-community
   main:
     web-application-type: reactive
-  lifecycle:
-    timeout-per-shutdown-phase: 30s
-  codec:
-    max-in-memory-size: 2MB
-  r2dbc:
-    # File-backed H2. The directory is the only state the container owns and
-    # must be mounted as a volume; see docs/operations.md.
-    # Derived from guild.data-dir so --guild.data-dir and GUILD_DATA_DIR stay
-    # consistent (the DB and blobs move together).
-    url: "r2dbc:h2:file://${guild.data-dir}/db/guild;DB_CLOSE_ON_EXIT=FALSE"
-    username: sa
-    password: ""
-    pool:
-      enabled: true
-      initial-size: 4
-      max-size: 16
-      max-idle-time: 30m
-      validation-query: SELECT 1
+  datasource:
+    # JDBC, not R2DBC. The data directory is created before the DataSource by
+    # DataDirectoryInitializer; H2 does not create parent directories itself.
+    url: "${SPRING_DATASOURCE_URL:jdbc:h2:file:${guild.data-dir}/db/guild;DB_CLOSE_ON_EXIT=FALSE}"
+    username: "${SPRING_DATASOURCE_USERNAME:sa}"
+    password: "${SPRING_DATASOURCE_PASSWORD:}"
+    driver-class-name: "${SPRING_DATASOURCE_DRIVER_CLASS_NAME:org.h2.Driver}"
+    hikari:
+      maximum-pool-size: 16
+      minimum-idle: 4
   sql:
     init:
-      # Schema is applied by the versioned R2DBC migrator, not by Boot's
-      # schema.sql support. Running both would double-apply DDL.
-      mode: never
+      # Idempotent DDL; there is no migration history table in the community
+      # edition. See docs/operations.md for the schema change policy.
+      mode: always
+      schema-locations: classpath:schema.sql
+  codec:
+    max-in-memory-size: 2MB
 
 server:
   port: ${GUILD_HTTP_PORT:8080}
@@ -47,60 +42,33 @@ management:
       probes:
         enabled: true
       show-details: never
-  info:
-    env:
-      enabled: true
 
 guild:
-  data-dir: ${GUILD_DATA_DIR:/var/lib/guild}
+  data-dir: ${GUILD_DATA_DIR:./build/guild-data}
 
-  # Identity of the hub itself. The key is generated on first start with mode
-  # 0600 when the file does not exist; back it up with the data volume.
+  # Identity of the hub itself. It has no protocol private key: it only
+  # verifies node signatures and never calls a node back.
   node:
-    # The server has no protocol private key: it only verifies plugin keys.
-    # Must match [A-Za-z0-9][A-Za-z0-9._-]{0,63}.
     id: ${GUILD_NODE_ID:guild-hub}
-    name: ${GUILD_NODE_NAME:公会服务}
+    name: ${GUILD_NODE_NAME:社区公会}
+    description: ${GUILD_NODE_DESCRIPTION:Community guild hub}
 
   control:
     path: /guild-remote/v1
     max-body-bytes: 2MB
-    max-file-bytes: 64MB
-    max-files-per-set: 100
-    max-file-set-bytes: 256MB
+    # With no nonce store, this window is the only time bound on a replayed
+    # signed request. Every write command is idempotent by command id.
     timestamp-skew: 5m
-    nonce-ttl: 10m
-    event-heartbeat: 15s
-    event-retention: 7d
 
-  relay:
-    connect-timeout: 5s
-    request-timeout: 30s
-    sse-reconnect-min: 1s
-    sse-reconnect-max: 30s
-    node-reconcile-interval: 30s
-    node-offline-after: 90s
-
-  blobs:
-    directory: ${GUILD_BLOB_DIR:${guild.data-dir}/blobs}
-    retention: 7d
-
-  admin:
-    # Empty disables the admin API. The admin surface is optional in the
-    # community edition and is not part of the plugin compatibility contract.
-    token: ${GUILD_ADMIN_TOKEN:}
-
-  # Static directory for the first phase. Each entry is a DSH node running
-  # dsh-session-guild with control.enabled. The hub is itself a signed peer:
-  # Each plugin registers its own public key; the server never signs.
+  # Static directory for the query slice. The production directory loader will
+  # hot-reload a file and mirror it into the database.
   #
   # nodes:
-  #   - id: winbox
-  #     name: 渲染机
-  #     url: http://192.168.0.16:3080
-  #     public-key: MCowBQYDK2VwAyEARjDzSKgd8xRW7t2WAIYSfI-ARUpEz2dtN_z-_OLnGzs
+  #   - id: hub-dev
+  #     name: 开发机
+  #     public-key: <base64url Ed25519/RSA SPKI>
   #     origin: true
-  #     worker: true
+  #     worker: false
   #     enabled: true
   nodes: []
 

@@ -29,8 +29,8 @@
      `CommandLineRunner`。
    - 服务端不生成/持有协议私钥；插件公钥由注册流程写入 `guild_node`。
 4. R2DBC 迁移器 + `guild_schema_history`；启动应用 `V001`。
-5. `GuildControlController implements GuildControlApi`，类上只加 `@RestController`；
-   `CommunityGuildOrchestrator implements GuildOrchestrator`，先实现 availableNodes。
+5. 社区版在 `adapter/in/web` 实现 `GuildControlController implements GuildControlApi`；
+   `CommunityGuildOrchestrator` 按细粒度契约实现（无聚合接口），先实现 availableNodes。
 6. `springdoc-openapi-starter-webflux-ui`，暴露 `/v3/api-docs` 与 `/swagger-ui`；
    Swagger 注解作为运行时文档来源。
 7. 全局错误映射骨架 + `traceId`。

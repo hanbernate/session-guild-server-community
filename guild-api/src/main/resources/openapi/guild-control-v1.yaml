@@ -80,6 +80,39 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /workspaces:
+    post:
+      tags: [nodes]
+      operationId: registerWorkspaces
+      summary: Replace the workspaces a node exposes
+      description: |
+        A worker pushes the full set of workspaces it accepts quests for. The
+        list is authoritative: a workspace missing from it disappears from
+        discovery. Sending an empty list exposes nothing. The hub never reads
+        the node's configuration and never calls it back.
+      parameters:
+        - $ref: "#/components/parameters/GuildNode"
+        - $ref: "#/components/parameters/GuildAuth"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceRegistrationRequest"
+      responses:
+        "200":
+          description: Snapshot replaced
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceRegistrationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   /quests/publish:
     post:
       tags: [control]
@@ -341,9 +374,9 @@ paths:
       summary: Upload one content-addressed file
       description: |
         The returned digest is passed in `files[].digest` of a publish or append
-        request. The hub keeps the bytes only long enough to hand them to the
-        target node before forwarding the request, and exposes no download route:
-        quest outputs travel as agreed locations in the report, not through the hub.
+        request. The hub stages the bytes and the receiving side pulls them by
+        descriptor through `GET /quests/{questId}/blobs/{digest}`; file bytes
+        never travel over SSE. Staged bytes expire on the hub's retention policy.
 
         Signature note: the plugin computes the signature before streaming the
         body, so this request signs the SHA-256 of the **empty** body, not the
@@ -383,6 +416,61 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
+
+  /quests/{questId}/blobs/{digest}:
+    get:
+      tags: [blobs]
+      operationId: downloadBlob
+      summary: Download one attachment a quest references
+      description: |
+        The caller must be able to read the quest: the owner, the target node,
+        or a node granted `r` by the quest ACL. The signature covers the
+        **empty** body, matching the upload convention. Bytes are streamed;
+        the response carries `X-Guild-Digest` and `X-Guild-File-Name`.
+      parameters:
+        - $ref: "#/components/parameters/GuildNode"
+        - $ref: "#/components/parameters/GuildAuth"
+        - name: questId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: digest
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^sha256:[a-f0-9]{64}$"
+      responses:
+        "200":
+          description: Attachment bytes
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+            X-Guild-Digest:
+              schema:
+                type: string
+            X-Guild-File-Name:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "410":
+          description: The attachment existed but its retention expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
 components:
   securitySchemes:
@@ -558,6 +646,46 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AvailableNode"
+
+    WorkspaceDescriptor:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          description: Workspace id inside the node; paths are never sent.
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+        title:
+          type: string
+          description: Display title; omitted means the node did not name it.
+
+    WorkspaceRegistrationRequest:
+      type: object
+      required: [workspaces]
+      properties:
+        workspaces:
+          type: array
+          maxItems: 500
+          description: Full replacement set; an empty list exposes nothing.
+          items:
+            $ref: "#/components/schemas/WorkspaceDescriptor"
+
+    WorkspaceRegistrationResponse:
+      allOf:
+        - $ref: "#/components/schemas/HttpResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/WorkspaceRegistrationData"
+
+    WorkspaceRegistrationData:
+      type: object
+      required: [count]
+      properties:
+        count:
+          type: integer
+          minimum: 0
+          description: Number of workspaces now exposed by the caller.
 
     HttpResponse:
       type: object
@@ -771,6 +899,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Artifact"
+        files:
+          type: array
+          description: Report attachments; the reader pulls the bytes by digest.
+          items:
+            $ref: "#/components/schemas/FileDescriptor"
         title:
           type: string
         group:
@@ -861,6 +994,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Artifact"
+        files:
+          type: array
+          description: Attachments already uploaded to the hub; readers pull them by digest.
+          items:
+            $ref: "#/components/schemas/FileDescriptor"
         truncated:
           type: boolean
           description: Whether the receiver truncated the summary at its own limit.
@@ -1070,6 +1208,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Artifact"
+        files:
+          type: array
+          description: Report attachments; the reader pulls the bytes by digest.
+          items:
+            $ref: "#/components/schemas/FileDescriptor"
         reportedAt:
           type: integer
           format: int64
@@ -1082,7 +1225,8 @@ components:
             Failure envelope: `code` is set and `data` is absent. The plugin
             knows `unreachable`, `timeout`, `unauthorized`, `not-found`,
             `conflict`, `request`, `server`, `protocol`, `not-configured`,
-            `files-disabled`, `files-unsupported` and `blob-missing` (an upload a
-            publish refers to is missing). The hub may
+            `files-disabled`, `files-unsupported`, `blob-missing` (an upload a
+            publish refers to is missing) and `blob-expired` (the staged bytes
+            outlived their retention). The hub may
             add `node-offline`, `workspace-not-found`, `quota-exceeded` and
             `rate-limited`; clients must treat unknown codes as `request`.

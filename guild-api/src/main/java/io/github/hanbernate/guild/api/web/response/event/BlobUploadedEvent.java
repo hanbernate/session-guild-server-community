@@ -8,10 +8,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * {@code blob.uploaded}: one attachment of a publish or append is available to
  * the receiving node.
  *
- * <p>The hub keeps no artifact store and exposes no download route, so this is
- * a notification, not a fetch instruction: the hub hands the bytes to the
- * target node itself. The event names the file so the receiver can match it to
- * the quest it belongs to.</p>
+ * <p>This is a notification, not a fetch instruction: the receiver pulls the
+ * bytes from the hub by digest. The event names the file so the receiver can
+ * match it to the quest it belongs to.</p>
  */
 @Schema(description = "SSE blob.uploaded frame")
 public class BlobUploadedEvent implements GuildEvent {

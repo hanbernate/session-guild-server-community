@@ -8,6 +8,7 @@ public final class GuildHeaders {
     public static final String NODE = "X-Guild-Node";
     public static final String AUTH = "X-Guild-Auth";
     public static final String FILE_NAME = "X-Guild-File-Name";
+    public static final String DIGEST = "X-Guild-Digest";
     public static final String LAST_EVENT_ID = "Last-Event-ID";
     public static final String CONTENT_TYPE = "Content-Type";
     public static final String ACCEPT = "Accept";

@@ -1,5 +1,11 @@
 # 线协议 v1
 
+> **v1.1 增补（实现中）**：新增 `POST /workspaces`（节点上报工作区）与
+> `GET /quests/{questId}/blobs/{digest}`（按 `FileDescriptor` 拉取附件）；
+> `POST /quests/{questId}/report` 可携带 `files` 描述符；`publish` 的 201 表示
+> “已到达 guild 并入队”，不表示目标已建会话。文本走 SSE，附件字节走拉取。
+> 已实现的查询切片见 [query-slice.md](query-slice.md)。
+
 Hub 对插件暴露的协议与 `dsh-session-guild` 的远端控制路由一致。规范的可机读版本是
 [`guild-api/src/main/resources/openapi/guild-control-v1.yaml`](../guild-api/src/main/resources/openapi/guild-control-v1.yaml)；
 本文解释语义、安全规则和兼容约束。

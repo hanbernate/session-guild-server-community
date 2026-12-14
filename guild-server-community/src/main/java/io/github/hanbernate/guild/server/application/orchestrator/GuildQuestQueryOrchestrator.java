@@ -1,0 +1,19 @@
+package io.github.hanbernate.guild.server.application.orchestrator;
+
+import io.github.hanbernate.guild.api.model.GuildPrincipal;
+import reactor.core.publisher.Mono;
+
+/**
+ * Read side of the quest CQRS split: a query object in, a result object out.
+ *
+ * <p>The implementation reads projections only and must not mutate ledger
+ * state. jsonbom field selection is a transport concern and stays in the HTTP
+ * adapter.</p>
+ */
+public interface GuildQuestQueryOrchestrator {
+
+    Mono<QuestQueryResult> query(
+            Mono<QuestQuery> query,
+            Mono<GuildPrincipal> caller
+    );
+}

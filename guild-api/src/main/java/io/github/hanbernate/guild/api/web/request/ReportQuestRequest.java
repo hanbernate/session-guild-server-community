@@ -2,6 +2,7 @@ package io.github.hanbernate.guild.api.web.request;
 
 import io.github.hanbernate.guild.api.GuildIds;
 import io.github.hanbernate.guild.api.model.QuestOutcome;
+import io.github.hanbernate.guild.api.web.FileDescriptor;
 import io.github.hanbernate.guild.api.web.response.Artifact;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -34,6 +35,9 @@ public class ReportQuestRequest {
 
     @Schema(description = "Artifact locations")
     private List<Artifact> artifacts = new ArrayList<>();
+
+    @Schema(description = "Attachments uploaded to the hub; the reader pulls the bytes by digest")
+    private List<FileDescriptor> files = new ArrayList<>();
 
     @Schema(description = "Whether the receiver truncated the summary at its own limit")
     private Boolean truncated;
@@ -85,6 +89,14 @@ public class ReportQuestRequest {
 
     public void setArtifacts(List<Artifact> artifacts) {
         this.artifacts = artifacts == null ? new ArrayList<>() : new ArrayList<>(artifacts);
+    }
+
+    public List<FileDescriptor> getFiles() {
+        return files;
+    }
+
+    public void setFiles(List<FileDescriptor> files) {
+        this.files = files == null ? new ArrayList<>() : new ArrayList<>(files);
     }
 
     public Boolean getTruncated() {

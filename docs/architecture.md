@@ -1,5 +1,12 @@
 # 架构
 
+> **实现状态提示（2026-12）**：`POST /guild-remote/v1/quests` 的查询切片已落地，采用
+> JDBC/JPA 注解 + 同步投影 + 无 nonce/Flyway；`GuildControlController` 已下沉到社区版
+> `adapter/in/web`，orchestrator 只收命令/查询对象（ADR-021），
+> `GuildOrchestrator`/`GuildQuestOrchestrator` 聚合契约已删除。本文中仍提到 R2DBC、nonce 表、
+> Flyway 迁移器、共享控制器、反向调用 worker 的章节尚未同步。当前代码结构与已落地口径以
+> [query-slice.md](query-slice.md) 和 [guild-server-community/README.md](../guild-server-community/README.md) 为准。
+
 本文描述社区版公会服务（Guild Hub）的运行时结构、模块边界和一致性规则。协议细节见
 [protocol.md](protocol.md)，表结构见 [data-model.md](data-model.md)。
 
@@ -242,19 +249,20 @@ guild-api
   ├── web             GuildControlApi（HTTP 映射 + Swagger 注解）
   │   ├── request     请求 POJO（普通 JavaBean）
   │   └── response    返回 POJO / SSE payload（普通 JavaBean）
-  ├── orchestrator    入站端口：Node / Quest / Blob / Event + GuildOrchestrator
-  ├── model           GuildPrincipal / BlobContent + wire 枚举
+  ├── model           GuildPrincipal / QuestStatus / QuestOutcome / GuildEventType / WorkspaceKey
   ├── error           GuildErrorCode / GuildException
   ├── auth            canonical request + Ed25519/RSA 签名/验签
   ├── service/v1      可选：节点注册/心跳（第二阶段）
   └── resources/openapi/guild-control-v1.yaml
 
 guild-server-community
-  ├── config          属性绑定、WebFlux、R2DBC、时钟、序列化
+  ├── config          属性绑定、WebFlux、JDBC、时钟、序列化
   ├── adapter/in/web  GuildControlController implements GuildControlApi
-  ├── application/orchestrator  CommunityGuildOrchestrator implements GuildOrchestrator
+  ├── adapter/in/security  签名过滤器、错误信封
+  ├── application/orchestrator  六个细粒度契约 + 命令/查询/结果 + 实现
+  ├── application/query        投影 → 应用读模型
   ├── domain          纯模型、出站端口、领域服务；不 import Spring
-  ├── adapter/out     R2DBC 仓储、节点 HTTP/SSE 客户端、文件 blob、事件总线
+  ├── adapter/out     JDBC 仓储、文件 blob、SSE 链路
   └── support         ID、JSON、时间、签名工具
 ```
 
@@ -281,7 +289,7 @@ guild-server-community
 | `domain.port.in` | 内部任务端口（例如 reconcile 定时任务）；外部 HTTP 入站契约在 `guild-api.orchestrator` | HTTP 细节 |
 | `domain.port.out` | `NodeRepository`、`QuestRepository`、`EventRepository`、`BlobStore`、`NodeControlClient`、`EventPublisher`、`Clock` | SQL、WebClient |
 | `domain.service` | 状态机、幂等判定、轮次规则、归属校验 | 事务、序列化 |
-| `application.orchestrator` | `GuildOrchestrator` 实现、事务边界、编排多个端口 | 控制器注解 |
+| `application.orchestrator` | 各窄接口实现、事务边界、编排多个端口 | 控制器注解 |
 | `adapter.in.web` | 实现 `GuildControlApi`、错误映射、SSE 帧、blob 响应 | 业务规则 |
 | `adapter.in.security` | 签名校验 WebFilter、nonce、principal | 权限策略 |
 | `adapter.out.persistence` | R2DBC 行映射、SQL、乐观锁 | 领域判断 |
@@ -298,8 +306,8 @@ guild-server-community
 - `GuildControlController`（在 `guild-api`，两个 edition 共用）实现 `GuildControlApi`：
   映射、参数绑定和 Swagger 元数据从接口继承；它负责包信封、选 201/200、把事件封装成
   `ServerSentEvent`、把 `GuildException` 映射成 code + HTTP 状态。edition 只需注册它
-  （`@Import`）并提供一个 `GuildOrchestrator` bean。
-- `CommunityGuildOrchestrator`（或企业版实现）实现 `GuildOrchestrator` 的四个窄接口，
+  （`@Import`）并按需注入窄接口。
+- `CommunityGuildOrchestrator`（或企业版实现）实现所需的窄接口，
   负责事务边界、幂等和中继编排；这是两个 edition 的替换点。
 - 响应统一走 `HttpResponse<T>`：`{code, error, traceId, data}`，只有失败才填
   `code`/`error`；HTTP 状态按
