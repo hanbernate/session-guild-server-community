@@ -31,6 +31,10 @@ public class PublishQuestRequest {
     @Schema(description = "Requirement text", maxLength = 1048576)
     private String quest;
 
+    @Schema(description = "Delegation value (委托价值); optional non-negative integer, defaults to 0",
+            defaultValue = "0", minimum = "0", example = "1000")
+    private Long questValue = 0L;
+
     @Schema(description = "Receiving group id; omit to use the owner's primary group")
     private String group;
 
@@ -97,6 +101,21 @@ public class PublishQuestRequest {
 
     public void setQuest(String quest) {
         this.quest = GuildIds.requireNonBlank(quest, "quest");
+    }
+
+    public Long getQuestValue() {
+        return questValue;
+    }
+
+    public void setQuestValue(Long questValue) {
+        if (questValue == null) {
+            this.questValue = 0L;
+            return;
+        }
+        if (questValue < 0) {
+            throw new IllegalArgumentException("questValue must be >= 0: " + questValue);
+        }
+        this.questValue = questValue;
     }
 
     public String getGroup() {

@@ -76,6 +76,7 @@ class GuildControlApiBindingTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
                         {"protocol":1,"questId":"q-1","workspace":"winbox/abc","quest":"do it",
+                         "questValue":500,
                          "group":"render-team",
                          "access":{"owner":"rwx","group":"r-x","other":"---"},
                          "client":{"nodeId":"hub-dev","sessionId":"session-1","title":"Client"},
@@ -157,6 +158,7 @@ class GuildControlApiBindingTest {
                 PublishQuestRequest request, GuildPrincipal caller) {
             assertNotNull(request, "the request body must be resolved from the interface annotation");
             assertEquals("q-1", request.getQuestId());
+            assertEquals(500L, request.getQuestValue());
             assertEquals("hub-dev", request.getClient().getNodeId());
             assertEquals("guild-hub", request.getGuild().getNodeId());
             assertEquals("render-team", request.getGroup());

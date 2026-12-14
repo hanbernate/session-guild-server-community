@@ -670,6 +670,12 @@ components:
           type: string
           minLength: 1
           maxLength: 1048576
+        questValue:
+          type: integer
+          format: int64
+          minimum: 0
+          default: 0
+          description: Delegation value (委托价值). Optional non-negative integer; omitted means 0.
         group:
           type: string
           description: Optional receiving ACL group; omitted means the owner's primary group. The response carries the effective group.

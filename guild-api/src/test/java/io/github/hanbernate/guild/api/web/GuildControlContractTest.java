@@ -55,6 +55,11 @@ class GuildControlContractTest {
         request.setQuest("render the third shot");
 
         assertEquals(1, request.getProtocol());
+        assertEquals(0L, request.getQuestValue());
+        request.setQuestValue(null);
+        assertEquals(0L, request.getQuestValue());
+        request.setQuestValue(1000L);
+        assertEquals(1000L, request.getQuestValue());
         assertNull(request.getGroup());
         request.setGroup(" ");
         assertNull(request.getGroup());
@@ -71,6 +76,7 @@ class GuildControlContractTest {
         assertThrows(IllegalArgumentException.class, () -> request.setQuest(" "));
         assertThrows(IllegalArgumentException.class, () -> request.setWorkspace(" "));
         assertThrows(IllegalArgumentException.class, () -> request.setGroup("bad group"));
+        assertThrows(IllegalArgumentException.class, () -> request.setQuestValue(-1L));
 
         FileDescriptor file = new FileDescriptor();
         assertThrows(IllegalArgumentException.class, () -> file.setDigest("sha256:ABC"));

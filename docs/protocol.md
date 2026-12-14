@@ -210,6 +210,7 @@ nonce 或密钥内容。可能的 `error` 文案：
   "workspace": "winbox/6b0e6f0e-…",
   "title": "补一版渲染脚本",
   "quest": "……需求正文（含回报纪律）……",
+  "questValue": 1000,
   "group": "render-team",
   "access": { "owner": "rwx", "group": "r-x", "other": "---" },
   "permission": "workspace-write",
@@ -263,6 +264,7 @@ nonce 或密钥内容。可能的 `error` 文案：
   原始委托人由 `client_json`、guild 信息由 `guild_json` 负责。
 - `quest` 正文自己包含回报纪律（review/unattended 之类的文字）；协议不再有 `mode`
   字段，也没有 `selection`。调用方要把“完成后先给谁确认/是否立即回报”写进需求正文。
+- `questValue` 是委托价值：可省略的非负整数，缺省为 `0`，负数返回 `400`。
 - `group` 是 ACL 受众，可省略；省略时用 owner（发布者）所属的主 group。`workspace` 仍是执行目标；
   group 不是 worker 池，不会改变“一个任务一个目标节点”。响应里的 `group` 是解析后的有效 group。
   如果 owner 没有主 group 或归属有歧义，发布返回 400/403，要求显式指定 group。
