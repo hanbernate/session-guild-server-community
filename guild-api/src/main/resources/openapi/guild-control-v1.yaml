@@ -9,16 +9,21 @@ info:
     keeps using the same request/response shapes.
 
     The enterprise edition implements the same paths and schemas. Fields are
-    only ever added, never removed or re-typed, within protocol version 1.
+    only ever added, never removed or re-typed, within version 1 of the route
+    prefix (`/guild-remote/v1`).
 
-    Authentication is Ed25519 request signing (see `GuildAuth`).
+    Authentication is Ed25519 or RSA request signing (see `GuildAuth`).
     `X-Guild-Node` identifies the caller; the hub looks up the registered
-    public key and verifies the canonical request. Every route is authenticated;
+    public key and verifies the canonical request. The signature algorithm
+    follows that key (Ed25519 keys use Ed25519, RSA keys use SHA256withRSA);
+    the token shape is identical for both. Every route is authenticated;
     the server's own public key is not part of this contract.
 
-    Error responses use the plugin's existing shape `{ok, code, error,
-    protocol}` rather than RFC 9457 problem details, so older clients can
-    branch on `code`.
+    Every response is the same envelope: `{code, error, traceId, data}`.
+    Business payload lives in `data`, and the system layer lives outside it.
+    Success sets `code` to the empty string; failure sets a stable code such as
+    `conflict`. This is not RFC 9457 problem details, so clients can branch on
+    `code` directly.
 
     Server-to-node calls use the same contract in the opposite direction: the
     hub signs with its own node key.
@@ -40,7 +45,7 @@ tags:
   - name: stream
     description: Long-lived server-sent event stream for reports.
   - name: blobs
-    description: Signed content-addressed file transfer.
+    description: Attachment upload for a publish or append. There is no download route.
 
 paths:
   /availableNodes:
@@ -81,15 +86,17 @@ paths:
       operationId: publishQuest
       summary: Publish a quest and create the contractor session on the target node
       description: |
-        The hub validates the request, stores the quest ledger row, forwards the
-        publish to the target node and returns that node's result. The
-        `questId` is idempotent per origin node: the same id with the same
-        content returns the first result with `duplicate: true`; different
-        content returns `409 conflict`.
+        The hub validates the request, stores the quest ledger row, generates the
+        `questId`, forwards the publish to the target node and returns that node's
+        result. Idempotency keys on the origin plus the request content hash: a
+        replay of the same content returns the first result with
+        `duplicate: true`; different content is a new quest with a new
+        `questId`.
 
-        The forwarded `guild.nodeId` is the hub, not the original origin:
-        the target stores report files under that node's blob namespace and
-        only that node can download them. The original delegator travels in
+        The forwarded `guild.nodeId` is the hub, not the original origin, so the
+        target knows which node relayed the quest. The hub stores no quest
+        artifacts: report outputs are delivered at a location agreed in the
+        report, never fetched through the hub. The original delegator travels in
         `client` and in the hub ledger.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
@@ -155,43 +162,6 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
-  /quests/{questId}:
-    get:
-      tags: [control]
-      operationId: getQuestStatus
-      summary: Read one quest
-      description: |
-        The hub returns its ledger view and, when the target node is reachable,
-        merges the live status from that node. A quest of another origin node
-        is reported as `404` rather than `403` to avoid leaking ids.
-      parameters:
-        - name: questId
-          in: path
-          required: true
-          schema:
-            type: string
-            pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
-        - $ref: "#/components/parameters/GuildNode"
-        - $ref: "#/components/parameters/GuildAuth"
-        - name: sessionId
-          in: query
-          required: false
-          description: Target session id, used when the hub has no ledger row yet.
-          schema:
-            type: string
-      responses:
-        "200":
-          description: Quest status
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/QuestStatusResponse"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "502":
-          $ref: "#/components/responses/BadGateway"
   /quests/{questId}/append:
     post:
       tags: [control]
@@ -220,7 +190,10 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AppendQuestResponse"
+                $ref: "#/components/schemas/HttpResponse"
+              example:
+                code: ""
+                data: {}
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -265,11 +238,15 @@ paths:
           $ref: "#/components/responses/NotFound"
         "502":
           $ref: "#/components/responses/BadGateway"
-  /quests/{questId}/cancel:
+  /quests/{questId}/report:
     post:
       tags: [control]
-      operationId: cancelQuest
-      summary: Cancel the active turn of the contractor session
+      operationId: reportQuest
+      summary: Report one round from the receiving node
+      description: |
+        The uplink half of the receiver side. The hub records the round, settles
+        the quest and emits `quest.reported` to the initiating node. Returns the
+        shared envelope with an empty data object.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
         - $ref: "#/components/parameters/GuildAuth"
@@ -283,33 +260,41 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CancelQuestRequest"
+              $ref: "#/components/schemas/ReportQuestRequest"
       responses:
         "200":
-          description: Cancelled
+          description: Recorded
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CancelQuestResponse"
+                $ref: "#/components/schemas/HttpResponse"
+              example:
+                code: ""
+                data: {}
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
-        "502":
-          $ref: "#/components/responses/BadGateway"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /events:
     get:
       tags: [stream]
       operationId: subscribeEvents
-      summary: Server-sent event stream of relayed reports
+      summary: Server-sent event stream, the downlink for both sides of a quest
       description: |
+        Uplink is HTTP and downlink is SSE, for both sides. The initiating node
+        publishes, appends and resumes over HTTP and reads `quest.reported`
+        here. The receiving node reads `quest.assigned`, `quest.appended`,
+        `quest.resumed` and `blob.uploaded` here and reports back over HTTP
+        (`POST /quests/{questId}/report`).
+
         The first frame is `event: ready` with the hub identity and
-        description. Afterwards the hub emits `event: quest.reported` for
-        reports of quests owned by the authenticated origin node. A comment
-        frame (`: ping`) is written every 15 seconds. `id:` carries the durable
-        event sequence and may be replayed with `Last-Event-ID`.
+        description. A comment frame (`: ping`) is written every 15 seconds.
+        `id:` carries the durable event sequence and may be replayed with
+        `Last-Event-ID`.
 
         The stream authenticates with the same signature headers; the body hash
         is the SHA-256 of the empty string.
@@ -342,6 +327,10 @@ paths:
                   the SSE `event:` name. `: ping` comment frames carry no data.
                 oneOf:
                   - $ref: "#/components/schemas/ReadyEvent"
+                  - $ref: "#/components/schemas/QuestAssignedEvent"
+                  - $ref: "#/components/schemas/QuestAppendedEvent"
+                  - $ref: "#/components/schemas/QuestResumedEvent"
+                  - $ref: "#/components/schemas/BlobUploadedEvent"
                   - $ref: "#/components/schemas/QuestReportedEvent"
         "401":
           $ref: "#/components/responses/Unauthorized"
@@ -351,9 +340,10 @@ paths:
       operationId: uploadBlob
       summary: Upload one content-addressed file
       description: |
-        The bytes are stored under the caller's namespace. The returned digest
-        is passed in `files[].digest` of a publish or append request. The hub
-        forwards the blob to the target node before forwarding the request.
+        The returned digest is passed in `files[].digest` of a publish or append
+        request. The hub keeps the bytes only long enough to hand them to the
+        target node before forwarding the request, and exposes no download route:
+        quest outputs travel as agreed locations in the report, not through the hub.
 
         Signature note: the plugin computes the signature before streaming the
         body, so this request signs the SHA-256 of the **empty** body, not the
@@ -393,36 +383,6 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
-  /blobs/{digest}:
-    get:
-      tags: [blobs]
-      operationId: downloadBlob
-      summary: Download one content-addressed file
-      parameters:
-        - name: digest
-          in: path
-          required: true
-          schema:
-            type: string
-            pattern: "^sha256:[a-f0-9]{64}$"
-        - $ref: "#/components/parameters/GuildNode"
-        - $ref: "#/components/parameters/GuildAuth"
-      responses:
-        "200":
-          description: File bytes
-          headers:
-            X-Guild-Digest:
-              schema:
-                type: string
-          content:
-            application/octet-stream:
-              schema:
-                type: string
-                format: binary
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
 
 components:
   securitySchemes:
@@ -431,13 +391,14 @@ components:
       in: header
       name: X-Guild-Auth
       description: |
-        One opaque Ed25519 credential:
+        One opaque signed credential (Ed25519 or RSA):
 
         ```
         v1.<timestamp>.<nonce>.<key-fingerprint>.<signature>
         ```
 
-        The signature is base64url Ed25519 over the canonical request:
+        The base64url signature covers the canonical request. Ed25519 keys sign
+        with Ed25519; RSA keys sign with SHA256withRSA (RSASSA-PKCS1-v1_5 + SHA-256):
 
         ```
         v1
@@ -448,12 +409,14 @@ components:
         <base64url(sha256(raw body bytes))>
         ```
 
+        The algorithm is never carried in the token: it is derived from the
+        registered key so a caller cannot downgrade to a weaker algorithm.
         The only companion header is `X-Guild-Node`. Timestamp must be within
         ±300 seconds; nonce is accepted once per TTL window; the fingerprint is
         the base64url SHA-256 of the caller's SPKI DER key.
 
-        Exception: `POST /blobs` and `GET /blobs/{digest}` sign the hash of the
-        empty body because the plugin signs before the stream starts.
+        Exception: `POST /blobs` signs the hash of the empty body because the
+        plugin signs before the stream starts.
 
   parameters:
     GuildNode:
@@ -474,7 +437,7 @@ components:
 
   responses:
     BadRequest:
-      description: Malformed request or unsupported protocol version
+      description: Malformed request
       content:
         application/json:
           schema:
@@ -492,7 +455,7 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
     NotFound:
-      description: Quest, node, workspace or blob not found
+      description: Quest, node or workspace not found
       content:
         application/json:
           schema:
@@ -536,6 +499,12 @@ components:
         description:
           type: string
           description: Free-form node description.
+        groups:
+          type: array
+          description: Groups this node belongs to, used for ACL and `group` filtering.
+          items:
+            type: string
+            pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
         workspaces:
           type: array
           description: Workspaces the caller may operate on this node.
@@ -545,18 +514,16 @@ components:
     Workspace:
       type: object
       required: [id, title]
+      description: |
+        A workspace belongs to the node that lists it, so the owning node is the
+        parent `AvailableNode` and is not repeated here. `id` encodes the node
+        and the workspace id inside that worker.
       properties:
         id:
           type: string
           description: Routing key `nodeId/remoteWorkspaceId`.
           examples: ["winbox/6b0e6f0e-3a62-4a54-b8aa-1c0d4c0f0a11"]
         title:
-          type: string
-        nodeId:
-          type: string
-        nodeName:
-          type: string
-        remoteId:
           type: string
 
     AvailableNodesRequest:
@@ -566,25 +533,70 @@ components:
         nodeId:
           type: string
           description: Optional node id filter.
+        group:
+          type: string
+          description: Optional group filter; only nodes that belong to this group are returned.
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
         bom:
           type: object
           additionalProperties: true
           description: jsonbom tree; only keys present here are populated in the response.
 
     AvailableNodesResponse:
+      allOf:
+        - $ref: "#/components/schemas/HttpResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/AvailableNodesData"
+
+    AvailableNodesData:
       type: object
-      required: [ok, protocol, nodes]
+      required: [nodes]
       properties:
-        ok:
-          type: boolean
-          const: true
-        protocol:
-          type: integer
-          const: 1
         nodes:
           type: array
           items:
             $ref: "#/components/schemas/AvailableNode"
+
+    HttpResponse:
+      type: object
+      description: |
+        Envelope shared by every control-route response. Business payload lives
+        in `data` (an object or an array, per endpoint); the system layer —
+        status code, model-facing explanation and trace id — lives outside it.
+        A successful response sets `code` to the empty string.
+      required: [code]
+      properties:
+        code:
+          type: string
+          default: ""
+          description: Empty on success; stable error code otherwise.
+          examples: [""]
+        error:
+          type: string
+          description: Model-facing explanation; only set on failure.
+        traceId:
+          type: string
+          description: Correlation id, also written to the request log.
+        data: {}
+
+    GuildInfo:
+      type: object
+      required: [nodeId]
+      description: |
+        Guild server that relayed the quest. Filled by the hub from its own node
+        identity when it forwards a publish; never accepted from a client. On the
+        wire to a worker this is the hub, and the target stores report blobs
+        under this node's peer namespace.
+      properties:
+        nodeId:
+          type: string
+        nodeName:
+          type: string
+        description:
+          type: string
+          description: Free-form guild description.
 
     Client:
       type: object
@@ -601,21 +613,6 @@ components:
           type: string
         title:
           type: string
-
-    GuildInfo:
-      type: object
-      required: [nodeId]
-      description: |
-        Guild server that relayed the quest. On the wire to a worker this is the
-        hub; the target stores report blobs under this node's peer namespace.
-      properties:
-        nodeId:
-          type: string
-        nodeName:
-          type: string
-        description:
-          type: string
-          description: Free-form guild description.
 
     FileDescriptor:
       type: object
@@ -651,15 +648,8 @@ components:
 
     PublishQuestRequest:
       type: object
-      required: [questId, workspace, quest]
+      required: [workspace, quest]
       properties:
-        protocol:
-          type: integer
-          const: 1
-          default: 1
-        questId:
-          type: string
-          pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
         workspace:
           type: string
           description: Workspace id returned by `POST /availableNodes`, or a unique title.
@@ -687,8 +677,6 @@ components:
           description: Requested preset hint. The target node's policy decides the grant.
         client:
           $ref: "#/components/schemas/Client"
-        guild:
-          $ref: "#/components/schemas/GuildInfo"
         files:
           type: array
           maxItems: 1000
@@ -696,58 +684,45 @@ components:
             $ref: "#/components/schemas/FileDescriptor"
 
     PublishQuestResponse:
+      allOf:
+        - $ref: "#/components/schemas/HttpResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/PublishQuestData"
+
+    PublishQuestData:
       type: object
-      required: [ok, protocol, questId, sessionId, permission]
+      required: [questId]
+      description: |
+        Never repeats what the caller sent. Title, workspace, files, group,
+        access and permission are request inputs; what remains is issued by the
+        server (quest id, contractor session) or is information the caller could
+        not know (duplicate flag, notes, relay). Effective group and ACL are
+        readable from `POST /quests`.
       properties:
-        ok:
-          type: boolean
-          const: true
-        protocol:
-          type: integer
-          const: 1
         questId:
           type: string
-        sessionId:
-          type: string
-        title:
-          type: string
-        workspace:
-          type: object
-          required: [id, title]
-          properties:
-            id:
-              type: string
-            title:
-              type: string
-        permission:
-          type: string
-        group:
-          type: string
-          description: Effective ACL group (owner fallback resolved by the server).
-        access:
-          $ref: "#/components/schemas/QuestAccess"
-        files:
-          type: array
-          items:
-            $ref: "#/components/schemas/FileDescriptor"
+          description: Quest id generated by the hub, unique per origin node.
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
         duplicate:
           type: boolean
         notes:
           type: array
           items:
             type: string
+        relay:
+          type: object
+          description: Hub extension, ignored by the plugin.
+          properties:
+            originNodeId:
+              type: string
+            targetNodeId:
+              type: string
 
     QuestOutcome:
       type: string
       enum: [completed, declined]
-
-    QuestStatus:
-      type: string
-      enum: [in_progress, completed, declined]
-      description: |
-        The plugin's three visible states. The hub's internal ledger also has
-        `accepted`, `dispatched`, `cancelled` and `failed`; those are mapped to
-        `in_progress` (or an error response) on this route.
 
     QuestAccess:
       type: object
@@ -770,22 +745,21 @@ components:
         group: r-x
         other: '---'
 
-    QuestStatusResponse:
+    Quest:
       type: object
-      required: [ok, protocol, questId, sessionId, status, round]
+      required: [questId, status, round]
+      description: |
+        One quest, shared by every read path: `GET /quests/{questId}` returns it as
+        `data`, and `POST /quests` returns a list of it. Also used for a failed
+        batch item, where `status` is `missing` and `code`/`error` are set while
+        the envelope stays successful.
       properties:
-        ok:
-          type: boolean
-          const: true
-        protocol:
-          type: integer
-          const: 1
         questId:
           type: string
-        sessionId:
-          type: string
         status:
-          $ref: "#/components/schemas/QuestStatus"
+          type: string
+          enum: [in_progress, completed, declined, missing]
+          description: A value of missing marks a failed batch item.
         round:
           type: integer
           minimum: 1
@@ -797,10 +771,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Artifact"
-        files:
-          type: array
-          items:
-            $ref: "#/components/schemas/FileDescriptor"
         title:
           type: string
         group:
@@ -826,60 +796,85 @@ components:
               type: string
             targetNodeId:
               type: string
-            targetSessionId:
-              type: string
+        code:
+          type: string
+          description: Error code for a failed batch item.
+        error:
+          type: string
+          description: Error text for a failed batch item.
 
     QuestsQueryRequest:
       type: object
-      description: Filters plus a jsonbom field-selection tree.
+      description: |
+        Quests are addressed by id only. An empty or omitted id list matches
+        nothing; there is no status, workspace, round or page-size filter.
+      required: [questIds]
       properties:
         questIds:
           type: array
+          minItems: 1
           maxItems: 200
+          description: Quest ids to read, at most 200.
           items:
             type: string
-        status:
-          type: string
-          enum: [in_progress, completed, declined]
-        workspace:
-          type: string
-        round:
-          type: integer
-          minimum: 1
-        limit:
-          type: integer
-          minimum: 1
-          maximum: 200
-          default: 100
         bom:
           type: object
           additionalProperties: true
           description: jsonbom tree; only keys present here are populated in the response.
 
     QuestsQueryResponse:
+      allOf:
+        - $ref: "#/components/schemas/HttpResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/QuestsQueryData"
+
+    QuestsQueryData:
       type: object
-      required: [ok, protocol, quests]
+      required: [quests]
       properties:
-        ok:
-          type: boolean
-          const: true
-        protocol:
-          type: integer
-          const: 1
         quests:
           type: array
           items:
-            $ref: "#/components/schemas/QuestStatusResponse"
+            $ref: "#/components/schemas/Quest"
+
+    ReportQuestRequest:
+      type: object
+      required: [round, status]
+      description: |
+        The uplink half of the receiver side. No session id: the receiver owns
+        the session and the hub addresses it by `questId`.
+      properties:
+        questId:
+          type: string
+          description: Optional; the path parameter is authoritative.
+        round:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [completed, declined]
+        summary:
+          type: string
+        artifacts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Artifact"
+        truncated:
+          type: boolean
+          description: Whether the receiver truncated the summary at its own limit.
 
     AppendQuestRequest:
       type: object
-      required: [sessionId, message]
+      required: [message]
+      description: |
+        Carries no session id: the receiver resolves the contractor session from
+        `questId` in its own ledger.
       properties:
         questId:
           type: string
           description: Optional in the body; the path parameter is authoritative.
-        sessionId:
-          type: string
         message:
           type: string
           minLength: 1
@@ -891,89 +886,49 @@ components:
           items:
             $ref: "#/components/schemas/FileDescriptor"
 
-    AppendQuestResponse:
-      type: object
-      required: [ok, protocol, questId, sessionId, round]
-      properties:
-        ok:
-          type: boolean
-          const: true
-        protocol:
-          type: integer
-          const: 1
-        questId:
-          type: string
-        sessionId:
-          type: string
-        round:
-          type: integer
-
     ResumeQuestRequest:
       type: object
-      required: [sessionId]
+      description: |
+        Carries no session id: the receiver resolves the contractor session from
+        `questId` in its own ledger.
       properties:
         questId:
           type: string
           description: Optional; the path parameter is authoritative.
-        sessionId:
-          type: string
 
     ResumeQuestResponse:
+      allOf:
+        - $ref: "#/components/schemas/HttpResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/ResumeQuestData"
+
+    ResumeQuestData:
       type: object
-      required: [ok, protocol, questId, sessionId, restored, delivered]
+      description: |
+        Only what the caller cannot know. Quest and session ids are inputs, not
+        echoed results.
+      required: [restored, delivered]
       properties:
-        ok:
-          type: boolean
-          const: true
-        protocol:
-          type: integer
-          const: 1
-        questId:
-          type: string
-        sessionId:
-          type: string
         restored:
           type: boolean
         delivered:
           type: boolean
 
-    CancelQuestRequest:
-      type: object
-      required: [sessionId]
-      properties:
-        questId:
-          type: string
-          description: Optional; the path parameter is authoritative.
-        sessionId:
-          type: string
-
-    CancelQuestResponse:
-      type: object
-      required: [ok, protocol, questId, sessionId, cancelled]
-      properties:
-        ok:
-          type: boolean
-          const: true
-        protocol:
-          type: integer
-          const: 1
-        questId:
-          type: string
-        sessionId:
-          type: string
-        cancelled:
-          type: boolean
 
     BlobUploadResponse:
+      allOf:
+        - $ref: "#/components/schemas/HttpResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/BlobUploadData"
+
+    BlobUploadData:
       type: object
-      required: [ok, protocol, digest, bytes]
+      required: [digest, bytes]
       properties:
-        ok:
-          type: boolean
-          const: true
-        protocol:
-          type: integer
-          const: 1
         digest:
           type: string
           pattern: "^sha256:[a-f0-9]{64}$"
@@ -983,27 +938,121 @@ components:
 
     ReadyEvent:
       type: object
-      required: [protocol, node]
+      required: [node]
       properties:
-        protocol:
-          type: integer
-          const: 1
         node:
           $ref: "#/components/schemas/NodeRef"
         description:
           type: string
           description: Free-form node description.
 
+    QuestAssignedEvent:
+      type: object
+      required: [type, questId, workspace, quest]
+      description: |
+        `quest.assigned`: a quest was published to this receiving node. This is the
+        publish payload as the receiver sees it — the hub has already generated
+        `questId` and filled `guild`, so neither comes from the original caller.
+      properties:
+        type:
+          type: string
+          const: quest.assigned
+        questId:
+          type: string
+        workspace:
+          type: string
+          description: Target workspace on the receiving node.
+        title:
+          type: string
+        quest:
+          type: string
+        questValue:
+          type: integer
+          format: int64
+          minimum: 0
+          default: 0
+        group:
+          type: string
+          description: Effective receiving group.
+        access:
+          $ref: "#/components/schemas/QuestAccess"
+        permission:
+          type: string
+          description: Requested preset hint; the receiver decides the grant.
+        client:
+          $ref: "#/components/schemas/Client"
+        guild:
+          $ref: "#/components/schemas/GuildInfo"
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/FileDescriptor"
+
+    QuestAppendedEvent:
+      type: object
+      required: [type, questId, message, round]
+      description: |
+        `quest.appended`: a follow-up was delivered or the next round opened. No
+        session id: the receiver resolves the contractor session from `questId`.
+      properties:
+        type:
+          type: string
+          const: quest.appended
+        questId:
+          type: string
+        message:
+          type: string
+        round:
+          type: integer
+          minimum: 1
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/FileDescriptor"
+
+    QuestResumedEvent:
+      type: object
+      required: [type, questId]
+      description: |
+        `quest.resumed`: wake or restore the contractor session. The receiver
+        resolves the session from `questId`.
+      properties:
+        type:
+          type: string
+          const: quest.resumed
+        questId:
+          type: string
+
+    BlobUploadedEvent:
+      type: object
+      required: [type, digest, name, bytes]
+      description: |
+        `blob.uploaded`: one attachment is available to the receiving node. A
+        notification, not a fetch instruction: the hub hands the bytes over
+        itself and keeps no artifact store.
+      properties:
+        type:
+          type: string
+          const: blob.uploaded
+        digest:
+          type: string
+          pattern: "^sha256:[a-f0-9]{64}$"
+        name:
+          type: string
+          maxLength: 255
+        bytes:
+          type: integer
+          format: int64
+          minimum: 0
+
     QuestReportedEvent:
       type: object
-      required: [type, questId, sessionId, round, status, outcome, summary, reportedAt]
+      required: [type, questId, round, status, outcome, summary, reportedAt]
       properties:
         type:
           type: string
           const: quest.reported
         questId:
-          type: string
-        sessionId:
           type: string
         round:
           type: integer
@@ -1021,37 +1070,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Artifact"
-        files:
-          type: array
-          items:
-            $ref: "#/components/schemas/FileDescriptor"
         reportedAt:
           type: integer
           format: int64
 
     ErrorResponse:
-      type: object
-      required: [ok, protocol, code, error]
-      properties:
-        ok:
-          type: boolean
-          const: false
-        protocol:
-          type: integer
-          const: 1
-        code:
-          type: string
+      allOf:
+        - $ref: "#/components/schemas/HttpResponse"
+        - type: object
           description: |
-            Stable machine-readable code. The plugin knows `unreachable`,
-            `timeout`, `unauthorized`, `not-found`, `conflict`, `request`,
-            `server`, `protocol`, `not-configured`, `files-disabled`,
-            `files-unsupported` and `blob-missing`. The hub may add
-            `node-offline`, `workspace-not-found`, `quota-exceeded` and
+            Failure envelope: `code` is set and `data` is absent. The plugin
+            knows `unreachable`, `timeout`, `unauthorized`, `not-found`,
+            `conflict`, `request`, `server`, `protocol`, `not-configured`,
+            `files-disabled`, `files-unsupported` and `blob-missing` (an upload a
+            publish refers to is missing). The hub may
+            add `node-offline`, `workspace-not-found`, `quota-exceeded` and
             `rate-limited`; clients must treat unknown codes as `request`.
-          examples: [conflict]
-        error:
-          type: string
-          description: Model-facing explanation; never a stack trace.
-        traceId:
-          type: string
-          description: Correlation id, also written to the request log.

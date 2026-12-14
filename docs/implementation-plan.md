@@ -7,8 +7,8 @@
 
 - [x] Gradle 多模块、wrapper、版本目录
 - [x] `guild-api`：HTTP 端点接口（Swagger 注解）+ wire record + orchestrator 接口
-- [x] `guild-api`：`GuildPrincipal`、`GuildException`、Ed25519 canonical/sign/verify
-- [x] `guild-api` 21 个测试，含 Spring WebFlux 映射、`@RequestAttribute` 继承与单 header 鉴权串验证
+- [x] `guild-api`：`GuildPrincipal`、`GuildException`、Ed25519/RSA canonical/sign/verify
+- [x] `guild-api` 28 个测试，含 Spring WebFlux 映射、`@RequestAttribute` 继承与单 header 鉴权串验证
 - [x] OpenAPI v1 静态契约
 - [x] 社区版包骨架、`application.yml`、基线 DDL
 - [x] Dockerfile / Compose / 数据卷 / 非 root
@@ -51,7 +51,7 @@
 1. 签名 WebFilter：缓存 body，读 `X-Guild-Node` / `X-Guild-Auth`，解析鉴权串里的 timestamp/nonce/fingerprint/signature，查节点并验签。
    - 用 `ServerWebExchangeUtils` 缓存**原始字节**并装饰请求，控制器仍能读 body；
      不要用 ObjectMapper 重新序列化后验签。
-   - `/blobs` 上传/下载不缓存 body：按空 body 验签后直接流式处理。
+   - `/blobs` 上传不缓存 body：按空 body 验签后直接流式处理。
    - 先解析并校验 token 的时间戳/fingerprint/签名，再插 nonce，避免无效请求污染 nonce 表。
    - canonical path 用 **raw path + raw query**（不解码）；URL 解码后再拼会让签名对不上。
 2. `guild_nonce` 插入/清理；失败 fail closed。
@@ -78,17 +78,16 @@
 
 1. `POST /availableNodes`：按认证调用方返回其信任的在线 worker，`workspaces` 嵌套在节点里；请求带 jsonbom 树，按需返回字段。
 2. `guild_group` / `guild_group_member` + `PublishQuestRequest.group/access`：默认 750，owner rwx / group r-x / other ---；server 按端点校验 r/w/x。
-3. `POST /quests/publish`：校验、幂等、落台账、通过 worker 的 SSE 链路下发 `task.assigned`。
-4. `POST /quests`：jsonbom 查询，替代旧批量对账。
-5. `GET /quests/{id}` 的本地台账视图。
-6. 启动时对已下发但未确认的项做一次对账。
+3. `POST /quests/publish`：校验、幂等、落台账、通过 worker 的 SSE 链路下发 `quest.assigned`。
+4. `POST /quests`：按 id + jsonbom 的按需查询，替代旧批量对账；也是唯一的台账视图入口。
+5. 启动时对已下发但未确认的项做一次对账。
 
 测试：
 
 - 两个 fake worker 的工作区聚合与过滤；不同调用方看到不同的节点树；
 - 同 questId 同/不同 hash 的 200/409；
 - publish 指定 `group` 和 `access`，默认 750；owner/group/other 的 r/w/x 校验；
-- task.assigned 可重发，worker 按 questId + round 幂等；
+- quest.assigned 可重发，worker 按 questId + round 幂等；
 - server 用认证 principal 填充 `client`（原始委托人），`guild` 是 server 自身；
   不能直接信任请求体里的 `client.nodeId` / `guild.nodeId`；
 - `POST /quests` 的 jsonbom 只返回请求字段，`questIds`/`limit` 有上限。
@@ -117,7 +116,7 @@
 
 验收：真实插件发布 → 目标回报 → 发起端 `guild_collect` 收到摘要。
 
-## 阶段 5：append / resume / cancel 与对账
+## 阶段 5：append / resume 与对账
 
 交付：
 
@@ -130,27 +129,25 @@
 
 - append 开新一轮、同轮 steering、会话不匹配 409；
 - resume 不改轮次、不新建会话；
-- cancel 只取消当前 turn；
 - 目标归档/恢复路径；
 - 对账不重复建会话、不重复发事件。
 
-验收：插件 `guild_append`/`guild_resume`/任务取消在 Hub 链路上行为与直连一致。
+验收：插件 `guild_append`/`guild_resume` 在 Hub 链路上行为与直连一致。
 
 ## 阶段 6：文件中继
 
 交付：
 
 1. `POST /blobs` 流式上传、SHA-256、原子落盘、owner 隔离。
-2. 发布前 Hub → worker 上传；报告后 worker → Hub 下载。
+2. 发布前 Hub → worker 推送附件；转发后按 TTL 清理。
 3. 限额、TTL 清理、磁盘配额检查。
-4. `GET /blobs/{digest}` 流式下载与 404。
-5. 报告文件失败时 `filesUnavailable`。
+4. 没有下载端点：Hub 不保存产物，产物按报告里的约定位置交付。
 
 测试：
 
 - 大文件不 OOM（限制内存的集成测试）；
 - digest 不匹配拒绝；
-- 跨 owner 下载 404；
+- 跨 owner 引用附件被拒绝；
 - 发布缺 blob → 409 且不建会话；
 - TTL 清理不删除未过期文件。
 
@@ -161,7 +158,7 @@
 交付：
 
 1. 用 `dsh-session-guild` 的两个隔离 `DSH_HOME`：A 发起、B 受托，Hub 在中间。
-2. 场景：发现、发布、review 回报、unattended、append、resume、cancel、文件、断线重连、
+2. 场景：发现、发布、review 回报、unattended、append、resume、附件、断线重连、
    Hub 重启、worker 重启。
 3. Compose 一键起 Hub；E2E 脚本/文档。
 4. 镜像 tag、健康检查、SBOM/依赖扫描（可选）。
@@ -215,7 +212,7 @@
 
 1. `feat: application bootstrap + workspaces`（阶段 1）
 2. `feat: schema migrator + node repository`（阶段 1/2）
-3. `feat: ed25519 web filter + nonce`（阶段 2）
+3. `feat: signed web filter (ed25519/rsa) + nonce`（阶段 2）
 4. `feat: static directory + availableNodes`（阶段 2/3）
 5. `feat: publish relay + idempotency`（阶段 3）
 

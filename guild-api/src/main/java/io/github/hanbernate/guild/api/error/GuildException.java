@@ -5,7 +5,7 @@ package io.github.hanbernate.guild.api.error;
  *
  * <p>The HTTP adapter maps {@link #code()} to the status in
  * {@link GuildErrorCode#httpStatus()} and writes the plugin-compatible
- * {@code {ok, code, error, protocol}} body. Throwing a specific exception keeps
+ * {@code {ok, code, error}} body. Throwing a specific exception keeps
  * domain code free of HTTP types.</p>
  */
 public class GuildException extends RuntimeException {

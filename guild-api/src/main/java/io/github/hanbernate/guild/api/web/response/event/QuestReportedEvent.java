@@ -1,9 +1,10 @@
-package io.github.hanbernate.guild.api.web.response;
+package io.github.hanbernate.guild.api.web.response.event;
+
+import io.github.hanbernate.guild.api.web.response.Artifact;
 
 import io.github.hanbernate.guild.api.GuildIds;
 import io.github.hanbernate.guild.api.model.GuildEventType;
 import io.github.hanbernate.guild.api.model.QuestOutcome;
-import io.github.hanbernate.guild.api.web.FileDescriptor;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.ArrayList;
@@ -21,9 +22,6 @@ public class QuestReportedEvent implements GuildEvent {
     @Schema(description = "Quest id")
     private String questId;
 
-    @Schema(description = "Contractor session id")
-    private String sessionId;
-
     @Schema(description = "Reported round", example = "1")
     private int round;
 
@@ -38,9 +36,6 @@ public class QuestReportedEvent implements GuildEvent {
 
     @Schema(description = "Artifact paths")
     private List<Artifact> artifacts = new ArrayList<>();
-
-    @Schema(description = "Report file descriptors")
-    private List<FileDescriptor> files = new ArrayList<>();
 
     @Schema(description = "Report timestamp, Unix epoch milliseconds")
     private Long reportedAt;
@@ -72,14 +67,6 @@ public class QuestReportedEvent implements GuildEvent {
 
     public void setQuestId(String questId) {
         this.questId = GuildIds.requireQuestId(questId);
-    }
-
-    public String getSessionId() {
-        return sessionId;
-    }
-
-    public void setSessionId(String sessionId) {
-        this.sessionId = GuildIds.requireNonBlank(sessionId, "sessionId");
     }
 
     public int getRound() {
@@ -127,14 +114,6 @@ public class QuestReportedEvent implements GuildEvent {
 
     public void setArtifacts(List<Artifact> artifacts) {
         this.artifacts = artifacts == null ? new ArrayList<>() : new ArrayList<>(artifacts);
-    }
-
-    public List<FileDescriptor> getFiles() {
-        return files;
-    }
-
-    public void setFiles(List<FileDescriptor> files) {
-        this.files = files == null ? new ArrayList<>() : new ArrayList<>(files);
     }
 
     public Long getReportedAt() {

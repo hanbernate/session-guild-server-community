@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class JsonBomQueryTest {
@@ -28,6 +29,7 @@ class JsonBomQueryTest {
         Bom nodes = new Bom();
         nodes.put("id", BomOrValue.EMPTY);
         nodes.put("name", BomOrValue.EMPTY);
+        nodes.put("groups", BomOrValue.EMPTY);
         nodes.put("workspaces", new BomOrValue(null, workspaces));
 
         Bom root = new Bom();
@@ -37,24 +39,28 @@ class JsonBomQueryTest {
         node.setId("winbox");
         node.setName("Render box");
         node.setDescription("not requested");
+        node.setGroups(List.of("render-team", "ops"));
         node.setWorkspaces(List.of(Workspace.of(
-                "winbox", "Render box", "abc", "Render workspace"
+                "winbox", "abc", "Render workspace"
         )));
 
         Map<String, Publisher<?>> models = Map.of("nodes", Flux.just(node));
         ReactorJsonBomMapper mapper = new ReactorJsonBomMapper();
-        Publisher<AvailableNodesResponse> mapped = mapper.map(
-                Mono.just(root), AvailableNodesResponse.class, models
+        // The tree describes the payload, so jsonbom maps Data, not the envelope.
+        Publisher<AvailableNodesResponse.Data> mapped = mapper.map(
+                Mono.just(root), AvailableNodesResponse.Data.class, models
         );
 
-        AvailableNodesResponse response = Mono.from(mapped).block();
-        assertEquals(1, response.getNodes().size());
-        assertEquals("winbox", response.getNodes().get(0).getId());
-        assertEquals("Render box", response.getNodes().get(0).getName());
-        assertNull(response.getNodes().get(0).getDescription());
-        assertEquals(1, response.getNodes().get(0).getWorkspaces().size());
+        AvailableNodesResponse.Data data = Mono.from(mapped).block();
+        assertNotNull(data);
+        assertEquals(1, data.getNodes().size());
+        assertEquals("winbox", data.getNodes().get(0).getId());
+        assertEquals("Render box", data.getNodes().get(0).getName());
+        assertNull(data.getNodes().get(0).getDescription());
+        assertEquals(List.of("render-team", "ops"), data.getNodes().get(0).getGroups());
+        assertEquals(1, data.getNodes().get(0).getWorkspaces().size());
         assertEquals("Render workspace",
-                response.getNodes().get(0).getWorkspaces().get(0).getTitle());
-        assertNull(response.getNodes().get(0).getWorkspaces().get(0).getNodeId());
+                data.getNodes().get(0).getWorkspaces().get(0).getTitle());
+        assertEquals("winbox/abc", data.getNodes().get(0).getWorkspaces().get(0).getId());
     }
 }

@@ -1,84 +1,50 @@
 package io.github.hanbernate.guild.api.web.response;
 
-import io.github.hanbernate.guild.api.GuildIds;
-import io.github.hanbernate.guild.api.GuildProtocol;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * Response of a resume operation.
+ * Response of a resume operation. Payload is {@link Data}.
+ *
+ * <p>The payload reports only what the caller cannot know: whether an archived
+ * session was restored and whether the wake-up message was delivered. Quest and
+ * session ids are request/path inputs and are not echoed.</p>
  */
 @Schema(description = "Contractor session resumed")
-public class ResumeQuestResponse {
-
-    @Schema(description = "Always true")
-    private boolean ok = true;
-
-    @Schema(description = "Protocol version", example = "1")
-    private int protocol = GuildProtocol.VERSION;
-
-    @Schema(description = "Quest id")
-    private String questId;
-
-    @Schema(description = "Contractor session id")
-    private String sessionId;
-
-    @Schema(description = "Whether an archived session was unarchived")
-    private boolean restored;
-
-    @Schema(description = "Whether the wake-up message was delivered")
-    private boolean delivered;
+public class ResumeQuestResponse extends HttpResponse<ResumeQuestResponse.Data> {
 
     public ResumeQuestResponse() {
     }
 
-    public boolean isOk() {
-        return ok;
+    public ResumeQuestResponse(Data data) {
+        super(data);
     }
 
-    public void setOk(boolean ok) {
-        this.ok = ok;
-    }
+    @Schema(description = "Resume result payload")
+    public static class Data {
 
-    public int getProtocol() {
-        return protocol;
-    }
+        @Schema(description = "Whether an archived session was unarchived")
+        private boolean restored;
 
-    public void setProtocol(int protocol) {
-        if (protocol != GuildProtocol.VERSION) {
-            throw new IllegalArgumentException("unsupported protocol: " + protocol);
+        @Schema(description = "Whether the wake-up message was delivered")
+        private boolean delivered;
+
+        public Data() {
         }
-        this.protocol = protocol;
-    }
 
-    public String getQuestId() {
-        return questId;
-    }
+        public boolean isRestored() {
+            return restored;
+        }
 
-    public void setQuestId(String questId) {
-        this.questId = GuildIds.requireQuestId(questId);
-    }
+        public void setRestored(boolean restored) {
+            this.restored = restored;
+        }
 
-    public String getSessionId() {
-        return sessionId;
-    }
+        public boolean isDelivered() {
+            return delivered;
+        }
 
-    public void setSessionId(String sessionId) {
-        this.sessionId = GuildIds.requireNonBlank(sessionId, "sessionId");
-    }
-
-    public boolean isRestored() {
-        return restored;
-    }
-
-    public void setRestored(boolean restored) {
-        this.restored = restored;
-    }
-
-    public boolean isDelivered() {
-        return delivered;
-    }
-
-    public void setDelivered(boolean delivered) {
-        this.delivered = delivered;
+        public void setDelivered(boolean delivered) {
+            this.delivered = delivered;
+        }
     }
 }

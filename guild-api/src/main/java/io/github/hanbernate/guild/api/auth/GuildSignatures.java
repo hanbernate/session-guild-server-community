@@ -1,7 +1,10 @@
 package io.github.hanbernate.guild.api.auth;
 
+import io.github.hanbernate.guild.api.GuildProtocol;
+
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.Key;
 import java.security.KeyFactory;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -10,13 +13,19 @@ import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.Signature;
 import java.security.SignatureException;
+import java.security.spec.InvalidKeySpecException;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.time.Instant;
 import java.util.Base64;
 
 /**
- * Ed25519 helpers for the guild signed-request protocol.
+ * Signature helpers for the guild signed-request protocol.
+ *
+ * <p>Both Ed25519 and RSA node keys are accepted. The signature algorithm is
+ * derived from the key, not carried in the token, so the wire format stays
+ * identical for every supported key type: a node is identified by the SPKI key
+ * registered for its id.</p>
  *
  * <p>This class uses only the JDK. It is here rather than in a server module
  * so the community and enterprise editions cannot drift on canonicalization or
@@ -24,7 +33,16 @@ import java.util.Base64;
  */
 public final class GuildSignatures {
 
-    private static final String ALGORITHM = "Ed25519";
+    /** JCA name for Ed25519 keys and signatures. */
+    public static final String ED25519 = "Ed25519";
+    /** Algorithm string SunEC reports for Ed25519 keys; the curve is Ed25519. */
+    public static final String EDDSA = "EdDSA";
+    /** JCA key family for RSA keys. */
+    public static final String RSA = "RSA";
+    /** JCA signature for RSA keys: RSASSA-PKCS1-v1_5 with SHA-256. */
+    public static final String RSA_SIGNATURE = "SHA256withRSA";
+
+    private static final String[] KEY_FAMILIES = {ED25519, RSA};
     private static final Base64.Encoder URL_ENCODER = Base64.getUrlEncoder().withoutPadding();
     private static final Base64.Decoder URL_DECODER = Base64.getUrlDecoder();
     private static final Base64.Decoder MIME_DECODER = Base64.getMimeDecoder();
@@ -124,10 +142,13 @@ public final class GuildSignatures {
         return URL_ENCODER.encodeToString(digest.digest());
     }
 
-    /** Sign the canonical text and return a base64url signature. */
+    /**
+     * Sign the canonical text with the algorithm implied by {@code privateKey}
+     * (Ed25519 or SHA256withRSA) and return a base64url signature.
+     */
     public static String sign(PrivateKey privateKey, GuildCanonicalRequest request)
             throws GeneralSecurityException {
-        Signature signature = Signature.getInstance(ALGORITHM);
+        Signature signature = Signature.getInstance(signatureAlgorithm(privateKey));
         signature.initSign(privateKey);
         signature.update(request.text().getBytes(StandardCharsets.UTF_8));
         return URL_ENCODER.encodeToString(signature.sign());
@@ -148,7 +169,7 @@ public final class GuildSignatures {
         } catch (IllegalArgumentException ex) {
             return false;
         }
-        Signature verifier = Signature.getInstance(ALGORITHM);
+        Signature verifier = Signature.getInstance(signatureAlgorithm(publicKey));
         verifier.initVerify(publicKey);
         verifier.update(request.text().getBytes(StandardCharsets.UTF_8));
         try {
@@ -156,6 +177,31 @@ public final class GuildSignatures {
         } catch (SignatureException ex) {
             return false;
         }
+    }
+
+    /**
+     * JCA signature name for a node key: {@link #ED25519} for Ed25519 keys,
+     * {@link #RSA_SIGNATURE} for RSA keys. Unknown key families are rejected.
+     */
+    public static String signatureAlgorithm(Key key) {
+        String algorithm = key == null ? null : key.getAlgorithm();
+        if (algorithm == null || algorithm.isBlank()) {
+            throw new IllegalArgumentException("key algorithm is required");
+        }
+        if (ED25519.equalsIgnoreCase(algorithm) || EDDSA.equalsIgnoreCase(algorithm)) {
+            return ED25519;
+        }
+        if (RSA.equalsIgnoreCase(algorithm)) {
+            return RSA_SIGNATURE;
+        }
+        throw new IllegalArgumentException("unsupported key algorithm: " + algorithm);
+    }
+
+    /** Protocol auth source for a node key ({@code ed25519} or {@code rsa}). */
+    public static String authSource(Key key) {
+        return ED25519.equals(signatureAlgorithm(key))
+                ? GuildProtocol.AUTH_ED25519
+                : GuildProtocol.AUTH_RSA;
     }
 
     /** base64url SHA-256 of the SPKI DER public key. */
@@ -170,7 +216,7 @@ public final class GuildSignatures {
         return URL_ENCODER.encodeToString(publicKey.getEncoded());
     }
 
-    /** Parse a base64url (or standard base64) SPKI DER public key. */
+    /** Parse a base64url (or standard base64) Ed25519 or RSA SPKI DER public key. */
     public static PublicKey parsePublicKey(String encoded) throws GeneralSecurityException {
         if (encoded == null || encoded.isBlank()) {
             throw new IllegalArgumentException("public key must not be blank");
@@ -182,10 +228,18 @@ public final class GuildSignatures {
         } catch (IllegalArgumentException ex) {
             der = Base64.getDecoder().decode(value);
         }
-        return KeyFactory.getInstance(ALGORITHM).generatePublic(new X509EncodedKeySpec(der));
+        X509EncodedKeySpec spec = new X509EncodedKeySpec(der);
+        for (String family : KEY_FAMILIES) {
+            try {
+                return KeyFactory.getInstance(family).generatePublic(spec);
+            } catch (InvalidKeySpecException ex) {
+                // Not this key family; try the next supported one.
+            }
+        }
+        throw new InvalidKeySpecException("public key is neither Ed25519 nor RSA SPKI DER");
     }
 
-    /** Parse a PKCS#8 PEM private key, including the BEGIN/END header lines. */
+    /** Parse an Ed25519 or RSA PKCS#8 PEM private key, including the header lines. */
     public static PrivateKey parsePrivateKeyPem(String pem) throws GeneralSecurityException {
         if (pem == null || pem.isBlank()) {
             throw new IllegalArgumentException("private key PEM must not be blank");
@@ -198,7 +252,15 @@ public final class GuildSignatures {
             throw new IllegalArgumentException("private key PEM contains no key material");
         }
         byte[] der = MIME_DECODER.decode(base64);
-        return KeyFactory.getInstance(ALGORITHM).generatePrivate(new PKCS8EncodedKeySpec(der));
+        PKCS8EncodedKeySpec spec = new PKCS8EncodedKeySpec(der);
+        for (String family : KEY_FAMILIES) {
+            try {
+                return KeyFactory.getInstance(family).generatePrivate(spec);
+            } catch (InvalidKeySpecException ex) {
+                // Not this key family; try the next supported one.
+            }
+        }
+        throw new InvalidKeySpecException("private key is neither Ed25519 nor RSA PKCS#8 DER");
     }
 
     /** Lowercase hex SHA-256, used for request hashes and content checks. */

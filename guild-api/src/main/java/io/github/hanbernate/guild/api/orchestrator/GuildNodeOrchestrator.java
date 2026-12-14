@@ -8,11 +8,11 @@ import reactor.core.publisher.Mono;
 /**
  * Workspace discovery.
  *
- * <p>Implementations live in the community and enterprise server modules; the
- * HTTP adapter only translates the DTOs. Errors use
+ * <p>Implementations return the business payload only: the HTTP adapter in
+ * {@code GuildControlController} wraps it in the response envelope. Errors use
  * {@link io.github.hanbernate.guild.api.error.GuildException}.</p>
  */
 public interface GuildNodeOrchestrator {
 
-    Mono<AvailableNodesResponse> availableNodes(GuildPrincipal caller, AvailableNodesRequest request);
+    Mono<AvailableNodesResponse.Data> availableNodes(GuildPrincipal caller, AvailableNodesRequest request);
 }

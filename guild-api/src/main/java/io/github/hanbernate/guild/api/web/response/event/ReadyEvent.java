@@ -1,7 +1,7 @@
-package io.github.hanbernate.guild.api.web.response;
+package io.github.hanbernate.guild.api.web.response.event;
 
-import io.github.hanbernate.guild.api.GuildProtocol;
 import io.github.hanbernate.guild.api.model.GuildEventType;
+import io.github.hanbernate.guild.api.web.response.NodeRef;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -10,9 +10,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @Schema(description = "SSE ready frame")
 public class ReadyEvent implements GuildEvent {
 
-    @Schema(description = "Protocol version", example = "1")
-    private int protocol = GuildProtocol.VERSION;
-
     @Schema(description = "Responding node")
     private NodeRef node;
 
@@ -20,17 +17,6 @@ public class ReadyEvent implements GuildEvent {
     private String description;
 
     public ReadyEvent() {
-    }
-
-    public int getProtocol() {
-        return protocol;
-    }
-
-    public void setProtocol(int protocol) {
-        if (protocol != GuildProtocol.VERSION) {
-            throw new IllegalArgumentException("unsupported protocol: " + protocol);
-        }
-        this.protocol = protocol;
     }
 
     public NodeRef getNode() {

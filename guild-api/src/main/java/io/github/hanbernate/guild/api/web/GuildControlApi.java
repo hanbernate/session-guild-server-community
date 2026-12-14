@@ -2,18 +2,16 @@ package io.github.hanbernate.guild.api.web;
 
 import io.github.hanbernate.guild.api.web.request.AppendQuestRequest;
 import io.github.hanbernate.guild.api.web.request.AvailableNodesRequest;
-import io.github.hanbernate.guild.api.web.request.CancelQuestRequest;
 import io.github.hanbernate.guild.api.web.request.PublishQuestRequest;
 import io.github.hanbernate.guild.api.web.request.QuestsQueryRequest;
+import io.github.hanbernate.guild.api.web.request.ReportQuestRequest;
 import io.github.hanbernate.guild.api.web.request.ResumeQuestRequest;
-import io.github.hanbernate.guild.api.web.response.AppendQuestResponse;
 import io.github.hanbernate.guild.api.web.response.AvailableNodesResponse;
 import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
-import io.github.hanbernate.guild.api.web.response.CancelQuestResponse;
-import io.github.hanbernate.guild.api.web.response.GuildEvent;
+import io.github.hanbernate.guild.api.web.response.event.GuildEvent;
+import io.github.hanbernate.guild.api.web.response.HttpResponse;
 import io.github.hanbernate.guild.api.web.response.PublishQuestResponse;
 import io.github.hanbernate.guild.api.web.response.QuestsQueryResponse;
-import io.github.hanbernate.guild.api.web.response.QuestStatusResponse;
 import io.github.hanbernate.guild.api.web.response.ResumeQuestResponse;
 
 import io.github.hanbernate.guild.api.GuildHeaders;
@@ -41,9 +39,10 @@ import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+
+import java.util.Map;
 
 /**
  * HTTP contract of the guild control route.
@@ -59,9 +58,10 @@ import reactor.core.publisher.Mono;
         type = SecuritySchemeType.APIKEY,
         in = SecuritySchemeIn.HEADER,
         paramName = GuildHeaders.AUTH,
-        description = "Opaque Ed25519 credential: "
+        description = "Opaque signed credential (Ed25519 or RSA): "
                 + "v1.<timestamp>.<nonce>.<key-fingerprint>.<signature>. "
-                + "The only companion header is X-Guild-Node."
+                + "The signature algorithm follows the registered node key; "
+                + "the only companion header is X-Guild-Node."
 )
 @RequestMapping(GuildProtocol.CONTROL_PATH)
 public interface GuildControlApi {
@@ -111,7 +111,7 @@ public interface GuildControlApi {
     @Operation(
             operationId = "queryQuests",
             summary = "Query quests on demand",
-            description = "Replaces the batch status endpoint. Filters are ordinary fields; the jsonbom tree selects "
+            description = "Reads quests by id. The request is the id list plus a jsonbom tree that selects "
                     + "which response fields are populated."
     )
     @PostMapping(value = "/quests", consumes = MediaType.APPLICATION_JSON_VALUE,
@@ -123,22 +123,16 @@ public interface GuildControlApi {
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
     );
 
-    @Operation(operationId = "getQuestStatus", summary = "Read one quest")
-    @GetMapping(value = "/quests/{questId}", produces = MediaType.APPLICATION_JSON_VALUE)
-    @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
-    Mono<QuestStatusResponse> getQuestStatus(
-            @PathVariable("questId") String questId,
-            @Parameter(description = "Contractor session id, when known")
-            @RequestParam(name = "sessionId", required = false) String sessionId,
-            @Parameter(hidden = true)
-            @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
-    );
-
-    @Operation(operationId = "appendQuest", summary = "Append or open the next round")
+    @Operation(
+            operationId = "appendQuest",
+            summary = "Append or open the next round",
+            description = "Returns the shared envelope with an empty data object: the request already carries "
+                    + "what the caller knows, and the receiver resolves session and round itself."
+    )
     @PostMapping(value = "/quests/{questId}/append", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
-    Mono<AppendQuestResponse> appendQuest(
+    Mono<HttpResponse<Map<String, Object>>> appendQuest(
             @PathVariable("questId") String questId,
             @RequestBody AppendQuestRequest request,
             @Parameter(hidden = true)
@@ -156,13 +150,19 @@ public interface GuildControlApi {
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
     );
 
-    @Operation(operationId = "cancelQuest", summary = "Cancel the contractor's active turn")
-    @PostMapping(value = "/quests/{questId}/cancel", consumes = MediaType.APPLICATION_JSON_VALUE,
+    @Operation(
+            operationId = "reportQuest",
+            summary = "Report one round from the receiving node",
+            description = "The uplink half of the receiver side. The hub records the round, settles the "
+                    + "quest and emits quest.reported to the initiating node. Returns the shared envelope "
+                    + "with an empty data object."
+    )
+    @PostMapping(value = "/quests/{questId}/report", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
-    Mono<CancelQuestResponse> cancelQuest(
+    Mono<HttpResponse<Map<String, Object>>> reportQuest(
             @PathVariable("questId") String questId,
-            @RequestBody CancelQuestRequest request,
+            @RequestBody ReportQuestRequest request,
             @Parameter(hidden = true)
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
     );
@@ -197,12 +197,4 @@ public interface GuildControlApi {
             @RequestBody Flux<DataBuffer> body
     );
 
-    @Operation(operationId = "downloadBlob", summary = "Download one content-addressed file")
-    @GetMapping(value = "/blobs/{digest}", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
-    @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
-    Mono<ResponseEntity<Flux<DataBuffer>>> downloadBlob(
-            @PathVariable("digest") String digest,
-            @Parameter(hidden = true)
-            @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
-    );
 }

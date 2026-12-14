@@ -17,6 +17,10 @@ public class AvailableNodesRequest {
     @Schema(description = "Optional node id filter", example = "winbox")
     private String nodeId;
 
+    @Schema(description = "Optional group filter; only nodes in this group are returned",
+            example = "render-team")
+    private String group;
+
     @Schema(description = "jsonbom field selection tree")
     private Bom bom;
 
@@ -29,6 +33,15 @@ public class AvailableNodesRequest {
 
     public void setNodeId(String nodeId) {
         this.nodeId = nodeId == null || nodeId.isBlank() ? null : GuildIds.requireNodeId(nodeId);
+    }
+
+    public String getGroup() {
+        return group;
+    }
+
+    public void setGroup(String group) {
+        String normalized = GuildIds.blankToNull(group);
+        this.group = normalized == null ? null : GuildIds.requireGroupId(normalized);
     }
 
     public Bom getBom() {

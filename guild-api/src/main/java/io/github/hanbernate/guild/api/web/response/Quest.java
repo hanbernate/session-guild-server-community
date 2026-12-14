@@ -1,10 +1,8 @@
 package io.github.hanbernate.guild.api.web.response;
 
 import io.github.hanbernate.guild.api.GuildIds;
-import io.github.hanbernate.guild.api.GuildProtocol;
 import io.github.hanbernate.guild.api.model.QuestOutcome;
 import io.github.hanbernate.guild.api.model.QuestStatus;
-import io.github.hanbernate.guild.api.web.FileDescriptor;
 import io.github.hanbernate.guild.api.web.QuestAccess;
 import io.github.hanbernate.jsonbom.api.BomMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -13,27 +11,22 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * One quest status. This bean also represents a failed batch item: in that
- * case {@code ok=false}, {@code status="missing"} and {@code code}/{@code error}
- * are set. Keeping one concrete shape avoids a polymorphic JSON union that
- * every edition would have to deserialize with custom code.
+ * One quest as returned by every read path.
+ *
+ * <p>This is the single quest shape: {@code GET /quests/{questId}} returns it as
+ * {@code data}, and {@code POST /quests} returns a list of it. Callers parse one
+ * object, not one per endpoint.</p>
+ *
+ * <p>It also represents a failed batch item: {@code status="missing"} and the
+ * item-level {@code code}/{@code error} are set, while the surrounding envelope
+ * stays successful (the query worked).</p>
  */
-@Schema(description = "Quest status or one batch-status failure item")
-public class QuestStatusResponse {
-
-    @Schema(description = "False only for a batch-status missing item")
-    private boolean ok = true;
-
-    @Schema(description = "Protocol version", example = "1")
-    private Integer protocol = GuildProtocol.VERSION;
+@Schema(description = "One quest, shared by single and batch reads")
+public class Quest {
 
     @Schema(description = "Quest id")
     @BomMapping("questId")
     private String questId;
-
-    @Schema(description = "Contractor session id")
-    @BomMapping("sessionId")
-    private String sessionId;
 
     @Schema(description = "in_progress, completed, declined, or missing for a batch error",
             allowableValues = {"in_progress", "completed", "declined", "missing"})
@@ -55,10 +48,6 @@ public class QuestStatusResponse {
     @Schema(description = "Artifact paths")
     @BomMapping("artifacts")
     private List<Artifact> artifacts = new ArrayList<>();
-
-    @Schema(description = "Report file descriptors")
-    @BomMapping("files")
-    private List<FileDescriptor> files = new ArrayList<>();
 
     @Schema(description = "Contractor session title")
     @BomMapping("title")
@@ -104,30 +93,7 @@ public class QuestStatusResponse {
     @BomMapping("error")
     private String error;
 
-    public QuestStatusResponse() {
-    }
-
-    public boolean isOk() {
-        return ok;
-    }
-
-    public void setOk(boolean ok) {
-        this.ok = ok;
-    }
-
-    public Integer getProtocol() {
-        return protocol;
-    }
-
-    public void setProtocol(Integer protocol) {
-        if (protocol == null) {
-            this.protocol = GuildProtocol.VERSION;
-            return;
-        }
-        if (protocol != GuildProtocol.VERSION) {
-            throw new IllegalArgumentException("unsupported protocol: " + protocol);
-        }
-        this.protocol = protocol;
+    public Quest() {
     }
 
     public String getQuestId() {
@@ -136,14 +102,6 @@ public class QuestStatusResponse {
 
     public void setQuestId(String questId) {
         this.questId = GuildIds.requireQuestId(questId);
-    }
-
-    public String getSessionId() {
-        return sessionId;
-    }
-
-    public void setSessionId(String sessionId) {
-        this.sessionId = GuildIds.blankToNull(sessionId);
     }
 
     public String getStatus() {
@@ -192,16 +150,12 @@ public class QuestStatusResponse {
         this.artifacts = artifacts == null ? new ArrayList<>() : new ArrayList<>(artifacts);
     }
 
-    public List<FileDescriptor> getFiles() {
-        return files;
-    }
-
-    public void setFiles(List<FileDescriptor> files) {
-        this.files = files == null ? new ArrayList<>() : new ArrayList<>(files);
-    }
-
     public String getTitle() {
         return title;
+    }
+
+    public void setTitle(String title) {
+        this.title = title;
     }
 
     public String getGroup() {
@@ -218,10 +172,6 @@ public class QuestStatusResponse {
 
     public void setAccess(QuestAccess access) {
         this.access = access;
-    }
-
-    public void setTitle(String title) {
-        this.title = title;
     }
 
     public Boolean getArchived() {
@@ -300,13 +250,13 @@ public class QuestStatusResponse {
         return QuestOutcome.fromWireOrNull(outcome);
     }
 
-    public static QuestStatusResponse missing(String questId, String code, String error) {
-        QuestStatusResponse response = new QuestStatusResponse();
-        response.setOk(false);
-        response.setQuestId(questId);
-        response.setStatus("missing");
-        response.setCode(code);
-        response.setError(error);
-        return response;
+    /** A batch failure item: the id is known, the quest is not readable. */
+    public static Quest missing(String questId, String code, String error) {
+        Quest quest = new Quest();
+        quest.setQuestId(questId);
+        quest.setStatus("missing");
+        quest.setCode(code);
+        quest.setError(error);
+        return quest;
     }
 }

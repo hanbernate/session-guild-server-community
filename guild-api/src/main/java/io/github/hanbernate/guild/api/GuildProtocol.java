@@ -3,12 +3,13 @@ package io.github.hanbernate.guild.api;
 /**
  * Constants shared by every implementation of the guild wire protocol.
  *
- * <p>The version is deliberately a single integer. A breaking change moves to
- * a new path prefix and a new set of records; v1 is never re-typed in place.</p>
+ * <p>The version is deliberately a single integer, carried by the path prefix
+ * ({@code /guild-remote/v1}) rather than by a JSON field. A breaking change
+ * moves to a new path prefix and a new set of records; v1 is never re-typed in place.</p>
  */
 public final class GuildProtocol {
 
-    /** Wire contract version, carried in every JSON body. */
+    /** Wire contract version, expressed by the {@link #CONTROL_PATH} prefix. */
     public static final int VERSION = 1;
 
     /** Default route prefix used by the plugin and by both server editions. */
@@ -32,6 +33,7 @@ public final class GuildProtocol {
     public static final int DEFAULT_EVENT_HEARTBEAT_SECONDS = 15;
 
     public static final String AUTH_ED25519 = "ed25519";
+    public static final String AUTH_RSA = "rsa";
     public static final String AUTH_STATIC = "static";
 
     private GuildProtocol() {
@@ -48,14 +50,5 @@ public final class GuildProtocol {
 
     public static String resumePath(String questId) {
         return questPath(questId) + "/resume";
-    }
-
-    public static String cancelPath(String questId) {
-        return questPath(questId) + "/cancel";
-    }
-
-    /** Path of one content-addressed blob. */
-    public static String blobPath(String digest) {
-        return BLOBS_PATH + "/" + GuildIds.requireDigest(digest);
     }
 }

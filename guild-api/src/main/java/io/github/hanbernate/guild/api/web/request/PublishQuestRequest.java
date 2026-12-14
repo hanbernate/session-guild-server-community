@@ -1,7 +1,6 @@
 package io.github.hanbernate.guild.api.web.request;
 
 import io.github.hanbernate.guild.api.GuildIds;
-import io.github.hanbernate.guild.api.GuildProtocol;
 import io.github.hanbernate.guild.api.web.FileDescriptor;
 import io.github.hanbernate.guild.api.web.QuestAccess;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -14,12 +13,6 @@ import java.util.List;
  */
 @Schema(description = "Publish one quest to a workspace on a worker node")
 public class PublishQuestRequest {
-
-    @Schema(description = "Protocol version", defaultValue = "1", example = "1")
-    private Integer protocol = GuildProtocol.VERSION;
-
-    @Schema(description = "Idempotency key, unique per origin node", example = "q-1a2b3c4d")
-    private String questId;
 
     @Schema(description = "Workspace routing key or unique title",
             example = "winbox/6b0e6f0e-3a62-4a54-b8aa-1c0d4c0f0a11")
@@ -47,36 +40,10 @@ public class PublishQuestRequest {
     @Schema(description = "Original delegator information")
     private Client client;
 
-    @Schema(description = "Guild server information")
-    private GuildInfo guild;
-
     @Schema(description = "Files already uploaded to the target peer")
     private List<FileDescriptor> files = new ArrayList<>();
 
     public PublishQuestRequest() {
-    }
-
-    public Integer getProtocol() {
-        return protocol;
-    }
-
-    public void setProtocol(Integer protocol) {
-        if (protocol == null) {
-            this.protocol = GuildProtocol.VERSION;
-            return;
-        }
-        if (protocol != GuildProtocol.VERSION) {
-            throw new IllegalArgumentException("unsupported protocol: " + protocol);
-        }
-        this.protocol = protocol;
-    }
-
-    public String getQuestId() {
-        return questId;
-    }
-
-    public void setQuestId(String questId) {
-        this.questId = GuildIds.requireQuestId(questId);
     }
 
     public String getWorkspace() {
@@ -149,14 +116,6 @@ public class PublishQuestRequest {
 
     public void setClient(Client client) {
         this.client = client;
-    }
-
-    public GuildInfo getGuild() {
-        return guild;
-    }
-
-    public void setGuild(GuildInfo guild) {
-        this.guild = guild;
     }
 
     public List<FileDescriptor> getFiles() {

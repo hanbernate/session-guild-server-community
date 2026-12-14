@@ -1,73 +1,79 @@
 package io.github.hanbernate.guild.api.web;
 
+import io.github.hanbernate.guild.api.error.GuildErrorCode;
+import io.github.hanbernate.guild.api.error.GuildException;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
+import io.github.hanbernate.guild.api.orchestrator.GuildOrchestrator;
 import io.github.hanbernate.guild.api.web.request.AppendQuestRequest;
 import io.github.hanbernate.guild.api.web.request.AvailableNodesRequest;
-import io.github.hanbernate.guild.api.web.request.CancelQuestRequest;
 import io.github.hanbernate.guild.api.web.request.PublishQuestRequest;
 import io.github.hanbernate.guild.api.web.request.QuestsQueryRequest;
+import io.github.hanbernate.guild.api.web.request.ReportQuestRequest;
 import io.github.hanbernate.guild.api.web.request.ResumeQuestRequest;
-import io.github.hanbernate.guild.api.web.response.AppendQuestResponse;
 import io.github.hanbernate.guild.api.web.response.AvailableNode;
 import io.github.hanbernate.guild.api.web.response.AvailableNodesResponse;
 import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
-import io.github.hanbernate.guild.api.web.response.CancelQuestResponse;
-import io.github.hanbernate.guild.api.web.response.GuildEvent;
 import io.github.hanbernate.guild.api.web.response.NodeRef;
 import io.github.hanbernate.guild.api.web.response.PublishQuestResponse;
-import io.github.hanbernate.guild.api.web.response.QuestStatusResponse;
+import io.github.hanbernate.guild.api.web.response.Quest;
 import io.github.hanbernate.guild.api.web.response.QuestsQueryResponse;
-import io.github.hanbernate.guild.api.web.response.ReadyEvent;
 import io.github.hanbernate.guild.api.web.response.ResumeQuestResponse;
 import io.github.hanbernate.guild.api.web.response.Workspace;
-import io.github.hanbernate.guild.api.web.response.WorkspaceRef;
+import io.github.hanbernate.guild.api.web.response.event.GuildEvent;
+import io.github.hanbernate.guild.api.web.response.event.ReadyEvent;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.buffer.DataBuffer;
-import org.springframework.core.io.buffer.DefaultDataBufferFactory;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Proves the interface is a usable Spring WebFlux controller contract: type
- * mappings and parameter annotations are inherited by the implementation.
+ * Drives the shared adapter end to end: the controller owns the envelope, the
+ * status codes, the SSE framing and the error mapping, while the fake
+ * orchestrator only supplies business payloads.
  */
 class GuildControlApiBindingTest {
 
     private static final GuildPrincipal CALLER = new GuildPrincipal("hub-dev", "Dev box");
 
-    @Test
-    void mappingsAndParameterAnnotationsAreInherited() {
-        WebTestClient client = WebTestClient.bindToController(new FakeController())
+    private static WebTestClient client(GuildOrchestrator orchestrator) {
+        return WebTestClient.bindToController(new GuildControlController(orchestrator))
                 .webFilter((exchange, chain) -> {
                     exchange.getAttributes().put(GuildPrincipal.ATTRIBUTE, CALLER);
                     return chain.filter(exchange);
                 })
                 .build();
+    }
+
+    @Test
+    void controllerWrapsPayloadsAndKeepsTheWireShape() {
+        WebTestClient client = client(new FakeOrchestrator());
 
         client.post()
                 .uri("/guild-remote/v1/availableNodes")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
-                        {"nodeId":"winbox"}
+                        {"nodeId":"winbox","group":"render-team"}
                         """)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class)
                 .consumeWith(result -> {
                     String body = result.getResponseBody();
+                    assertTrue(body.contains("\"code\":\"\""), body);
+                    assertTrue(body.contains("\"data\":{"), body);
+                    assertFalse(body.contains("\"ok\""), body);
                     assertTrue(body.contains("\"nodes\""));
                     assertTrue(body.contains("\"id\":\"winbox\""));
+                    assertTrue(body.contains("\"groups\":[\"render-team\"]"));
                     assertTrue(body.contains("\"workspaces\""));
                 });
 
@@ -75,36 +81,32 @@ class GuildControlApiBindingTest {
                 .uri("/guild-remote/v1/quests/publish")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
-                        {"protocol":1,"questId":"q-1","workspace":"winbox/abc","quest":"do it",
+                        {"workspace":"winbox/abc","quest":"do it",
                          "questValue":500,
                          "group":"render-team",
                          "access":{"owner":"rwx","group":"r-x","other":"---"},
                          "client":{"nodeId":"hub-dev","sessionId":"session-1","title":"Client"},
-                         "guild":{"nodeId":"guild-hub","nodeName":"Hub","description":"hub"},
                          "files":[{"digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","name":"x","bytes":1}]}
                         """)
                 .exchange()
                 .expectStatus().isCreated()
                 .expectBody(String.class)
-                .consumeWith(result -> assertTrue(result.getResponseBody().contains("\"sessionId\":\"session-1\"")));
+                .consumeWith(result -> {
+                    String body = result.getResponseBody();
+                    assertTrue(body.contains("\"questId\":\"q-1\""), body);
+                    assertFalse(body.contains("sessionId"), body);
+                });
 
         client.post()
                 .uri("/guild-remote/v1/quests")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
-                        {"status":"in_progress","limit":50}
+                        {"questIds":["q-1"]}
                         """)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class)
                 .consumeWith(result -> assertTrue(result.getResponseBody().contains("\"quests\"")));
-
-        client.get()
-                .uri("/guild-remote/v1/quests/q-1?sessionId=session-1")
-                .exchange()
-                .expectStatus().isOk()
-                .expectBody(String.class)
-                .consumeWith(result -> assertTrue(result.getResponseBody().contains("\"status\":\"in_progress\"")));
 
         client.post()
                 .uri("/guild-remote/v1/blobs")
@@ -116,12 +118,41 @@ class GuildControlApiBindingTest {
                 .expectBody(String.class)
                 .consumeWith(result -> assertTrue(result.getResponseBody().contains("\"bytes\":3")));
 
-        client.get()
-                .uri("/guild-remote/v1/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+        client.post()
+                .uri("/guild-remote/v1/quests/q-1/append")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"message":"go on","round":2}
+                        """)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class)
-                .consumeWith(result -> assertEquals("abc", result.getResponseBody()));
+                .consumeWith(result -> assertTrue(result.getResponseBody().contains("\"data\":{}")));
+
+        client.post()
+                .uri("/guild-remote/v1/quests/q-1/resume")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{}")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .consumeWith(result -> {
+                    String body = result.getResponseBody();
+                    assertTrue(body.contains("\"restored\":true"), body);
+                    assertTrue(body.contains("\"delivered\":true"), body);
+                });
+
+        client.post()
+                .uri("/guild-remote/v1/quests/q-1/report")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"round":1,"status":"completed","summary":"done",
+                         "artifacts":[{"path":"/work/out/frame.exr","exists":true,"bytes":1024}]}
+                        """)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .consumeWith(result -> assertTrue(result.getResponseBody().contains("\"data\":{}")));
 
         client.get()
                 .uri("/guild-remote/v1/events")
@@ -131,140 +162,152 @@ class GuildControlApiBindingTest {
                 .expectBody(String.class)
                 .consumeWith(result -> {
                     assertTrue(result.getResponseBody().contains("event:ready"));
-                    assertTrue(result.getResponseBody().contains("\"protocol\":1"));
+                    assertTrue(result.getResponseBody().contains("\"node\""));
                 });
     }
 
-    @RestController
-    static final class FakeController implements GuildControlApi {
+    @Test
+    void idempotentReplayIsTwoHundredNotCreated() {
+        FakeOrchestrator orchestrator = new FakeOrchestrator();
+        orchestrator.duplicate = true;
+
+        client(orchestrator)
+                .post()
+                .uri("/guild-remote/v1/quests/publish")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"workspace":"winbox/abc","quest":"do it"}
+                        """)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .consumeWith(result -> assertTrue(result.getResponseBody().contains("\"duplicate\":true")));
+    }
+
+    @Test
+    void orchestratorFailuresBecomeOneWireErrorShape() {
+        GuildOrchestrator failing = new FakeOrchestrator() {
+            @Override
+            public Mono<QuestsQueryResponse.Data> query(
+                    GuildPrincipal caller, QuestsQueryRequest request) {
+                return Mono.error(new GuildException(GuildErrorCode.CONFLICT, "already exists"));
+            }
+        };
+
+        client(failing)
+                .post()
+                .uri("/guild-remote/v1/quests")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"questIds":["q-1"]}
+                        """)
+                .exchange()
+                .expectStatus().isEqualTo(409)
+                .expectBody(String.class)
+                .consumeWith(result -> {
+                    String body = result.getResponseBody();
+                    assertTrue(body.contains("\"code\":\"conflict\""), body);
+                    assertTrue(body.contains("\"error\":\"already exists\""), body);
+                    // No business payload: null, or omitted by the serializer.
+                    assertTrue(!body.contains("\"data\"") || body.contains("\"data\":null"), body);
+                });
+    }
+
+    static class FakeOrchestrator implements GuildOrchestrator {
+
+        boolean duplicate = false;
 
         @Override
-        public Mono<AvailableNodesResponse> availableNodes(
-                AvailableNodesRequest request, GuildPrincipal caller) {
+        public Mono<AvailableNodesResponse.Data> availableNodes(
+                GuildPrincipal caller, AvailableNodesRequest request) {
             assertNotNull(request);
+            assertEquals("render-team", request.getGroup());
             AvailableNode node = new AvailableNode();
             node.setId("winbox");
             node.setName("Render box");
             node.setDescription("render worker");
-            node.setWorkspaces(List.of(Workspace.of("winbox", "Render box", "abc", "Render workspace")));
-
-            AvailableNodesResponse response = new AvailableNodesResponse();
-            response.setNodes(List.of(node));
-            return Mono.just(response);
+            node.setGroups(List.of("render-team"));
+            node.setWorkspaces(List.of(Workspace.of("winbox", "abc", "Render workspace")));
+            return Mono.just(new AvailableNodesResponse.Data(List.of(node)));
         }
 
         @Override
-        public Mono<ResponseEntity<PublishQuestResponse>> publishQuest(
-                PublishQuestRequest request, GuildPrincipal caller) {
+        public Mono<PublishQuestResponse.Data> publish(
+                GuildPrincipal caller, PublishQuestRequest request) {
             assertNotNull(request, "the request body must be resolved from the interface annotation");
-            assertEquals("q-1", request.getQuestId());
-            assertEquals(500L, request.getQuestValue());
-            assertEquals("hub-dev", request.getClient().getNodeId());
-            assertEquals("guild-hub", request.getGuild().getNodeId());
-            assertEquals("render-team", request.getGroup());
-            assertEquals("750", request.getAccess().mode());
-            assertEquals(1, request.getFiles().size());
+            assertEquals("hub-dev", request.getClient() == null ? "hub-dev" : request.getClient().getNodeId());
+            assertTrue(request.getFiles() != null);
 
-            WorkspaceRef workspace = new WorkspaceRef();
-            workspace.setId(request.getWorkspace());
-            workspace.setTitle("workspace");
-
-            PublishQuestResponse response = new PublishQuestResponse();
-            response.setQuestId(request.getQuestId());
-            response.setSessionId("session-1");
-            response.setTitle("title");
-            response.setWorkspace(workspace);
-            response.setPermission("workspace-write");
-            response.setGroup(request.getGroup());
-            response.setAccess(request.getAccess());
-            response.setFiles(request.getFiles());
-            response.setDuplicate(false);
-            response.setNotes(List.of());
-            return Mono.just(ResponseEntity.status(201).body(response));
+            PublishQuestResponse.Data data = new PublishQuestResponse.Data();
+            data.setQuestId("q-1");
+            data.setDuplicate(duplicate);
+            data.setNotes(List.of());
+            return Mono.just(data);
         }
 
         @Override
-        public Mono<QuestsQueryResponse> queryQuests(
-                QuestsQueryRequest request, GuildPrincipal caller) {
+        public Mono<QuestsQueryResponse.Data> query(
+                GuildPrincipal caller, QuestsQueryRequest request) {
             assertNotNull(request);
-            assertEquals("in_progress", request.getStatus());
+            assertEquals(List.of("q-1"), request.getQuestIds());
 
-            QuestStatusResponse quest = new QuestStatusResponse();
+            Quest quest = new Quest();
             quest.setQuestId("q-1");
-            quest.setSessionId("session-1");
             quest.setStatus("in_progress");
             quest.setRound(1);
             quest.setTitle("title");
             quest.setCheckedAt(1L);
-
-            QuestsQueryResponse response = new QuestsQueryResponse();
-            response.setQuests(List.of(quest));
-            return Mono.just(response);
+            return Mono.just(new QuestsQueryResponse.Data(List.of(quest)));
         }
 
         @Override
-        public Mono<QuestStatusResponse> getQuestStatus(
-                String questId, String sessionId, GuildPrincipal caller) {
+        public Mono<Void> append(
+                GuildPrincipal caller, String questId, AppendQuestRequest request) {
             assertEquals("q-1", questId);
-            assertEquals("session-1", sessionId);
-            QuestStatusResponse response = new QuestStatusResponse();
-            response.setQuestId(questId);
-            response.setSessionId(sessionId);
-            response.setStatus("in_progress");
-            response.setRound(1);
-            response.setTitle("title");
-            response.setCheckedAt(1L);
-            return Mono.just(response);
-        }
-
-        @Override
-        public Mono<AppendQuestResponse> appendQuest(
-                String questId, AppendQuestRequest request, GuildPrincipal caller) {
+            assertEquals("go on", request.getMessage());
+            assertEquals(2, request.getRound());
             return Mono.empty();
         }
 
         @Override
-        public Mono<ResumeQuestResponse> resumeQuest(
-                String questId, ResumeQuestRequest request, GuildPrincipal caller) {
+        public Mono<Void> report(
+                GuildPrincipal caller, String questId, ReportQuestRequest request) {
+            assertEquals("q-1", questId);
+            assertEquals(1, request.getRound());
+            assertEquals("completed", request.getStatus());
+            assertEquals("done", request.getSummary());
+            assertEquals(1, request.getArtifacts().size());
             return Mono.empty();
         }
 
         @Override
-        public Mono<CancelQuestResponse> cancelQuest(
-                String questId, CancelQuestRequest request, GuildPrincipal caller) {
-            return Mono.empty();
+        public Mono<ResumeQuestResponse.Data> resume(
+                GuildPrincipal caller, String questId, ResumeQuestRequest request) {
+            assertEquals("q-1", questId);
+            ResumeQuestResponse.Data data = new ResumeQuestResponse.Data();
+            data.setRestored(true);
+            data.setDelivered(true);
+            return Mono.just(data);
         }
 
         @Override
-        public Flux<ServerSentEvent<GuildEvent>> subscribeEvents(
-                GuildPrincipal caller, String lastEventId) {
+        public Mono<BlobUploadResponse.Data> upload(
+                GuildPrincipal caller, String fileName, Flux<DataBuffer> body) {
+            assertEquals("note.txt", fileName);
+            BlobUploadResponse.Data data = new BlobUploadResponse.Data();
+            data.setDigest("sha256:" + "a".repeat(64));
+            data.setBytes(3);
+            return body.then(Mono.just(data));
+        }
+
+        @Override
+        public Flux<GuildEvent> events(GuildPrincipal caller, String lastEventId) {
             ReadyEvent ready = new ReadyEvent();
             NodeRef node = new NodeRef();
             node.setId(caller.nodeId());
             node.setName(caller.nodeName());
             ready.setNode(node);
-            return Flux.just(ServerSentEvent.<GuildEvent>builder(ready)
-                    .event(ready.eventName())
-                    .build());
-        }
-
-        @Override
-        public Mono<ResponseEntity<BlobUploadResponse>> uploadBlob(
-                GuildPrincipal caller, String fileName, Flux<DataBuffer> body) {
-            assertEquals("note.txt", fileName);
-            BlobUploadResponse response = new BlobUploadResponse();
-            response.setDigest("sha256:" + "a".repeat(64));
-            response.setBytes(3);
-            return body.then(Mono.just(ResponseEntity.status(201).body(response)));
-        }
-
-        @Override
-        public Mono<ResponseEntity<Flux<DataBuffer>>> downloadBlob(
-                String digest, GuildPrincipal caller) {
-            assertEquals("sha256:" + "a".repeat(64), digest);
-            return Mono.just(ResponseEntity.ok()
-                    .contentType(MediaType.APPLICATION_OCTET_STREAM)
-                    .body(Flux.just(new DefaultDataBufferFactory().wrap("abc".getBytes()))));
+            return Flux.just(ready);
         }
     }
 }

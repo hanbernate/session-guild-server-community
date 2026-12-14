@@ -9,15 +9,16 @@ import java.util.List;
 
 /**
  * Request of {@code POST /quests/{questId}/append}.
+ *
+ * <p>The request carries no session id: the receiver looks the contractor
+ * session up from {@code questId} in its own ledger. A caller that guessed a
+ * session cannot steer someone else's quest.</p>
  */
 @Schema(description = "Append a follow-up or open the next round")
 public class AppendQuestRequest {
 
     @Schema(description = "Quest id; the path parameter is authoritative")
     private String questId;
-
-    @Schema(description = "Contractor session id")
-    private String sessionId;
 
     @Schema(description = "Follow-up message")
     private String message;
@@ -37,14 +38,6 @@ public class AppendQuestRequest {
 
     public void setQuestId(String questId) {
         this.questId = questId == null || questId.isBlank() ? null : GuildIds.requireQuestId(questId);
-    }
-
-    public String getSessionId() {
-        return sessionId;
-    }
-
-    public void setSessionId(String sessionId) {
-        this.sessionId = GuildIds.requireNonBlank(sessionId, "sessionId");
     }
 
     public String getMessage() {

@@ -39,7 +39,6 @@ erDiagram
         varchar id PK
         varchar target_node_id
         varchar target_workspace_id
-        varchar contractor_session_id
         varchar status
         int round_no
         varchar request_hash
@@ -122,12 +121,11 @@ ACL 受众组。组本身不含执行节点池语义；`guild_quest.group_id` �
 | 列 | 说明 |
 |---|---|
 | `origin_node_id` | 谁发布；决定谁能查询/追加，也是 SSE 过滤键 |
-| `id` | 插件生成的 `q-xxxxxxxx` |
+| `id` | Hub 生成的 `q-xxxxxxxx`；调用方不提供，发布响应里返回 |
 | `target_node_id` | 路由到的 worker |
 | `target_workspace_id` | worker 内部 workspace id（不含 `nodeId/`） |
 | `group_id` | 解析后的有效 ACL 组；请求可省略，服务端填 owner 的主 group |
 | `access_mode` | 任务 ACL，9 字符 `rwxr-x---`，默认 `rwxr-x---`（750） |
-| `contractor_session_id` | 目标节点创建成功后的 Session id；转发前为空 |
 | `title` | 展示标题 |
 | `quest_text` | 需求正文，原样保存，用于重试与审计 |
 | `requested_permission` | 发起端请求的 preset，可为空 |
@@ -136,7 +134,7 @@ ACL 受众组。组本身不含执行节点池语义；`guild_quest.group_id` �
 | `round_no` | 当前轮次，从 1 开始 |
 | `request_hash` | Hub 计算的幂等哈希（十六进制 SHA-256） |
 | `client_json` | 原始委托人（节点、会话、展示信息）；转发时由 Hub 按认证 principal 填入 |
-| `guild_json` | guild-server（Hub）信息；目标节点用它确定报告文件命名空间 |
+| `guild_json` | guild-server（Hub）信息；转发时由 Hub 填写，用于标识中继方 |
 | `last_error` | 最近一次失败原因，截断 |
 | `lock_version` | 乐观锁 |
 
@@ -145,7 +143,6 @@ ACL 受众组。组本身不含执行节点池语义；`guild_quest.group_id` �
 - `(target_node_id, status)`：按节点对账；
 - `(origin_node_id, updated_at)`：发起端列表；
 - `(status, updated_at)`：清理/对账扫描；
-- `(target_node_id, contractor_session_id)` 唯一：一个目标会话只能挂一条委托。
 
 ### `guild_quest_round`
 
@@ -154,11 +151,11 @@ ACL 受众组。组本身不含执行节点池语义；`guild_quest.group_id` �
 
 | 列 | 说明 |
 |---|---|
-| `state` | `OPEN` / `COMPLETED` / `DECLINED` / `CANCELLED` |
+| `state` | `OPEN` / `COMPLETED` / `DECLINED` |
 | `outcome` | wire 的 `completed` / `declined`，未报告时为空 |
 | `summary` | 报告摘要，原样保存 |
 | `artifacts_json` | 产物路径数组，保留原始顺序 |
-| `files_json` | 文件描述符数组（digest/name/bytes） |
+| `files_json` | 报告里透传的产物位置（不落盘，Hub 不保存产物） |
 | `opened_at` / `closed_at` / `reported_at` | 时间线 |
 
 约束：同一 `(origin, quest, round)` 只有一行；`round_no > 0`；`outcome` 只在
@@ -175,12 +172,14 @@ SSE 的持久事实。事件只增不改。
 
 ### `guild_blob`
 
-内容寻址文件元数据。字节在 `guild.blobs.directory` 下，按 owner 隔离。
+内容寻址附件元数据。**只用于 publish/append 的入站附件中转**，不是产物仓库。
 
-- 主键 `(owner_node_id, digest)`：同一个文件可以属于多个节点命名空间，但只存一份字节。
+- 字节在 `guild.blobs.directory` 下，按 owner 隔离；主键 `(owner_node_id, digest)`。
 - `relative_path` 例如 `winbox/ab/abcdef…`；读取时做规范化并拒绝 `..`。
+- 生命周期：上传 → 校验 SHA-256 落盘 → 转发前推给目标节点 → 到期清理。
 - `expires_at` 到期由清理任务删除行和文件；被引用的 blob 在 TTL 内保留。
 - 上传先写临时文件、校验 SHA-256、再 `ATOMIC_MOVE`；失败不留半文件。
+- **没有下载接口**，也不保存任何委托产物：产物位置只作为字符串透传。
 
 ### `guild_nonce`
 
@@ -197,45 +196,46 @@ ACCEPTED ─────────────────────▶ DISP
     ▼                                │    IN_PROGRESS ──report──▶ COMPLETED
  FAILED ◀────────────────────────────┘         │                └▶ DECLINED
     ▲                                          │
-    │ reconcile: target has no quest           │ cancel
-    └──────────────────────────────────────────┴──────▶ CANCELLED
+    │ reconcile: target has no quest
+    └──────────────────────────────────────────┴──────▶ FAILED
 ```
 
 | 内部状态 | wire `status` | 含义 |
 |---|---|---|
-| `ACCEPTED` | `in_progress` | 已落台账，尚未拿到目标 sessionId |
+| `ACCEPTED` | `in_progress` | 已落台账，尚未确认目标已接单 |
 | `DISPATCHED` | `in_progress` | 目标已接受，等待报告 |
 | `IN_PROGRESS` | `in_progress` | 目标会话已确认，等待报告 |
 | `COMPLETED` | `completed` | 当前轮已报告完成 |
 | `DECLINED` | `declined` | 当前轮被目标拒绝 |
-| `CANCELLED` | `in_progress` | 发起端取消；插件不再等待，但会话可能仍在 |
-| `FAILED` | 错误响应 | 转发失败，无可用 sessionId；可按同 questId 重试 |
+| `FAILED` | 错误响应 | 转发失败；可按同请求内容重试（重新发布会得到新的 questId） |
 
 `ACCEPTED` 和 `DISPATCHED` 在 wire 上都是 `in_progress`，因为插件只理解三种状态。
-`FAILED` 不出现在 status 的成功响应里：`GET /quests/{id}` 返回 404 或 502，由 Hub 的
-`last_error` 和管理面提供细节。
+`FAILED` 不出现在查询的成功响应里：`POST /quests` 对不属于调用方的 id 返回项级
+`not-found`，其余失败由 Hub 的 `last_error` 和管理面提供细节。
 
 轮次状态机：
 
 ```text
 OPEN ──report completed──▶ COMPLETED
   │
-  ├──report declined────▶ DECLINED
-  └──cancel─────────────▶ CANCELLED
+  └──report declined────▶ DECLINED
 ```
 
-`append` 只允许在 `COMPLETED`/`DECLINED`/`CANCELLED` 之后开新一轮，或在 `OPEN` 时
+没有 `CANCELLED`：插件不提供取消委托的能力，轮次只会以完成或拒绝收尾。
+
+`append` 只允许在 `COMPLETED`/`DECLINED` 之后开新一轮，或在 `OPEN` 时
 作为 steering 投递（不增加轮次）。这与插件的 `guild_append` 语义一致。
 
 ## 4. 不变量
 
-1. 一个 `(target_node_id, contractor_session_id)` 只能对应一条 quest。
+1. 一条 quest 只对应目标节点上的一个受托会话；这个映射由目标节点自己维护，Hub 不存 session id。
 2. 一个 `(target_node_id, quest_id)` 只能对应一条 quest：目标节点的台账只按 questId
-   索引，不区分 origin，Hub 必须在转发前拒绝跨 origin 的 id 碰撞（`409 conflict`）。
+   索引，不区分 origin。`questId` 由 Hub 生成并带 origin 前缀/随机段，跨 origin 不会碰撞。
 3. 一个 quest 的 `round_no` 等于 `guild_quest_round` 中最大的 `round_no`。
 4. 每轮最多一条报告；重复报告幂等。
 5. 事件必须能通过 `(origin_node_id, quest_id)` 找到 quest；事件不孤立存在。
-6. blob 的 `digest` 与文件内容的 SHA-256 必须一致；不一致视为损坏并删除。
+6. 附件的 `digest` 与文件内容的 SHA-256 必须一致；不一致视为损坏并删除。
+   Hub 不保存产物，因此不存在「产物必须可取回」这类不变量。
 7. 节点被删除时级联删除其工作区、nonce、blob 元数据；quest 的 origin 级联，target
    外键不带级联，防止误删历史（需先迁移/归档）。
 

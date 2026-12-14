@@ -8,7 +8,7 @@
 **目标**
 
 1. 让现有 `dsh-session-guild` 插件不改代码就能把 Hub 当成一个远端 peer：
-   发现工作区、发布委托、追加、恢复、取消、收报告、传文件。
+   发现工作区、发布委托、追加、恢复、收报告、传附件。
 2. 把“哪台机器能接哪个工作区”的发现从手工配置收敛到 Hub 的节点目录。
 3. 保存可对账的委托台账：即使发起端断线、Hub 重启或 SSE 断开，也能从状态接口补齐。
 4. 单机可部署：一个 jar、一个 Docker 镜像、一个外挂数据目录。
@@ -68,7 +68,7 @@ nodeId/remoteWorkspaceId
 v1 要求 `remoteId` 匹配 `[A-Za-z0-9][A-Za-z0-9._-]{0,127}`（DSH 的 workspace id 是
 UUID，满足）；含 `/` 等字符的工作区不会被暴露，避免路由键歧义。
 
-每个节点注册时上报自己的 Ed25519 公钥，Hub 把它存进节点目录。`POST /availableNodes` 不是
+每个节点注册时上报自己的 Ed25519 或 RSA 公钥，Hub 把它存进节点目录。`POST /availableNodes` 不是
 “返回 Hub 这个单节点”，而是**按认证后的调用方过滤**：
 
 - `nodes`：该调用方信任、且在线可用的 worker 节点，`workspaces` 嵌套在节点里；
@@ -83,7 +83,7 @@ guild-server SSE 端点，不需要 server 公钥；服务端只保存插件公�
 用于验证插件发来的 SSE 连接、发布/回报请求；`X-Guild-Node` + `X-Guild-Auth` 是唯一
 鉴权入口。
 
-插件主动连接服务端 SSE，接收 `task.*` 任务事件；它不需要服务端公钥，也不考虑被钓鱼
+插件主动连接服务端 SSE，接收 `quest.*` 任务事件；它不需要服务端公钥，也不考虑被钓鱼
 到伪造 server 的情况。TLS 不在本服务实现，由外层 nginx/反代终止；服务端只监听内网
 HTTP。
 
@@ -101,7 +101,7 @@ owner  group  other
   省略时用 owner 的主 group；解析后的 `group_id` 落到台账；
 - `other`：其他已认证节点；
 - `r`：读正文、状态、报告、事件；
-- `w`：追加/steer、取消；不能改写已发布正文；
+- `w`：追加/steer；不能改写已发布正文；
 - `x`：领取/执行/提交完成或拒绝报告。
 
 默认 `750`。`access` 与目标机器的 `permission`（sandbox preset）是两套独立概念。
@@ -142,21 +142,19 @@ sequenceDiagram
     participant H as Hub
     participant B as 受托节点
 
-    A->>H: POST /quests/publish (questId, workspace, quest, files…)
+    A->>H: POST /quests/publish (workspace, quest, files…)
     H->>H: 认证 + 校验 + 解析 nodeId/remoteId
     H->>H: 计算 requestHash，查幂等台账
-    alt 同 questId 同 hash 且已投递
+    alt 同 origin 同 hash 且已投递
         H-->>A: 200 duplicate=true
-    else 同 questId 不同 hash
-        H-->>A: 409 conflict
     else 新委托
-        H->>H: INSERT quest(status=ACCEPTED, round=1)
+        H->>H: 生成 questId，INSERT quest(status=ACCEPTED, round=1)
         H->>B: POST /blobs（若有文件）
-        H-->>B: task.assigned（原 questId + client + guild）
+        H-->>B: quest.assigned（Hub 生成的 questId + client + guild）
         alt 目标接受
-            B-->>H: sessionId / permission
-            H->>H: UPDATE quest(status=IN_PROGRESS, sessionId…)
-            H-->>A: 201
+            B-->>H: accepted / permission
+            H->>H: UPDATE quest(status=IN_PROGRESS)
+            H-->>A: 201（响应带 questId）
         else 目标不可达/拒绝
             H->>H: UPDATE quest(status=FAILED, last_error)
             H-->>A: 502/4xx（同 code 语义）
@@ -166,12 +164,12 @@ sequenceDiagram
 
 关键点：
 
-- **先落台账再转发**。这样“目标已建会话但响应丢失”时，重试或对账能凭 `questId`
-  找到已有委托，而不是静默遗弃。
-- 转发时保留原始 `questId`，用两个对象区分双方：
+- **先落台账再转发**。`questId` 由 Hub 生成，这样“目标已建会话但响应丢失”时，重试
+  或对账能凭 `origin_node_id` + 请求哈希找到已有委托，而不是静默遗弃。
+- 转发时用 Hub 生成的 `questId`，用两个对象区分双方：
   - `guild`：guild-server（Hub）自己的信息，`guild.nodeId` 是 Hub，带公钥/指纹；
   - `client`：原始委托人，包含委托节点、会话和展示信息。
-  目标节点把报告文件存在 `guild.nodeId` 的命名空间下；只有 Hub 能用自己的凭据取回。
+  Hub 只暂存 publish/append 的附件并推给目标节点，不保存任何产物。
   原始委托人存入 `client_json`，Hub 信息存入 `guild_json`，由 Hub 的 ACL 负责 origin
   维度的策略。**client 的节点身份来自认证 principal，不信任请求体里的
   `client.nodeId`**；请求体的该字段只作为展示名提示。
@@ -189,11 +187,10 @@ sequenceDiagram
     participant H as Hub
     participant A as 发起节点
 
-    B-->>H: SSE event: quest.reported
-    H->>H: 解析 sessionId + questId + round
-    H->>H: 定位台账行（target_node_id + contractor_session_id）
+    B->>H: POST /quests/{questId}/report（上行 HTTP）
+    H->>H: 解析 questId + round（按 questId 定位台账）
+    H->>H: 定位台账行（origin_node_id + quest_id）
     H->>H: UPSERT round 报告（同轮唯一）
-    H->>H: 下载报告文件到 Hub（best effort）
     H->>H: INSERT event（event_key 去重）
     H-->>A: SSE event: quest.reported
     Note over A,H: A 不在线时事件留在表里，A 重连后按 Last-Event-ID 或 status 对账
@@ -202,25 +199,26 @@ sequenceDiagram
 - 报告只认目标节点推送的事实；Hub 不根据文本猜状态。
 - `event_key = quest.reported:<targetNode>:<questId>:<round>` 唯一，重复推送不会
   产生第二条 SSE 事件。
-- 报告文件下载失败不阻塞摘要回传：事件里省略 `files` 并带 `filesUnavailable: true`，
-  客户端不会拿到必然 404 的链接；后台按 TTL 重试。
+- 产物不经过 Hub：委托有二进制产出时，受托方在报告里给出双方约定的位置（通常是绝对路径），
+  Hub 原样透传；取不取、怎么取由发起方与受托方按该位置自行约定。
 - 发起端断线期间，事件落库；插件重连后会按 `status` 对账（现有插件的 inbox 逻辑），
-  Hub 的 `GET /quests/{id}` 和 `POST /quests` 查询返回同一份事实。
+  `POST /quests` 是唯一的读入口，单条与批量返回同一份事实。
 
-### 3.4 追加、恢复、取消
+### 3.4 追加与恢复
 
-三者都是“鉴权 → 查台账 → 校验归属与目标会话 → 签名转发 → 更新本地轮次/状态”：
+两者都是“鉴权 → 查台账 → 校验归属与目标会话 → 签名转发 → 更新本地轮次/状态”：
 
 | 操作 | 目标节点调用 | Hub 本地变更 |
 |---|---|---|
-| append | `POST /quests/{id}/append` | `round_no = max(round_no, body.round)`；对应 round 置 `OPEN` |
-| resume | `POST /quests/{id}/resume` | 只更新 `updated_at`，不改轮次 |
-| cancel | `POST /quests/{id}/cancel` | `status=CANCELLED`，当前 round 置 `CANCELLED` |
+| append | `POST /quests/{id}/append` | `round_no = max(round_no, body.round)`；对应 round 置 `OPEN`；响应 `data` 为空对象 |
+| resume | `POST /quests/{id}/resume` | 只更新 `updated_at`，不改轮次；按 `questId` 定位会话 |
 
-- append 的 `sessionId` 必须与台账里的 `contractor_session_id` 一致；不一致返回 409，
-  防止把消息投到别的会话。
-- resume 不打开新一轮；下一轮只由 append 打开，和插件语义一致。
-- cancel 是“尽力取消当前 turn”，不是删除会话；目标节点返回 `cancelled` 即视为成功。
+- append 不带 `sessionId`：Hub 用 `questId` 查台账得到目标节点，再转发；目标节点
+  用自己的 `questId → 会话` 映射落消息，调用方无从指定别的会话。
+- resume 不打开新一轮，也不接收 `sessionId`：Hub 用 `questId` 查到目标节点再转发。
+  下一轮只由 append 打开，和插件语义一致。
+- 没有 cancel：插件不提供取消委托的能力，委托只以 `completed` / `declined` 结束；
+  要中止执行只能在受托机器上直接操作会话。
 
 ### 3.5 对账
 
@@ -231,7 +229,7 @@ sequenceDiagram
 2. **定时任务**：每 `node-reconcile-interval` 对超过一个心跳周期未更新的
    `IN_PROGRESS` 委托做一次状态抽查。
 3. **启动恢复**：`ACCEPTED`/`DISPATCHED` 且超过 `relay.request-timeout` 的委托，
-   用 `questId` 调目标 status；目标已有台账则补 sessionId，否则标 `FAILED` 并留
+   用 `questId` 调目标 status；目标已有台账则更新状态，否则标 `FAILED` 并留
    `last_error` 供管理员处理。
 
 对账是**幂等**的：事件有唯一键，轮次报告有主键，状态更新带 `lock_version`。
@@ -247,7 +245,7 @@ guild-api
   ├── orchestrator    入站端口：Node / Quest / Blob / Event + GuildOrchestrator
   ├── model           GuildPrincipal / BlobContent + wire 枚举
   ├── error           GuildErrorCode / GuildException
-  ├── auth            canonical request + Ed25519 签名/验签
+  ├── auth            canonical request + Ed25519/RSA 签名/验签
   ├── service/v1      可选：节点注册/心跳（第二阶段）
   └── resources/openapi/guild-control-v1.yaml
 
@@ -297,12 +295,14 @@ guild-server-community
 
 - 一个 `WebFilter` 守护 `guild.control.path` 前缀，读取并缓存请求体后验签；没有公开
   端点。服务自身探活走 Actuator，不占用协议路由。
-- `GuildControlController` 实现 `GuildControlApi`：映射、参数绑定和 Swagger 元数据
-  从接口继承，类上只加 `@RestController`。它把 wire DTO 交给 `GuildOrchestrator`，
-  不直接访问 repository / relay。
+- `GuildControlController`（在 `guild-api`，两个 edition 共用）实现 `GuildControlApi`：
+  映射、参数绑定和 Swagger 元数据从接口继承；它负责包信封、选 201/200、把事件封装成
+  `ServerSentEvent`、把 `GuildException` 映射成 code + HTTP 状态。edition 只需注册它
+  （`@Import`）并提供一个 `GuildOrchestrator` bean。
 - `CommunityGuildOrchestrator`（或企业版实现）实现 `GuildOrchestrator` 的四个窄接口，
   负责事务边界、幂等和中继编排；这是两个 edition 的替换点。
-- 错误统一映射为 `{ok:false, code, error, protocol, traceId}`，HTTP 状态按
+- 响应统一走 `HttpResponse<T>`：`{code, error, traceId, data}`，只有失败才填
+  `code`/`error`；HTTP 状态按
   [protocol.md](protocol.md#6-错误码与-http-状态) 的表。
 - SSE 端点是一个 `Flux<ServerSentEvent>`，订阅进程内 `EventPublisher`；每个订阅者
   只收到 `origin_node_id` 等于自己的事件。
@@ -310,8 +310,10 @@ guild-server-community
 ### 5.2 插件链路
 
 - worker 插件主动向 server 发起签名 `GET /events` SSE；server 回 `ready` 并登记链路。
-- server 通过这条链路推送 `task.assigned` / `task.appended` / `task.resumed` /
-  `task.cancelled`；插件执行，结果通过签名 HTTP 回报。
+- **上行 HTTP、下行 SSE**，两侧一致：委托方用 publish/append/resume/uploadBlob/查询
+  上行，收 `quest.reported`；受托方收 `quest.assigned` / `quest.appended` /
+  `quest.resumed` / `blob.uploaded`，用 `POST /quests/{questId}/report` 回报。
+- 事件载荷在 `guild-api` 的 `web.response.event` 包里，与 HTTP 响应对象分开。
 - server 不反向调用插件，也不做远端探活。链路断开即从 `/availableNodes` 摘除该节点；
   已有委托保持 `IN_PROGRESS`，重连后按 status 对账。
 - 启动时先把所有节点重置为 `UNKNOWN`，再按链路结果推进，避免上次崩溃留下的
@@ -333,9 +335,9 @@ guild-server-community
 - 内容寻址，写入 `<data-dir>/tmp` 后 `ATOMIC_MOVE`（不要用容器 `/tmp`，它是容量有限的
   tmpfs）；
 - 表 `guild_blob` 记录 owner、文件名、大小、相对路径和过期时间；
-- 上传按流写盘，不把整个文件读进内存；下载用 `Flux<DataBuffer>`；
+- 上传按流写盘，不把整个文件读进内存；转发给目标节点时复用同一份流；
 - 转发前用 Hub 自己的 `maxFileBytes` 等限额预检；目标节点收到后仍会按它的限额再校验。
-- blob 上传/下载的签名按**空 body** 校验（插件在流开始前签名），文件内容靠 digest 和
+- blob 上传的签名按**空 body** 校验（插件在流开始前签名），文件内容靠 digest 和
   长度独立校验；
 - 清理任务按 `expires_at` 删除行与文件；启动时跑一次。
 
@@ -352,8 +354,7 @@ guild-server-community
 |---|---|---|
 | 节点 | `guild_node.id` | 静态目录重复 id 启动失败 |
 | 工作区 | `(node_id, remote_id)` | upsert |
-| 委托 | `(origin_node_id, quest_id)` | 同 hash 返回原结果；不同 hash 409 |
-| 目标会话 | `(target_node_id, contractor_session_id)` 唯一（非空） | 防止一个会话挂两条委托 |
+| 委托 | `(origin_node_id, quest_id)` | `quest_id` 由 Hub 生成；同 origin 同请求哈希返回原结果 |
 | 轮次 | `(origin_node_id, quest_id, round_no)` | 同轮重复报告幂等 |
 | 事件 | `(origin_node_id, event_key)` | 重复推送丢弃 |
 | Blob | `(owner_node_id, digest)` | 内容相同即同一文件 |
@@ -363,8 +364,7 @@ guild-server-community
 
 1. `publish`：插入 quest + round 1（一个事务）→ 转发（事务外）→ 更新 quest（另一个事务）。
    转发失败不回滚台账，保留可重试证据。
-2. `report`：更新 round + quest + 插入 event（一个事务）；文件下载在事务外，失败只影响
-   `files` 字段。
+2. `report`：更新 round + quest + 插入 event（一个事务）；产物位置只是透传字段，不落盘。
 3. `append`：更新 quest.round + upsert round（一个事务）→ 转发 → 失败时保留 `OPEN`
    轮次并记录 `last_error`，由对账/人工处理。重试同轮 append 由目标节点幂等。
 
@@ -422,14 +422,14 @@ guild-server-community
 | 失败 | 对外表现 | 台账 | 恢复 |
 |---|---|---|---|
 | Hub 启动时 DB 不可用 | 启动失败，容器重启 | — | 修数据目录/权限 |
-| 目标节点不可达（publish） | 502 `unreachable` | `FAILED` + last_error | 同 questId 重试；或人工清理 |
+| 目标节点不可达（publish） | 502 `unreachable` | `FAILED` + last_error | 同请求内容重试；或人工清理 |
 | 目标节点超时 | 504 `timeout` | `FAILED` + last_error | 同左；目标可能已建会话，重试幂等 |
 | 目标拒绝权限 | 目标原状态码 + code | `FAILED` | 发起端改请求或目标放行 |
 | 节点离线 / SSE 断开 | 该节点从 `/availableNodes` 摘除；已有委托不报错 | 委托仍 `IN_PROGRESS`，不标 failed | 重连 + status 对账 |
 | Hub 重启 | 短暂 5xx | 台账保留 | 链路重建 + 对账 |
 | 发起端断线 | 事件入库不丢 | — | 重连后 status / Last-Event-ID |
 | 重复 publish | 200 duplicate | 不重复建会话 | — |
-| 同 id 不同内容 | 409 conflict | 原记录不变 | 换 questId |
+| 内容不同 | 新委托 | 新台账行 | —（`questId` 由 Hub 生成，不会冲突） |
 | 文件缺失 | 409 `blob-missing` | 未转发，无会话 | 重新上传后重试 |
 | 事件总线慢订阅者 | 丢弃并记 metric | 事件仍在表 | Last-Event-ID / status |
 
@@ -447,12 +447,11 @@ guild-server-community
 1. 端点、请求/响应字段、SSE 事件名以本仓库 [protocol.md](protocol.md) 为准。
    0.0.x 移除了 `mode`、`selection` 和 `initiator`，插件需要按对应委托同步。
 2. Hub 返回的 workspace id 是 `nodeId/remoteId`，插件无需理解它的结构。
-3. publish 保留原始 `questId`；`guild` 是 guild-server，`client` 是原始委托人。
-   目标节点的文件命名空间因此归 Hub，报告文件才能被 Hub 取回。原始委托人存在
-   `client_json`，Hub 信息存在 `guild_json`。
-4. Hub 只增加字段（`relay`、`filesUnavailable`、`traceId`），不删除、不改类型；
-   插件忽略未知字段。
-5. 错误体沿用 `{ok, code, error, protocol}`，不改成 Problem Details，避免旧客户端
+3. publish 的 `questId` 由 Hub 生成并在响应里返回；`guild` 是 guild-server，`client` 是原始委托人。
+   原始委托人存在 `client_json`，Hub 信息存在 `guild_json`。
+4. Hub 只增加字段（`relay`、`truncated`、`traceId`），不删除、不改类型；插件忽略未知字段。
+   Hub 不保存产物、没有下载端点：`POST /blobs` 只服务 publish/append 的附件中转。
+5. 响应信封沿用 `{code, error, traceId, data}`，不改成 Problem Details，避免旧客户端
    解析失败。
 6. 插件对 Hub 的 SSE 连接断开后走 status 对账；Hub 保证 status 与事件同源。
 
@@ -464,7 +463,7 @@ guild-server-community
 | 2 | R2DBC 迁移、Hub 身份、签名过滤器、非对称 nonce | 否 |
 | 3 | 静态节点目录、工作区聚合、发布转发 | 否 |
 | 4 | 节点 SSE 链路、报告回传、事件重放 | 否 |
-| 5 | append/resume/cancel、对账、管理面 | 否 |
+| 5 | append/resume、对账、管理面 | 否 |
 | 6 | Blob 中继、限额、清理 | 否 |
 | 7 | 与插件双实例 E2E、Docker 发布 | 否 |
 | 8 | 动态注册/心跳、ACL、反向隧道、离线队列 | 否（新增可选端点/字段） |

@@ -27,7 +27,7 @@ DSH 节点；Hub 是目标节点的一个受信 peer。
 
 **Decision**  
 Hub 原样实现插件的端点、请求/响应字段、SSE 事件名和错误体。Hub 只增加可选字段
-（`relay`、`traceId`、`filesUnavailable`），不删除、不改类型、不改枚举。
+（`relay`、`truncated`、`traceId`），不删除、不改类型、不改枚举。
 
 **Consequences**
 
@@ -205,6 +205,7 @@ Hub 聚合多个节点的工作区，但插件只把 workspace 当作一个字�
 ## ADR-013：转发时 `initiator.nodeId` 用 Hub，而不是原始 origin
 
 > **Superseded by ADR-015.** `initiator` 已被拆成 `client` 与 `guild`。
+> 其中「Hub 取回报告文件」的部分已被 **ADR-018** 取代：Hub 不再保存产物、也不提供下载。
 
 **Context**
 
@@ -250,18 +251,27 @@ QuantTrade 的分层是 Controller → 具体 Orchestrator；如果照搬具体�
    `GuildEventOrchestrator` 及聚合 `GuildOrchestrator` 接口；
 4. `GuildPrincipal`、`GuildException` 和 Ed25519 协议工具。
 
-每个 edition 提供 `@RestController implements GuildControlApi` 和
-`implements GuildOrchestrator` 两个实现；控制器只做 HTTP 适配，orchestrator 承担
-用例编排。`guild-api` 依赖 `spring-webflux` 与 `swagger-annotations-jakarta`，但
-不依赖 Boot server、R2DBC 或任何 edition 的实现。
+`guild-api` 同时提供唯一的 HTTP 适配器 `GuildControlController`：它实现
+`GuildControlApi`，把 orchestrator 返回的业务载荷包进 `HttpResponse`、决定
+201/200、把事件封装成 `ServerSentEvent`、把 `GuildException` 映射成 wire code 与
+HTTP 状态。**edition 只提供一个 `GuildOrchestrator` 实现**，注册控制器用
+`@Import(GuildControlController.class)` 即可。
+
+把适配器放在 `guild-api` 而不是各 edition，是这条决策的关键：接口注解能共享映射和
+Swagger，但共享不了信封构造、状态码选择和错误映射——这些只能写进代码。放在 api 里，
+两个 edition 才真正只剩用例差异。
 
 **Consequences**
 
-- 两个 edition 的 HTTP 表面和 Swagger 文档天然一致；差异被收敛到 orchestrator 实现。
+- 两个 edition 的 HTTP 表面、Swagger 文档、信封形状和错误映射天然一致；差异只留在
+  orchestrator 实现里。
+- orchestrator 只返回业务载荷（如 `PublishQuestResponse.Data`），不构造信封；返回
+  `Mono<Void>` 的写操作由适配器统一回空 `data`。
 - API 模块不再是“零依赖纯协议”；代价是绑定 Spring WebFlux 注解。这与“server 只用
   WebFlux”的技术选型一致，企业版换 Web 栈才需要重新评估。
-- 控制器实现可以极薄；映射与参数注解从接口继承，`GuildControlApiBindingTest` 已
-  验证 `@RequestMapping` 与 `@RequestAttribute` 的继承。
+- 控制器实现不再是 edition 的责任；映射与参数注解从接口继承，`GuildControlApiBindingTest`
+  用真实控制器 + 假 orchestrator 验证了 `@RequestMapping`/`@RequestAttribute` 继承、
+  信封包装、201/200 与错误映射。
 - 请求/返回 POJO 仍是 JSON 的直接投影；Swagger 注解不改变序列化形状。
 - 静态 OpenAPI YAML 与注解需要保持同步；下一步用 Springdoc 生成结果做契约 diff。
 
@@ -281,14 +291,14 @@ QuantTrade 的分层是 Controller → 具体 Orchestrator；如果照搬具体�
 - 删除 `initiator`，拆成两个对象：
   - `client`：原始委托人，包含 `nodeId` / `nodeName` / `description` / `sessionId` /
     `title`。节点身份由 Hub 从认证 principal 填入，请求体字段只作展示提示。
-  - `guild`：guild-server（Hub）自身信息，包含 `nodeId` / `nodeName` / `description` /
-    `nodeName` / `description`。目标节点用 `guild.nodeId` 作为报告文件的 blob 命名空间。
+  - `guild`：guild-server（Hub）自身信息，包含 `nodeId` / `nodeName` / `description`。
+    它只标识中继方，不再用作报告文件的 blob 命名空间（见 ADR-018）。
 
 **Consequences**
 
 - 插件必须同步：不再发送/解析 `mode`、`selection`、`initiator`；改为 `client` + `guild`。
 - 目标节点可以直接看到原始委托人（`client.nodeId`），per-origin 策略不必只看 Hub；
-  但报告文件仍落 Hub 命名空间，Hub 才能取回。
+  报告产物按约定位置交付，Hub 不存储也不取回（见 ADR-018）。
 - 服务端不再保存 mode/selection；台账的 `client_json` / `guild_json` 保存双方信息。
 - 回报纪律是文字，模型/人按正文执行；服务端不做 review/unattended 分支。
 
@@ -317,3 +327,53 @@ QuantTrade 的分层是 Controller → 具体 Orchestrator；如果照搬具体�
 - 插件公钥注册必须受控（静态目录/enrollment/审批），否则任何人都能自报公钥发布任务。
 - 没有 server 任务签名时，安全性依赖 TLS/反代；纯 HTTP 只适合本地开发。
 - 插件的直连能力不收敛到 guild-api，两个协议可以独立演进。
+
+## ADR-017：节点签名支持 Ed25519 与 RSA，算法由登记公钥决定
+
+**Context**
+
+部分 DSH 节点的身份密钥是 RSA，而 v1 的 `X-Guild-Auth` 是不透明的五段字符串。
+在 token 里新增算法字段会让所有现有插件失效；让调用方自报算法则允许把 RSA 节点
+降级到更弱的验签路径。
+
+**Decision**
+
+- `guild-api` 的签名工具按密钥类型选择 JCA 算法：Ed25519 密钥用 `Ed25519`，
+  RSA 密钥用 `SHA256withRSA`（PKCS#1 v1.5 + SHA-256）。
+- 公钥/私钥解析同时接受 Ed25519 与 RSA 的 SPKI/PKCS#8 DER。
+- `X-Guild-Auth` 的 `v1.<timestamp>.<nonce>.<fingerprint>.<signature>` 形状不变；
+  canonical text、时间戳窗口、nonce 防重放和指纹规则都不变。
+- 算法只来自 `guild_node` 登记的公钥，token 不携带算法标识；
+  `GuildProtocol.AUTH_ED25519` 与 `AUTH_RSA` 标记两种 authSource。
+
+**Consequences**
+
+- 现有 Ed25519 插件零改动；RSA 节点只需登记 RSA 公钥并用 SHA256withRSA 签名。
+- 同一节点轮换密钥类型时必须同时更新 Hub 的登记公钥和节点侧私钥，否则验签失败。
+- 若以后需要 RSASSA-PSS，走新的 auth token 版本或新协议路径，不在 v1 里塞算法字段。
+
+## ADR-018：只保留上传，Hub 不保存产物、不提供下载
+
+**Context**
+
+原设计让 Hub 承担文件中转的双向职责：publish/append 前把附件推给目标节点，报告后
+再把产物从目标节点取回、存进 origin 命名空间，供发起方下载（ADR-013/015 的
+`guild.nodeId` blob 命名空间就是为此存在）。这带来一串代价：Hub 要管产物存储与配额、
+要处理下载鉴权与 TTL、要在取回失败时降级（`filesUnavailable`），而且产物的生命周期
+被绑在 Hub 的磁盘上。
+
+**Decision**
+
+- 删除 `GET /blobs/{digest}` 与 `GuildBlobOrchestrator.download`；Hub 没有任何下载端点。
+- `POST /blobs` 保留：它只服务 publish/append 的**入站附件**，转发前推给目标节点，
+  之后按 TTL 清理。
+- Hub 不保存任何委托产物。委托有二进制产出时，由受托方在报告里给出双方约定的位置
+  （通常是绝对路径），Hub 只原样透传该字符串。
+- 报告与查询里的产物形状统一为 `artifacts`（位置），不再有 `files`（digest 描述符）。
+
+**Consequences**
+
+- Hub 的磁盘只装台账、事件和附件暂存，容量与清理逻辑大幅简化。
+- 产物可取性由发起方与受托方按约定位置自行保证；Hub 不再背「必须能取回」的可用性责任。
+- 插件不能再从 Hub 下载文件，`files` 描述符只用于上传与发布入场。
+- 若将来需要 Hub 代存产物，必须作为新能力走新路径，不在 v1 里加回下载端点。

@@ -2,29 +2,33 @@ package io.github.hanbernate.guild.api.web;
 
 import io.github.hanbernate.guild.api.GuildIds;
 import io.github.hanbernate.guild.api.error.GuildErrorCode;
-import io.github.hanbernate.guild.api.model.BlobContent;
 import io.github.hanbernate.guild.api.model.GuildEventType;
+import io.github.hanbernate.guild.api.web.response.event.GuildEvent;
+import io.github.hanbernate.guild.api.web.response.event.BlobUploadedEvent;
+import io.github.hanbernate.guild.api.web.response.event.QuestReportedEvent;
+import io.github.hanbernate.guild.api.web.response.event.ReadyEvent;
+import io.github.hanbernate.guild.api.web.response.event.QuestAppendedEvent;
+import io.github.hanbernate.guild.api.web.response.event.QuestAssignedEvent;
+import io.github.hanbernate.guild.api.web.response.event.QuestResumedEvent;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
 import io.github.hanbernate.guild.api.model.QuestStatus;
 import io.github.hanbernate.guild.api.orchestrator.GuildOrchestrator;
 import io.github.hanbernate.guild.api.web.request.AppendQuestRequest;
 import io.github.hanbernate.guild.api.web.request.AvailableNodesRequest;
-import io.github.hanbernate.guild.api.web.request.CancelQuestRequest;
 import io.github.hanbernate.guild.api.web.request.PublishQuestRequest;
 import io.github.hanbernate.guild.api.web.request.QuestsQueryRequest;
+import io.github.hanbernate.guild.api.web.request.ReportQuestRequest;
 import io.github.hanbernate.guild.api.web.request.ResumeQuestRequest;
-import io.github.hanbernate.guild.api.web.response.AppendQuestResponse;
+import io.github.hanbernate.guild.api.web.response.AvailableNode;
 import io.github.hanbernate.guild.api.web.response.AvailableNodesResponse;
 import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
-import io.github.hanbernate.guild.api.web.response.CancelQuestResponse;
-import io.github.hanbernate.guild.api.web.response.GuildEvent;
+import io.github.hanbernate.guild.api.web.response.HttpResponse;
 import io.github.hanbernate.guild.api.web.response.NodeRef;
 import io.github.hanbernate.guild.api.web.response.PublishQuestResponse;
-import io.github.hanbernate.guild.api.web.response.QuestReportedEvent;
-import io.github.hanbernate.guild.api.web.response.QuestStatusResponse;
+import io.github.hanbernate.guild.api.web.response.Quest;
 import io.github.hanbernate.guild.api.web.response.QuestsQueryResponse;
-import io.github.hanbernate.guild.api.web.response.ReadyEvent;
 import io.github.hanbernate.guild.api.web.response.ResumeQuestResponse;
+import io.github.hanbernate.guild.api.web.response.Workspace;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
@@ -37,6 +41,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -50,11 +55,9 @@ class GuildControlContractTest {
     @Test
     void publishRequestAppliesDefaults() {
         PublishQuestRequest request = new PublishQuestRequest();
-        request.setQuestId("q-1a2b3c4d");
         request.setWorkspace("winbox/6b0e6f0e");
         request.setQuest("render the third shot");
 
-        assertEquals(1, request.getProtocol());
         assertEquals(0L, request.getQuestValue());
         request.setQuestValue(null);
         assertEquals(0L, request.getQuestValue());
@@ -72,7 +75,6 @@ class GuildControlContractTest {
     void publishRequestRejectsMalformedIdsAndEmptyQuest() {
         PublishQuestRequest request = new PublishQuestRequest();
 
-        assertThrows(IllegalArgumentException.class, () -> request.setQuestId("bad id"));
         assertThrows(IllegalArgumentException.class, () -> request.setQuest(" "));
         assertThrows(IllegalArgumentException.class, () -> request.setWorkspace(" "));
         assertThrows(IllegalArgumentException.class, () -> request.setGroup("bad group"));
@@ -108,15 +110,15 @@ class GuildControlContractTest {
 
     @Test
     void questStatusSupportsMissingItems() {
-        QuestStatusResponse missing = QuestStatusResponse.missing("q-1", "not-found", "gone");
+        Quest missing = Quest.missing("q-1", "not-found", "gone");
 
-        assertFalse(missing.isOk());
+        assertEquals("not-found", missing.getCode());
+        assertEquals("gone", missing.getError());
         assertEquals("missing", missing.getStatus());
         assertNull(missing.statusValue());
 
-        QuestStatusResponse completed = new QuestStatusResponse();
+        Quest completed = new Quest();
         completed.setQuestId("q-2");
-        completed.setSessionId("session-1");
         completed.setStatus("completed");
         completed.setRound(2);
         completed.setSummary("done");
@@ -128,14 +130,42 @@ class GuildControlContractTest {
     }
 
     @Test
-    void questQueryLimitAndIdsAreBounded() {
+    void questQueryIsBoundedByIdList() {
         QuestsQueryRequest request = new QuestsQueryRequest();
-        assertThrows(IllegalArgumentException.class, () -> request.setLimit(201));
-
         List<String> tooMany = java.util.stream.IntStream.range(0, 201)
                 .mapToObj(i -> "q-" + i)
                 .toList();
         assertThrows(IllegalArgumentException.class, () -> request.setQuestIds(tooMany));
+        assertTrue(request.getQuestIds().isEmpty());
+        request.setQuestIds(List.of("q-1", "q-2"));
+        assertEquals(List.of("q-1", "q-2"), request.getQuestIds());
+        assertThrows(IllegalArgumentException.class, () -> request.setQuestIds(List.of("bad id")));
+    }
+
+    @Test
+    void availableNodesCarryGroupOnNodeAndFilterByGroup() {
+        AvailableNodesRequest request = new AvailableNodesRequest();
+        assertNull(request.getGroup());
+        request.setGroup(" ");
+        assertNull(request.getGroup());
+        request.setGroup("render-team");
+        assertEquals("render-team", request.getGroup());
+        assertThrows(IllegalArgumentException.class, () -> request.setGroup("bad group"));
+
+        AvailableNodesResponse response = new AvailableNodesResponse();
+        AvailableNode node = new AvailableNode();
+        node.setId("winbox");
+        node.setGroups(List.of("render-team", "ops"));
+        node.setWorkspaces(List.of(Workspace.of("winbox", "abc", "Render workspace")));
+        response.setData(new AvailableNodesResponse.Data(List.of(node)));
+
+        assertTrue(response.ok());
+        assertEquals("", response.getCode());
+        assertEquals(List.of("render-team", "ops"), response.getData().getNodes().get(0).getGroups());
+        Workspace workspace = response.getData().getNodes().get(0).getWorkspaces().get(0);
+        assertEquals("winbox/abc", workspace.getId());
+        assertEquals("abc", workspace.key().remoteId());
+        assertThrows(IllegalArgumentException.class, () -> node.setGroups(List.of("bad group")));
     }
 
     @Test
@@ -158,13 +188,46 @@ class GuildControlContractTest {
 
         QuestReportedEvent reported = new QuestReportedEvent();
         reported.setQuestId("q-1");
-        reported.setSessionId("session-1");
         reported.setRound(1);
         reported.setStatus("completed");
         reported.setSummary("done");
 
+        QuestAssignedEvent assigned = new QuestAssignedEvent();
+        assigned.setQuestId("q-1");
+        assigned.setWorkspace("winbox/abc");
+        assigned.setQuest("do it");
+
+        QuestAppendedEvent appended = new QuestAppendedEvent();
+        appended.setQuestId("q-1");
+        appended.setMessage("go on");
+        appended.setRound(2);
+
+        QuestResumedEvent resumed = new QuestResumedEvent();
+        resumed.setQuestId("q-1");
+
+        BlobUploadedEvent uploaded = new BlobUploadedEvent();
+        uploaded.setDigest("sha256:" + "a".repeat(64));
+        uploaded.setName("frame.exr");
+        uploaded.setBytes(1024);
+
         assertEquals(GuildEventType.READY.wireValue(), ready.eventName());
         assertEquals(GuildEventType.QUEST_REPORTED.wireValue(), reported.eventName());
+        assertEquals(GuildEventType.QUEST_ASSIGNED.wireValue(), assigned.eventName());
+        assertEquals(GuildEventType.QUEST_APPENDED.wireValue(), appended.eventName());
+        assertEquals(GuildEventType.QUEST_RESUMED.wireValue(), resumed.eventName());
+        assertEquals(GuildEventType.BLOB_UPLOADED.wireValue(), uploaded.eventName());
+        assertEquals("quest.assigned", assigned.getType());
+    }
+
+    @Test
+    void reportRequestAcceptsOnlyReportedOutcomes() {
+        ReportQuestRequest request = new ReportQuestRequest();
+        request.setRound(2);
+        request.setStatus("declined");
+        assertEquals(2, request.getRound());
+
+        assertThrows(IllegalArgumentException.class, () -> request.setStatus("cancelled"));
+        assertThrows(IllegalArgumentException.class, () -> request.setRound(0));
     }
 
     @Test
@@ -178,7 +241,7 @@ class GuildControlContractTest {
                 .getMethod("queryQuests", QuestsQueryRequest.class, GuildPrincipal.class)
                 .isAnnotationPresent(PostMapping.class));
         assertTrue(PublishQuestRequest.class.isAnnotationPresent(Schema.class));
-        assertEquals(10, java.util.Arrays.stream(GuildControlApi.class.getMethods())
+        assertEquals(8, java.util.Arrays.stream(GuildControlApi.class.getMethods())
                 .filter(method -> method.isAnnotationPresent(GetMapping.class)
                         || method.isAnnotationPresent(PostMapping.class))
                 .count());
@@ -196,52 +259,44 @@ class GuildControlContractTest {
     private static final class FakeOrchestrator implements GuildOrchestrator {
 
         @Override
-        public Mono<AvailableNodesResponse> availableNodes(
+        public Mono<AvailableNodesResponse.Data> availableNodes(
                 GuildPrincipal caller, AvailableNodesRequest request) {
             return Mono.empty();
         }
 
         @Override
-        public Mono<PublishQuestResponse> publish(GuildPrincipal caller, PublishQuestRequest request) {
+        public Mono<PublishQuestResponse.Data> publish(
+                GuildPrincipal caller, PublishQuestRequest request) {
             return Mono.empty();
         }
 
         @Override
-        public Mono<QuestsQueryResponse> query(GuildPrincipal caller, QuestsQueryRequest request) {
+        public Mono<QuestsQueryResponse.Data> query(
+                GuildPrincipal caller, QuestsQueryRequest request) {
             return Mono.empty();
         }
 
         @Override
-        public Mono<QuestStatusResponse> status(GuildPrincipal caller, String questId, String sessionId) {
+        public Mono<Void> report(
+                GuildPrincipal caller, String questId, ReportQuestRequest request) {
             return Mono.empty();
         }
 
         @Override
-        public Mono<AppendQuestResponse> append(
+        public Mono<Void> append(
                 GuildPrincipal caller, String questId, AppendQuestRequest request) {
             return Mono.empty();
         }
 
         @Override
-        public Mono<ResumeQuestResponse> resume(
+        public Mono<ResumeQuestResponse.Data> resume(
                 GuildPrincipal caller, String questId, ResumeQuestRequest request) {
             return Mono.empty();
         }
 
         @Override
-        public Mono<CancelQuestResponse> cancel(
-                GuildPrincipal caller, String questId, CancelQuestRequest request) {
-            return Mono.empty();
-        }
-
-        @Override
-        public Mono<BlobUploadResponse> upload(
+        public Mono<BlobUploadResponse.Data> upload(
                 GuildPrincipal caller, String fileName, Flux<DataBuffer> body) {
-            return Mono.empty();
-        }
-
-        @Override
-        public Mono<BlobContent> download(GuildPrincipal caller, String digest) {
             return Mono.empty();
         }
 

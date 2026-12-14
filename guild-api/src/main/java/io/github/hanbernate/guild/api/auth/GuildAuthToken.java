@@ -11,9 +11,11 @@ import io.github.hanbernate.guild.api.GuildIds;
  * v1.&lt;timestamp&gt;.&lt;nonce&gt;.&lt;fingerprint&gt;.&lt;signature&gt;
  * </pre>
  *
- * <p>The signature is Ed25519 over the canonical request from
- * {@link GuildCanonicalRequest}. Timestamp, nonce and key fingerprint travel
- * inside the string; {@code X-Guild-Node} is the only other auth header.</p>
+ * <p>The signature covers the canonical request from
+ * {@link GuildCanonicalRequest}. It is Ed25519 or SHA256withRSA, chosen by the
+ * key registered for the node, never by a field in this token. Timestamp, nonce
+ * and key fingerprint travel inside the string; {@code X-Guild-Node} is the
+ * only other auth header.</p>
  */
 public record GuildAuthToken(
         int version,

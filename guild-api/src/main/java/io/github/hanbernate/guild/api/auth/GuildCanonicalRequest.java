@@ -5,7 +5,7 @@ import io.github.hanbernate.guild.api.GuildIds;
 import java.util.Locale;
 
 /**
- * The exact text an Ed25519 signature covers.
+ * The exact text a node signature (Ed25519 or RSA) covers.
  *
  * <pre>
  * v1

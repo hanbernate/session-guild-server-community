@@ -1,6 +1,5 @@
 package io.github.hanbernate.guild.api.web.response;
 
-import io.github.hanbernate.guild.api.GuildProtocol;
 import io.github.hanbernate.jsonbom.api.BomMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -8,48 +7,39 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Response of {@code POST /quests}, mapped by jsonbom.
+ * Response of {@code POST /quests}. Payload is {@code data.quests}, a list of
+ * {@link Quest} — the same object single reads return, never nested envelopes.
  */
 @Schema(description = "Quests matching the query")
-public class QuestsQueryResponse {
-
-    @Schema(description = "Always true")
-    private boolean ok = true;
-
-    @Schema(description = "Protocol version", example = "1")
-    private int protocol = GuildProtocol.VERSION;
-
-    @BomMapping("quests")
-    @Schema(description = "Quests owned by the caller")
-    private List<QuestStatusResponse> quests = new ArrayList<>();
+public class QuestsQueryResponse extends HttpResponse<QuestsQueryResponse.Data> {
 
     public QuestsQueryResponse() {
     }
 
-    public boolean isOk() {
-        return ok;
+    public QuestsQueryResponse(Data data) {
+        super(data);
     }
 
-    public void setOk(boolean ok) {
-        this.ok = ok;
-    }
+    @Schema(description = "Quest query payload")
+    public static class Data {
 
-    public int getProtocol() {
-        return protocol;
-    }
+        @BomMapping("quests")
+        @Schema(description = "Quests owned by the caller")
+        private List<Quest> quests = new ArrayList<>();
 
-    public void setProtocol(int protocol) {
-        if (protocol != GuildProtocol.VERSION) {
-            throw new IllegalArgumentException("unsupported protocol: " + protocol);
+        public Data() {
         }
-        this.protocol = protocol;
-    }
 
-    public List<QuestStatusResponse> getQuests() {
-        return quests;
-    }
+        public Data(List<Quest> quests) {
+            this.quests = quests == null ? new ArrayList<>() : new ArrayList<>(quests);
+        }
 
-    public void setQuests(List<QuestStatusResponse> quests) {
-        this.quests = quests == null ? new ArrayList<>() : new ArrayList<>(quests);
+        public List<Quest> getQuests() {
+            return quests;
+        }
+
+        public void setQuests(List<Quest> quests) {
+            this.quests = quests == null ? new ArrayList<>() : new ArrayList<>(quests);
+        }
     }
 }

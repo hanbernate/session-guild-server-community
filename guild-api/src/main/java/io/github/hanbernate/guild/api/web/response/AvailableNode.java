@@ -25,6 +25,10 @@ public class AvailableNode {
     @Schema(description = "Free-form node description")
     private String description;
 
+    @BomMapping("groups")
+    @Schema(description = "Groups this node belongs to")
+    private List<String> groups = new ArrayList<>();
+
     @BomMapping("workspaces")
     @Schema(description = "Workspaces the caller may operate on this node")
     private List<Workspace> workspaces = new ArrayList<>();
@@ -54,6 +58,22 @@ public class AvailableNode {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public List<String> getGroups() {
+        return groups;
+    }
+
+    public void setGroups(List<String> groups) {
+        if (groups == null) {
+            this.groups = new ArrayList<>();
+            return;
+        }
+        List<String> copy = new ArrayList<>(groups.size());
+        for (String group : groups) {
+            copy.add(GuildIds.requireGroupId(group));
+        }
+        this.groups = copy;
     }
 
     public List<Workspace> getWorkspaces() {

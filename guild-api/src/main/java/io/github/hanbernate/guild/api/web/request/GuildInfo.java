@@ -4,10 +4,11 @@ import io.github.hanbernate.guild.api.GuildIds;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * The guild server that relayed the quest. On the wire to a worker this is the
- * hub; the target stores report blobs under this node's peer namespace. The
- * worker receives tasks over a connection it opened itself, so it does not
- * verify the hub's key here.
+ * The guild server that relayed the quest.
+ *
+ * <p>This is never accepted from a client: the hub fills it from its own node
+ * identity when it forwards the publish to a worker. The worker receives tasks
+ * over a connection it opened itself, so it does not verify the hub's key here.</p>
  */
 @Schema(description = "Guild server information")
 public class GuildInfo {

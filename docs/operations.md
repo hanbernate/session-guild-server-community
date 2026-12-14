@@ -29,7 +29,7 @@
 | `GUILD_HTTP_PORT` | `8080` | 监听端口 |
 | `GUILD_NODE_ID` | `guild-hub` | Hub 节点 id，写入签名头 |
 | `GUILD_NODE_NAME` | `公会服务` | 展示名 |
-| `GUILD_BLOB_DIR` | `${GUILD_DATA_DIR}/blobs` | blob 根目录 |
+| `GUILD_BLOB_DIR` | `${GUILD_DATA_DIR}/blobs` | 附件中继暂存目录（不是产物仓库） |
 | `GUILD_ADMIN_TOKEN` | 空 | 非空才启用管理面；空 = 关闭 |
 | `SPRING_CONFIG_ADDITIONAL_LOCATION` | — | 额外配置目录，例如 `optional:file:/etc/guild/` |
 | `TZ` | `Asia/Shanghai` | 仅影响日志显示；业务时间统一 UTC |
@@ -50,7 +50,7 @@
 | `guild.relay.request-timeout` | `30s` | 到节点请求超时 |
 | `guild.relay.node-reconcile-interval` | `30s` | 工作区/状态对账周期 |
 | `guild.relay.node-offline-after` | `90s` | 超过则标 OFFLINE |
-| `guild.blobs.retention` | `7d` | blob 保留期 |
+| `guild.blobs.retention` | `7d` | 附件暂存保留期 |
 | `guild.nodes[]` | 空 | 静态节点目录 |
 
 生成随机管理员 token：
@@ -81,7 +81,7 @@ guild:
 - 从配置里删掉一个节点只会把它标为 `DISABLED`，不会删除历史委托；需要清理时走管理面/
   数据归档。
 - 校验规则：id 匹配 `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`（**不能含冒号或斜杠**，
-  目标节点的 blob 命名空间只接受这个字符集）；URL 只允许 `http/https`；不允许把 URL
+  blob 命名空间只接受这个字符集）；URL 只允许 `http/https`；不允许把 URL
   指向 Hub 自己。
 - workspace 的 remoteId 需匹配 `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`；DSH 的 UUID
   满足，含 `/` 的工作区会被过滤。
@@ -227,7 +227,7 @@ curl -s http://127.0.0.1:8080/actuator/health | jq
 | SSE 频繁断 | 反向代理读超时/缓冲；`X-Accel-Buffering: no`；心跳是否被代理吞掉 |
 | H2 `Database may be already in use` | 是否有第二个进程/容器挂同一数据目录；不要双实例 |
 | 启动报 migration checksum | 有人改了已应用的 `V###` 脚本；恢复原脚本或从备份重建 |
-| 磁盘满 | 清理过期 blob/event；调大卷；检查报告文件是否异常大 |
+| 磁盘满 | 清理过期附件/event；调大卷；检查是否有异常大的上传 |
 | 容器启动即退出 | 看 `docker compose logs`；数据目录权限是否为 10001；密钥文件是否可读 |
 
 ## 9. 安全清单

@@ -80,7 +80,6 @@ CREATE TABLE guild_quest (
     target_workspace_title  VARCHAR(200),
     group_id                VARCHAR(64)     NOT NULL,
     access_mode             VARCHAR(9)      NOT NULL DEFAULT 'rwxr-x---',
-    contractor_session_id   VARCHAR(128),
     title                   VARCHAR(500),
     quest_text              VARCHAR(1048576) NOT NULL,
     requested_permission    VARCHAR(64),
@@ -103,7 +102,7 @@ CREATE TABLE guild_quest (
     CONSTRAINT fk_guild_quest_group FOREIGN KEY (group_id)
         REFERENCES guild_group (id),
     CONSTRAINT ck_guild_quest_status CHECK (status IN (
-        'ACCEPTED', 'DISPATCHED', 'IN_PROGRESS', 'COMPLETED', 'DECLINED', 'CANCELLED', 'FAILED'
+        'ACCEPTED', 'DISPATCHED', 'IN_PROGRESS', 'COMPLETED', 'DECLINED', 'FAILED'
     )),
     CONSTRAINT ck_guild_quest_round CHECK (round_no > 0)
 );
@@ -111,11 +110,6 @@ CREATE TABLE guild_quest (
 CREATE INDEX ix_guild_quest_target_status ON guild_quest (target_node_id, status);
 CREATE INDEX ix_guild_quest_origin_updated ON guild_quest (origin_node_id, updated_at);
 CREATE INDEX ix_guild_quest_status_updated ON guild_quest (status, updated_at);
-
--- One target Session belongs to at most one quest. NULL (not yet dispatched) is
--- ignored by H2's unique index, so only accepted sessions participate.
-CREATE UNIQUE INDEX ux_guild_quest_target_session
-    ON guild_quest (target_node_id, contractor_session_id);
 
 -- The target node's ledger is keyed by questId, not by (origin, questId).
 -- Two origins must not forward the same id to the same worker; the hub rejects
@@ -138,7 +132,7 @@ CREATE TABLE guild_quest_round (
     CONSTRAINT pk_guild_quest_round PRIMARY KEY (origin_node_id, quest_id, round_no),
     CONSTRAINT fk_guild_quest_round_quest FOREIGN KEY (origin_node_id, quest_id)
         REFERENCES guild_quest (origin_node_id, id) ON DELETE CASCADE,
-    CONSTRAINT ck_guild_quest_round_state CHECK (state IN ('OPEN', 'COMPLETED', 'DECLINED', 'CANCELLED')),
+    CONSTRAINT ck_guild_quest_round_state CHECK (state IN ('OPEN', 'COMPLETED', 'DECLINED')),
     CONSTRAINT ck_guild_quest_round_outcome CHECK (outcome IS NULL OR outcome IN ('completed', 'declined')),
     CONSTRAINT ck_guild_quest_round_number CHECK (round_no > 0)
 );

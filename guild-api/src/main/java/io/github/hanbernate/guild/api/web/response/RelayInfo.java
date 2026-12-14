@@ -18,10 +18,6 @@ public class RelayInfo {
     @BomMapping("targetNodeId")
     private String targetNodeId;
 
-    @Schema(description = "Session id on the worker node")
-    @BomMapping("targetSessionId")
-    private String targetSessionId;
-
     public RelayInfo() {
     }
 
@@ -39,13 +35,5 @@ public class RelayInfo {
 
     public void setTargetNodeId(String targetNodeId) {
         this.targetNodeId = GuildIds.requireNodeId(targetNodeId);
-    }
-
-    public String getTargetSessionId() {
-        return targetSessionId;
-    }
-
-    public void setTargetSessionId(String targetSessionId) {
-        this.targetSessionId = GuildIds.blankToNull(targetSessionId);
     }
 }

@@ -1,18 +1,21 @@
 package io.github.hanbernate.guild.api.orchestrator;
 
-import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
-import io.github.hanbernate.guild.api.model.BlobContent;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
+import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
 import org.springframework.core.io.buffer.DataBuffer;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * Content-addressed file upload/download.
+ * Upload side of the attachment relay.
+ *
+ * <p>There is intentionally no download counterpart: the hub stores no quest
+ * artifacts and exposes no file retrieval. A publish or append names the
+ * uploaded digest, and the hub pushes those bytes to the target node. Report
+ * outputs travel as agreed locations in the report, not through the hub.</p>
  */
 public interface GuildBlobOrchestrator {
 
-    Mono<BlobUploadResponse> upload(GuildPrincipal caller, String fileName, Flux<DataBuffer> body);
-
-    Mono<BlobContent> download(GuildPrincipal caller, String digest);
+    Mono<BlobUploadResponse.Data> upload(
+            GuildPrincipal caller, String fileName, Flux<DataBuffer> body);
 }
