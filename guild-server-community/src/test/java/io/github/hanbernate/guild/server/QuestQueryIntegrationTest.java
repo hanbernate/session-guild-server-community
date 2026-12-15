@@ -237,7 +237,7 @@ class QuestQueryIntegrationTest {
                 insert into guild_quest
                     (quest_id, origin_node_id, target_node_id, target_workspace_id,
                      target_workspace_title, group_id, access_mode, title, quest_text,
-                     quest_value, requested_permission, status, round_no, request_hash,
+                     quest_value, requested_sandbox_permission, status, round_no, request_hash,
                      created_at, updated_at, last_event_version)
                 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,

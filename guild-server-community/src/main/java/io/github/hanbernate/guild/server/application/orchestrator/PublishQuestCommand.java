@@ -19,7 +19,7 @@ public record PublishQuestCommand(
         long questValue,
         String groupId,
         QuestAcl access,
-        String permission,
+        String sandboxPermission,
         QuestClient client,
         List<FileRef> files
 ) {
@@ -34,7 +34,7 @@ public record PublishQuestCommand(
         }
         title = GuildIds.blankToNull(title);
         groupId = GuildIds.blankToNull(groupId);
-        permission = GuildIds.blankToNull(permission);
+        sandboxPermission = GuildIds.blankToNull(sandboxPermission);
         access = access == null ? QuestAcl.default750() : access;
         files = files == null ? List.of() : List.copyOf(files);
     }

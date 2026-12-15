@@ -199,7 +199,7 @@ GuildControlController
   存在性标记（`QuestView.missing` + `code/error`），**不落库、不进事件、不进 SSE**。
 - 轮次 state：`OPEN/COMPLETED/DECLINED`（`ck_guild_quest_round_state`）；
   `outcome` 只写 wire 的 `completed/declined`，未报告时为 NULL。
-- `granted_permission` v1 **不产生**：schema 只有 `requested_permission`，
+- `granted_sandbox_permission` v1 **不产生**：schema 只有 `requested_sandbox_permission`，
   查询也不返回 granted；不要为“以后”加占位列或空字段。
 - 领域事件名与 wire SSE 事件名是两套：事件表存 `QuestPublished/Appended/Resumed/Reported`，
   SSE 帧由 `EventWireMapper` 映射成 `quest.assigned/appended/resumed/reported`；

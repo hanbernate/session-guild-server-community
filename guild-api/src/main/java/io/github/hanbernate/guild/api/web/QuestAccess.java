@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  * <p>Three subjects (owner, receiving group, other authenticated nodes) and
  * three actions (read, write, complete). The nine-character form is
  * {@code rwxr-x---}; {@link #mode()} returns {@code 750}. This is independent
- * of the sandbox preset ({@code permission}) that constrains what the
+ * of the sandbox preset ({@code sandboxPermission}) that constrains what the
  * contractor may execute.</p>
  */
 @Schema(description = "Quest ACL: owner/group/other x read/write/complete")

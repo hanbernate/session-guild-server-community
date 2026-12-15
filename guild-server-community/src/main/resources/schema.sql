@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS guild_quest (
     title                 VARCHAR(500),
     quest_text            CLOB          NOT NULL,
     quest_value           BIGINT        NOT NULL DEFAULT 0,
-    requested_permission  VARCHAR(64),
+    requested_sandbox_permission  VARCHAR(64),
     status                VARCHAR(16)   NOT NULL,
     round_no              INTEGER       NOT NULL DEFAULT 1,
     request_hash          VARCHAR(64)   NOT NULL,

@@ -249,7 +249,7 @@ nonce 或密钥内容。可能的 `error` 文案：
   "questValue": 1000,
   "group": "render-team",
   "access": { "owner": "rwx", "group": "r-x", "other": "---" },
-  "permission": "workspace-write",
+  "sandboxPermission": "workspace-write",
   "client": {
     "nodeId": "hub-dev",
     "nodeName": "开发机",
@@ -288,7 +288,7 @@ nonce 或密钥内容。可能的 `error` 文案：
   `duplicate: true`，内容不同则是另一条新委托。因为 `questId` 由服务端生成，调用方
   无法用它做重试去重，重试要保证请求内容一致。
 - 响应不复述请求里已有的内容：`title`、`workspace`、`files`、`group`、`access`、
-  `permission` 都是入参，不在 `data` 里重复。`data` 只给服务端生成的 `questId` 和
+  `sandboxPermission` 都是入参，不在 `data` 里重复。`data` 只给服务端生成的 `questId` 和
   调用方无法得知的事实（`duplicate`、`notes`、`relay`）。
   解析后的有效 group / ACL 用 `POST /quests` 的 `Quest.group`、`Quest.access` 读。
 - `client` 是原始委托人：节点、会话和展示信息。server 用认证后的 principal 填
@@ -309,7 +309,7 @@ nonce 或密钥内容。可能的 `error` 文案：
   - `write`：追加/steer；不允许改写已发布正文；
   - `complete`：领取/执行/提交完成或拒绝报告。
   默认 `750`：owner `rwx`，group `r-x`，other `---`。owner 由认证 principal 决定，不能自报。
-- `permission` 是目标机器的 sandbox preset，不是任务 ACL；两者独立。
+- `sandboxPermission` 是目标机器的 sandbox preset，不是任务 ACL；两者独立。
 - 带 `files` 时，调用方先把字节 `POST /blobs` 到 server；任务事件只带 digest/name/bytes，
   Hub 在转发前把字节推给目标节点。任一 digest 缺失返回 `409 blob-missing`。
 - Hub 扩展字段 `relay` 可忽略；插件不会因为它改变行为。
@@ -414,7 +414,7 @@ X-Guild-File-Name: frame.exr
 | 事件名 | 方向 | 何时 | data |
 |---|---|---|---|
 | `ready` | Hub → 订阅方 | 连接建立后立即 | `ReadyEvent`：`node`、`description` |
-| `quest.assigned` | Hub → 受托方 | 有人向本节点发布了委托 | `TaskAssignedEvent`：questId、workspace、quest、group、access、permission、client、guild、files |
+| `quest.assigned` | Hub → 受托方 | 有人向本节点发布了委托 | `TaskAssignedEvent`：questId、workspace、quest、group、access、sandboxPermission、client、guild、files |
 | `quest.appended` | Hub → 受托方 | 追加投递或开新一轮 | `TaskAppendedEvent`：questId、message、round、files |
 | `quest.resumed` | Hub → 受托方 | 唤醒/恢复受托会话 | `TaskResumedEvent`：questId |
 | `blob.uploaded` | Hub → 受托方 | 有附件可用 | `BlobUploadedEvent`：digest、name、bytes |

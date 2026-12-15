@@ -66,7 +66,7 @@ SSE 事件名与关键字段（名字只能加，不能替换）：
 | 事件 | data 关键字段 |
 |---|---|
 | `ready` | `node{id,name}`、`description` |
-| `quest.assigned` | `questId`、`workspace`、`quest`、`group`、`access`、`permission`、`client`、`guild`、`files` |
+| `quest.assigned` | `questId`、`workspace`、`quest`、`group`、`access`、`sandboxPermission`、`client`、`guild`、`files` |
 | `quest.appended` | `questId`、`message`、`round`、`files` |
 | `quest.resumed` | `questId` |
 | `blob.uploaded` | `digest`、`name`、`bytes` |

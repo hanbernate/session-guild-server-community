@@ -135,8 +135,8 @@ ACL 受众组。组本身不含执行节点池语义；`guild_quest.group_id` �
 | `access_mode` | 任务 ACL，9 字符 `rwxr-x---`，默认 `rwxr-x---`（750） |
 | `title` | 展示标题 |
 | `quest_text` | 需求正文，原样保存，用于重试与审计 |
-| `requested_permission` | 发起端请求的 preset，可为空 |
-| `granted_permission` | 目标节点实际授予的 preset，可为空 |
+| `requested_sandbox_permission` | 发起端请求的 preset，可为空 |
+| `granted_sandbox_permission` | 目标节点实际授予的 preset，可为空 |
 | `status` | 内部状态机，见下 |
 | `round_no` | 当前轮次，从 1 开始 |
 | `request_hash` | Hub 计算的幂等哈希（十六进制 SHA-256） |

@@ -800,7 +800,7 @@ components:
           pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
         access:
           $ref: "#/components/schemas/QuestAccess"
-        permission:
+        sandboxPermission:
           type: string
           description: Requested preset hint. The target node's policy decides the grant.
         client:
@@ -824,7 +824,7 @@ components:
       required: [questId]
       description: |
         Never repeats what the caller sent. Title, workspace, files, group,
-        access and permission are request inputs; what remains is issued by the
+        access and sandboxPermission are request inputs; what remains is issued by the
         server (quest id, contractor session) or is information the caller could
         not know (duplicate flag, notes, relay). Effective group and ACL are
         readable from `POST /quests`.
@@ -1114,7 +1114,7 @@ components:
           description: Effective receiving group.
         access:
           $ref: "#/components/schemas/QuestAccess"
-        permission:
+        sandboxPermission:
           type: string
           description: Requested preset hint; the receiver decides the grant.
         client:

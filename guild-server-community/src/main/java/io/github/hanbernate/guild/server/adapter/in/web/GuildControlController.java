@@ -383,7 +383,7 @@ public class GuildControlController implements GuildControlApi {
                 request.getQuestValue() == null ? 0 : request.getQuestValue(),
                 request.getGroup(),
                 toAcl(request.getAccess()),
-                request.getPermission(),
+                request.getSandboxPermission(),
                 toClient(request, caller),
                 toFileRefs(request.getFiles()));
     }

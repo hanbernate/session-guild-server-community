@@ -111,7 +111,7 @@ owner  group  other
 - `w`：追加/steer；不能改写已发布正文；
 - `x`：领取/执行/提交完成或拒绝报告。
 
-默认 `750`。`access` 与目标机器的 `permission`（sandbox preset）是两套独立概念。
+默认 `750`。`access` 与目标机器的 `sandboxPermission`（sandbox preset）是两套独立概念。
 server 在每个端点按主体和动作校验；`other` 默认无权限，避免任务泄露。
 
 ## 3. 请求链路
@@ -159,7 +159,7 @@ sequenceDiagram
         H->>B: POST /blobs（若有文件）
         H-->>B: quest.assigned（Hub 生成的 questId + client + guild）
         alt 目标接受
-            B-->>H: accepted / permission
+            B-->>H: accepted / sandboxPermission
             H->>H: UPDATE quest(status=IN_PROGRESS)
             H-->>A: 201（响应带 questId）
         else 目标不可达/拒绝
@@ -180,9 +180,9 @@ sequenceDiagram
   原始委托人存入 `client_json`，Hub 信息存入 `guild_json`，由 Hub 的 ACL 负责 origin
   维度的策略。**client 的节点身份来自认证 principal，不信任请求体里的
   `client.nodeId`**；请求体的该字段只作为展示名提示。
-- `requestHash` 由 Hub 计算，覆盖 workspace、quest 正文、title、permission、
+- `requestHash` 由 Hub 计算，覆盖 workspace、quest 正文、title、sandboxPermission、
   client node id 和 files 描述符。目标节点也做自己的幂等校验。
-- 目标节点返回的 `permission` 是目标策略裁定后的结果，Hub 原样回传；Hub 不放大权限。
+- 目标节点返回的 `sandboxPermission` 是目标策略裁定后的结果，Hub 原样回传；Hub 不放大权限。
 - 文件必须先上传到 Hub（`POST /blobs`），Hub 在转发 publish 前把字节推到目标节点。
   目标节点校验 blob 存在后才创建会话，避免“会话建了但文件缺失”。
 
@@ -388,8 +388,8 @@ guild-server-community
 - **Nonce**：落 `guild_nonce` 表，主键冲突即重放；按 `expires_at` 清理。数据库写失败
   时 fail closed（500），不允许“为了可用性跳过防重放”。
 - **出站**：server 不主动调用插件；任务通过插件已建立的 SSE 下发，插件信任这条连接。
-- **权限**：Hub 不裁定执行权限。它只做两件事：把 `permission` 原样转发；把目标节点
-  返回的 `granted_permission` 记录并回传。目标节点的 preset 目录、sandbox、approval
+- **权限**：Hub 不裁定执行权限。它只做两件事：把 `sandboxPermission` 原样转发；把目标节点
+  返回的 `granted_sandbox_permission` 记录并回传。目标节点的 preset 目录、sandbox、approval
   仍然生效。
 - **ACL**（后续切片）：`origin × target × workspace` 允许表；默认“注册节点之间允许”，
   企业版替换为租户/角色策略。ACL 只收窄，不放大目标节点权限。

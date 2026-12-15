@@ -10,7 +10,7 @@ import java.util.List;
  * Response of {@code POST /quests}. Payload is {@link Data}.
  *
  * <p>Nothing here repeats the request: title, workspace, files, group, access
- * and permission are caller inputs. What remains is issued by the server
+ * and sandboxPermission are caller inputs. What remains is issued by the server
  * ({@code questId}, the contractor session) or is information the caller could
  * not know (duplicate replay flag, notes and relay metadata). Effective group
  * and ACL are readable from {@code POST /quests}.</p>

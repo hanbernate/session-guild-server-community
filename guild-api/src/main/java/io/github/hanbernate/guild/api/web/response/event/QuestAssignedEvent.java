@@ -46,7 +46,7 @@ public class QuestAssignedEvent implements GuildEvent {
     private QuestAccess access;
 
     @Schema(description = "Requested preset hint; the receiver decides the grant")
-    private String permission;
+    private String sandboxPermission;
 
     @Schema(description = "Original delegator")
     private Client client;
@@ -134,12 +134,12 @@ public class QuestAssignedEvent implements GuildEvent {
         this.access = access;
     }
 
-    public String getPermission() {
-        return permission;
+    public String getSandboxPermission() {
+        return sandboxPermission;
     }
 
-    public void setPermission(String permission) {
-        this.permission = GuildIds.blankToNull(permission);
+    public void setSandboxPermission(String sandboxPermission) {
+        this.sandboxPermission = GuildIds.blankToNull(sandboxPermission);
     }
 
     public Client getClient() {

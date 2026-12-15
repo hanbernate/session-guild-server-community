@@ -55,7 +55,7 @@ public sealed interface GuildStreamEvent
             long questValue,
             String groupId,
             QuestAcl access,
-            String permission,
+            String sandboxPermission,
             QuestClient client,
             HubInfo guild,
             List<FileRef> files

@@ -35,7 +35,7 @@ public class PublishQuestRequest {
     private QuestAccess access = QuestAccess.default750();
 
     @Schema(description = "Sandbox preset hint; the target node decides the execution grant")
-    private String permission;
+    private String sandboxPermission;
 
     @Schema(description = "Original delegator information")
     private Client client;
@@ -102,12 +102,12 @@ public class PublishQuestRequest {
         this.access = access == null ? QuestAccess.default750() : access;
     }
 
-    public String getPermission() {
-        return permission;
+    public String getSandboxPermission() {
+        return sandboxPermission;
     }
 
-    public void setPermission(String permission) {
-        this.permission = GuildIds.blankToNull(permission);
+    public void setSandboxPermission(String sandboxPermission) {
+        this.sandboxPermission = GuildIds.blankToNull(sandboxPermission);
     }
 
     public Client getClient() {

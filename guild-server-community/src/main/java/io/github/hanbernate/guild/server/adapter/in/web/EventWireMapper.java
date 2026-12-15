@@ -59,7 +59,7 @@ public class EventWireMapper {
         assigned.setQuestValue(event.questValue());
         assigned.setGroup(event.groupId());
         assigned.setAccess(toAccess(event.access()));
-        assigned.setPermission(event.permission());
+        assigned.setSandboxPermission(event.sandboxPermission());
         assigned.setClient(toClient(event.client()));
         assigned.setGuild(toGuild(event.guild()));
         assigned.setFiles(toDescriptors(event.files()));
