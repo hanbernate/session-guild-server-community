@@ -46,12 +46,12 @@ management:
 guild:
   data-dir: ${GUILD_DATA_DIR:./build/guild-data}
 
-  # Identity of the hub itself. It has no protocol private key: it only
+  # Identity of the Guild Server itself. It has no protocol private key: it only
   # verifies node signatures and never calls a node back.
   node:
     id: ${GUILD_NODE_ID:guild-hub}
     name: ${GUILD_NODE_NAME:社区公会}
-    description: ${GUILD_NODE_DESCRIPTION:Community guild hub}
+    description: ${GUILD_NODE_DESCRIPTION:Community Guild Server}
 
   control:
     path: /guild-remote/v1

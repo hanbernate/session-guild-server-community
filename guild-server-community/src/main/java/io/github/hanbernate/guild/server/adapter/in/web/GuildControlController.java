@@ -8,10 +8,10 @@ import io.github.hanbernate.guild.server.domain.model.BlobDownload;
 import io.github.hanbernate.guild.server.domain.model.BlobRef;
 import io.github.hanbernate.guild.server.domain.model.FileRef;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
-import io.github.hanbernate.guild.server.domain.model.QuestAcl;
-import io.github.hanbernate.guild.server.domain.model.QuestClient;
-import io.github.hanbernate.guild.api.model.QuestOutcome;
-import io.github.hanbernate.guild.server.application.orchestrator.AppendQuestCommand;
+import io.github.hanbernate.guild.server.domain.model.CommissionAcl;
+import io.github.hanbernate.guild.server.domain.model.CommissionClient;
+import io.github.hanbernate.guild.api.model.CommissionOutcome;
+import io.github.hanbernate.guild.server.application.orchestrator.AppendCommissionCommand;
 import io.github.hanbernate.guild.server.application.orchestrator.AvailableNodesQuery;
 import io.github.hanbernate.guild.server.application.orchestrator.AvailableNodesResult;
 import io.github.hanbernate.guild.server.application.orchestrator.BlobDownloadQuery;
@@ -20,47 +20,48 @@ import io.github.hanbernate.guild.server.application.orchestrator.EventStreamQue
 import io.github.hanbernate.guild.server.application.orchestrator.GuildBlobOrchestrator;
 import io.github.hanbernate.guild.server.application.orchestrator.GuildEventOrchestrator;
 import io.github.hanbernate.guild.server.application.orchestrator.GuildNodeOrchestrator;
-import io.github.hanbernate.guild.server.application.orchestrator.GuildQuestCommandOrchestrator;
-import io.github.hanbernate.guild.server.application.orchestrator.GuildQuestQueryOrchestrator;
+import io.github.hanbernate.guild.server.application.orchestrator.GuildCommissionCommandOrchestrator;
+import io.github.hanbernate.guild.server.application.orchestrator.GuildCommissionQueryOrchestrator;
 import io.github.hanbernate.guild.server.application.orchestrator.GuildWorkspaceOrchestrator;
 import io.github.hanbernate.guild.server.application.orchestrator.NodeView;
-import io.github.hanbernate.guild.server.application.orchestrator.PublishQuestCommand;
-import io.github.hanbernate.guild.server.application.orchestrator.PublishQuestResult;
-import io.github.hanbernate.guild.server.application.orchestrator.QuestAclView;
-import io.github.hanbernate.guild.server.application.orchestrator.QuestArtifactView;
-import io.github.hanbernate.guild.server.application.orchestrator.QuestFileView;
-import io.github.hanbernate.guild.server.application.orchestrator.QuestQuery;
-import io.github.hanbernate.guild.server.application.orchestrator.QuestQueryResult;
-import io.github.hanbernate.guild.server.application.orchestrator.QuestView;
+import io.github.hanbernate.guild.server.application.orchestrator.PublishCommissionCommand;
+import io.github.hanbernate.guild.server.application.orchestrator.PublishCommissionResult;
+import io.github.hanbernate.guild.server.application.orchestrator.CommissionAclView;
+import io.github.hanbernate.guild.server.application.orchestrator.CommissionArtifactView;
+import io.github.hanbernate.guild.server.application.orchestrator.CommissionFileView;
+import io.github.hanbernate.guild.server.application.orchestrator.CommissionQuery;
+import io.github.hanbernate.guild.server.application.orchestrator.CommissionQueryResult;
+import io.github.hanbernate.guild.server.application.orchestrator.CommissionView;
 import io.github.hanbernate.guild.server.application.orchestrator.RegisterWorkspacesCommand;
-import io.github.hanbernate.guild.server.application.orchestrator.ReportQuestCommand;
-import io.github.hanbernate.guild.server.application.orchestrator.ResumeQuestCommand;
-import io.github.hanbernate.guild.server.application.orchestrator.ResumeQuestResult;
+import io.github.hanbernate.guild.server.application.orchestrator.ReportCommissionCommand;
+import io.github.hanbernate.guild.server.application.orchestrator.ResumeCommissionCommand;
+import io.github.hanbernate.guild.server.application.orchestrator.ResumeCommissionResult;
 import io.github.hanbernate.guild.server.application.orchestrator.WorkspaceRegistration;
 import io.github.hanbernate.guild.server.application.orchestrator.WorkspaceRegistrationResult;
 import io.github.hanbernate.guild.server.application.orchestrator.WorkspaceView;
 import io.github.hanbernate.guild.server.application.orchestrator.event.GuildStreamEvent;
 import io.github.hanbernate.guild.api.web.FileDescriptor;
 import io.github.hanbernate.guild.api.web.GuildControlApi;
-import io.github.hanbernate.guild.api.web.QuestAccess;
-import io.github.hanbernate.guild.api.web.request.AppendQuestRequest;
+import io.github.hanbernate.guild.api.web.CommissionAccess;
+import io.github.hanbernate.guild.api.web.request.AppendCommissionRequest;
 import io.github.hanbernate.guild.api.web.request.AvailableNodesRequest;
-import io.github.hanbernate.guild.api.web.request.PublishQuestRequest;
-import io.github.hanbernate.guild.api.web.request.QuestsQueryRequest;
-import io.github.hanbernate.guild.api.web.request.ReportQuestRequest;
-import io.github.hanbernate.guild.api.web.request.ResumeQuestRequest;
+import io.github.hanbernate.guild.api.web.request.PublishCommissionRequest;
+import io.github.hanbernate.guild.api.web.request.CommissionsQueryRequest;
+import io.github.hanbernate.guild.api.web.request.ReportCommissionRequest;
+import io.github.hanbernate.guild.api.web.request.ResumeCommissionRequest;
 import io.github.hanbernate.guild.api.web.request.WorkspaceRegistrationRequest;
 import io.github.hanbernate.guild.api.web.response.Artifact;
 import io.github.hanbernate.guild.api.web.response.AvailableNode;
 import io.github.hanbernate.guild.api.web.response.AvailableNodesResponse;
 import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
+import io.github.hanbernate.guild.api.web.response.CommissionResponse;
 import io.github.hanbernate.guild.api.web.response.ErrorResponse;
 import io.github.hanbernate.guild.api.web.response.HttpResponse;
-import io.github.hanbernate.guild.api.web.response.PublishQuestResponse;
-import io.github.hanbernate.guild.api.web.response.Quest;
-import io.github.hanbernate.guild.api.web.response.QuestsQueryResponse;
+import io.github.hanbernate.guild.api.web.response.PublishCommissionResponse;
+import io.github.hanbernate.guild.api.web.response.Commission;
+import io.github.hanbernate.guild.api.web.response.CommissionsQueryResponse;
 import io.github.hanbernate.guild.api.web.response.RelayInfo;
-import io.github.hanbernate.guild.api.web.response.ResumeQuestResponse;
+import io.github.hanbernate.guild.api.web.response.ResumeCommissionResponse;
 import io.github.hanbernate.guild.api.web.response.Workspace;
 import io.github.hanbernate.guild.api.web.response.WorkspaceRegistrationResponse;
 import io.github.hanbernate.guild.api.web.response.event.GuildEvent;
@@ -95,8 +96,8 @@ import java.util.Map;
 public class GuildControlController implements GuildControlApi {
 
     private final GuildNodeOrchestrator nodes;
-    private final GuildQuestCommandOrchestrator questCommands;
-    private final GuildQuestQueryOrchestrator questQueries;
+    private final GuildCommissionCommandOrchestrator commissionCommands;
+    private final GuildCommissionQueryOrchestrator commissionQueries;
     private final GuildWorkspaceOrchestrator workspaces;
     private final GuildBlobOrchestrator blobs;
     private final GuildEventOrchestrator events;
@@ -104,16 +105,16 @@ public class GuildControlController implements GuildControlApi {
 
     public GuildControlController(
             GuildNodeOrchestrator nodes,
-            GuildQuestCommandOrchestrator questCommands,
-            GuildQuestQueryOrchestrator questQueries,
+            GuildCommissionCommandOrchestrator commissionCommands,
+            GuildCommissionQueryOrchestrator commissionQueries,
             GuildWorkspaceOrchestrator workspaces,
             GuildBlobOrchestrator blobs,
             GuildEventOrchestrator events,
             EventWireMapper eventMapper
     ) {
         this.nodes = nodes;
-        this.questCommands = questCommands;
-        this.questQueries = questQueries;
+        this.commissionCommands = commissionCommands;
+        this.commissionQueries = commissionQueries;
         this.workspaces = workspaces;
         this.blobs = blobs;
         this.events = events;
@@ -140,62 +141,90 @@ public class GuildControlController implements GuildControlApi {
     }
 
     @Override
-    public Mono<ResponseEntity<PublishQuestResponse>> publishQuest(
-            PublishQuestRequest request, GuildPrincipal caller) {
-        return questCommands.publish(
+    public Mono<ResponseEntity<PublishCommissionResponse>> publishCommission(
+            PublishCommissionRequest request, GuildPrincipal caller) {
+        return commissionCommands.publish(
                         Mono.justOrEmpty(request).map(value -> toCommand(value, caller)),
                         Mono.just(caller))
                 .map(result -> {
                     boolean replay = result.duplicate();
                     return ResponseEntity.status(replay ? HttpStatus.OK : HttpStatus.CREATED)
-                            .body(new PublishQuestResponse(toData(result)));
+                            .body(new PublishCommissionResponse(toData(result)));
                 });
     }
 
     @Override
-    public Mono<QuestsQueryResponse> queryQuests(
-            QuestsQueryRequest request, GuildPrincipal caller) {
-        QuestQuery query = new QuestQuery(
-                request == null ? List.of() : request.getQuestIds(),
+    public Mono<CommissionsQueryResponse> queryCommissions(
+            CommissionsQueryRequest request, GuildPrincipal caller) {
+        CommissionQuery query = new CommissionQuery(
+                request == null ? List.of() : request.getCommissionIds(),
                 request == null ? null : request.getBom());
-        return questQueries.query(Mono.just(query), Mono.just(caller))
-                .map(result -> new QuestsQueryResponse(toData(result)))
+        return commissionQueries.query(Mono.just(query), Mono.just(caller))
+                .map(result -> new CommissionsQueryResponse(toData(result)))
                 .subscribeOn(Schedulers.boundedElastic());
     }
 
     @Override
-    public Mono<HttpResponse<Map<String, Object>>> appendQuest(
-            String questId, AppendQuestRequest request, GuildPrincipal caller) {
-        AppendQuestCommand command = request == null ? null : new AppendQuestCommand(
-                questId,
+    public Mono<CommissionResponse> getCommission(
+            String commissionId, String commissionSessionId, GuildPrincipal caller) {
+        GuildIds.requireCommissionId(commissionId);
+        if (commissionSessionId != null && !commissionSessionId.isBlank()) {
+            GuildIds.requireNonBlank(commissionSessionId, "commissionSessionId");
+        }
+        CommissionQuery query = new CommissionQuery(List.of(commissionId), null);
+        return commissionQueries.query(Mono.just(query), Mono.just(caller))
+                .map(result -> {
+                    List<Commission> items = result.getCommissions().stream()
+                            .map(this::toCommission)
+                            .toList();
+                    Commission item = items.isEmpty()
+                            ? Commission.missing(commissionId, GuildErrorCode.NOT_FOUND.wireCode(),
+                                    "commission " + commissionId + " is not known on this Guild Server")
+                            : items.get(0);
+                    if ("missing".equals(item.getStatus())) {
+                        throw new GuildException(GuildErrorCode.NOT_FOUND,
+                                item.getError() == null
+                                        ? "commission " + commissionId + " is not readable by this caller"
+                                        : item.getError());
+                    }
+                    return new CommissionResponse(item);
+                })
+                .subscribeOn(Schedulers.boundedElastic());
+    }
+
+    @Override
+    public Mono<HttpResponse<Map<String, Object>>> appendCommission(
+            String commissionId, AppendCommissionRequest request, GuildPrincipal caller) {
+        AppendCommissionCommand command = request == null ? null : new AppendCommissionCommand(
+                commissionId,
                 request.getMessage(),
                 round(request.getRound()),
                 toFileRefs(request.getFiles()));
-        return questCommands.append(Mono.justOrEmpty(command), Mono.just(caller))
+        return commissionCommands.append(Mono.justOrEmpty(command), Mono.just(caller))
                 .thenReturn(HttpResponse.of(Map.of()));
     }
 
     @Override
-    public Mono<ResumeQuestResponse> resumeQuest(
-            String questId, ResumeQuestRequest request, GuildPrincipal caller) {
-        return questCommands.resume(
-                        Mono.just(new ResumeQuestCommand(questId)),
+    public Mono<ResumeCommissionResponse> resumeCommission(
+            String commissionId, ResumeCommissionRequest request, GuildPrincipal caller) {
+        return commissionCommands.resume(
+                        Mono.just(new ResumeCommissionCommand(commissionId)),
                         Mono.just(caller))
-                .map(result -> new ResumeQuestResponse(toData(result)));
+                .map(result -> new ResumeCommissionResponse(toData(result)));
     }
 
     @Override
-    public Mono<HttpResponse<Map<String, Object>>> reportQuest(
-            String questId, ReportQuestRequest request, GuildPrincipal caller) {
-        ReportQuestCommand command = request == null ? null : new ReportQuestCommand(
-                questId,
+    public Mono<HttpResponse<Map<String, Object>>> reportCommission(
+            String commissionId, ReportCommissionRequest request, GuildPrincipal caller) {
+        ReportCommissionCommand command = request == null ? null : new ReportCommissionCommand(
+                commissionId,
                 round(request.getRound()),
-                QuestOutcome.fromWire(request.getStatus()),
+                CommissionOutcome.fromWire(request.getStatus()),
                 request.getSummary(),
                 toArtifactRefs(request.getArtifacts()),
                 toFileRefs(request.getFiles()),
                 Boolean.TRUE.equals(request.getTruncated()));
-        return questCommands.report(Mono.justOrEmpty(command), Mono.just(caller))
+        return commissionCommands.report(Mono.justOrEmpty(command), Mono.just(caller))
                 .thenReturn(HttpResponse.of(Map.of()));
     }
 
@@ -221,11 +250,11 @@ public class GuildControlController implements GuildControlApi {
 
     @Override
     public Mono<ResponseEntity<Flux<DataBuffer>>> downloadBlob(
-            String questId, String digest, GuildPrincipal caller) {
-        GuildIds.requireQuestId(questId);
+            String commissionId, String digest, GuildPrincipal caller) {
+        GuildIds.requireCommissionId(commissionId);
         GuildIds.requireDigest(digest);
         return blobs.download(
-                        Mono.just(new BlobDownloadQuery(questId, digest)),
+                        Mono.just(new BlobDownloadQuery(commissionId, digest)),
                         Mono.just(caller))
                 .map(this::downloadResponse);
     }
@@ -258,9 +287,9 @@ public class GuildControlController implements GuildControlApi {
                 result.nodes().stream().map(this::toNode).toList());
     }
 
-    private QuestsQueryResponse.Data toData(QuestQueryResult result) {
-        return new QuestsQueryResponse.Data(
-                result.getQuests().stream().map(this::toQuest).toList());
+    private CommissionsQueryResponse.Data toData(CommissionQueryResult result) {
+        return new CommissionsQueryResponse.Data(
+                result.getCommissions().stream().map(this::toCommission).toList());
     }
 
     private AvailableNode toNode(NodeView view) {
@@ -277,30 +306,30 @@ public class GuildControlController implements GuildControlApi {
         return Workspace.of(view.key().nodeId(), view.key().remoteId(), view.title());
     }
 
-    private Quest toQuest(QuestView view) {
+    private Commission toCommission(CommissionView view) {
         if (Boolean.TRUE.equals(view.getMissing())) {
-            return Quest.missing(view.getQuestId(), view.getCode(), view.getError());
+            return Commission.missing(view.getCommissionId(), view.getCode(), view.getError());
         }
-        Quest quest = new Quest();
-        quest.setQuestId(view.getQuestId());
+        Commission commission = new Commission();
+        commission.setCommissionId(view.getCommissionId());
         if (view.getStatus() != null) {
-            quest.setStatus(view.getStatus().wireValue());
+            commission.setStatus(view.getStatus().wireValue());
         }
         if (view.getRound() != null) {
-            quest.setRound(view.getRound());
+            commission.setRound(view.getRound());
         }
-        quest.setSummary(view.getSummary());
+        commission.setSummary(view.getSummary());
         if (view.getOutcome() != null) {
-            quest.setOutcome(view.getOutcome().wireValue());
+            commission.setOutcome(view.getOutcome().wireValue());
         }
-        quest.setArtifacts(view.getArtifacts() == null
+        commission.setArtifacts(view.getArtifacts() == null
                 ? List.of()
                 : view.getArtifacts().stream().map(this::toArtifact).toList());
-        quest.setFiles(view.getFiles() == null
+        commission.setFiles(view.getFiles() == null
                 ? List.of()
                 : view.getFiles().stream().map(this::toDescriptor).toList());
-        quest.setTitle(view.getTitle());
-        quest.setGroup(view.getGroupId());
+        commission.setTitle(view.getTitle());
+        commission.setGroup(view.getGroupId());
         if (view.getAccess() != null
                 && view.getAccess().getOwner() != null
                 && view.getAccess().getGroup() != null
@@ -308,13 +337,13 @@ public class GuildControlController implements GuildControlApi {
             // A partial ACL selection cannot be represented by the wire bean,
             // whose bits are all required; omit the object instead of inventing
             // the unselected bits.
-            quest.setAccess(toAccess(view.getAccess()));
+            commission.setAccess(toAccess(view.getAccess()));
         }
-        quest.setCheckedAt(view.getCheckedAt());
-        return quest;
+        commission.setCheckedAt(view.getCheckedAt());
+        return commission;
     }
 
-    private Artifact toArtifact(QuestArtifactView view) {
+    private Artifact toArtifact(CommissionArtifactView view) {
         Artifact artifact = new Artifact();
         if (view.getPath() != null) {
             artifact.setPath(view.getPath());
@@ -326,7 +355,7 @@ public class GuildControlController implements GuildControlApi {
         return artifact;
     }
 
-    private FileDescriptor toDescriptor(QuestFileView view) {
+    private FileDescriptor toDescriptor(CommissionFileView view) {
         FileDescriptor descriptor = new FileDescriptor();
         if (view.getDigest() != null) {
             descriptor.setDigest(view.getDigest());
@@ -338,9 +367,9 @@ public class GuildControlController implements GuildControlApi {
         return descriptor;
     }
 
-    private PublishQuestResponse.Data toData(PublishQuestResult result) {
-        PublishQuestResponse.Data data = new PublishQuestResponse.Data();
-        data.setQuestId(result.questId());
+    private PublishCommissionResponse.Data toData(PublishCommissionResult result) {
+        PublishCommissionResponse.Data data = new PublishCommissionResponse.Data();
+        data.setCommissionId(result.commissionId());
         data.setDuplicate(result.duplicate());
         data.setNotes(result.notes());
         RelayInfo relay = new RelayInfo();
@@ -350,8 +379,8 @@ public class GuildControlController implements GuildControlApi {
         return data;
     }
 
-    private ResumeQuestResponse.Data toData(ResumeQuestResult result) {
-        ResumeQuestResponse.Data data = new ResumeQuestResponse.Data();
+    private ResumeCommissionResponse.Data toData(ResumeCommissionResult result) {
+        ResumeCommissionResponse.Data data = new ResumeCommissionResponse.Data();
         data.setRestored(result.restored());
         data.setDelivered(result.delivered());
         return data;
@@ -375,12 +404,12 @@ public class GuildControlController implements GuildControlApi {
         return new RegisterWorkspacesCommand(entries);
     }
 
-    private PublishQuestCommand toCommand(PublishQuestRequest request, GuildPrincipal caller) {
-        return new PublishQuestCommand(
+    private PublishCommissionCommand toCommand(PublishCommissionRequest request, GuildPrincipal caller) {
+        return new PublishCommissionCommand(
                 GuildIds.parseWorkspaceId(request.getWorkspace()),
                 request.getTitle(),
-                request.getQuest(),
-                request.getQuestValue() == null ? 0 : request.getQuestValue(),
+                request.getCommission(),
+                request.getCommissionValue() == null ? 0 : request.getCommissionValue(),
                 request.getGroup(),
                 toAcl(request.getAccess()),
                 request.getSandboxPermission(),
@@ -388,9 +417,9 @@ public class GuildControlController implements GuildControlApi {
                 toFileRefs(request.getFiles()));
     }
 
-    private QuestClient toClient(PublishQuestRequest request, GuildPrincipal caller) {
+    private CommissionClient toClient(PublishCommissionRequest request, GuildPrincipal caller) {
         var client = request.getClient();
-        return new QuestClient(
+        return new CommissionClient(
                 caller.nodeId(),
                 client == null ? caller.nodeName() : client.getNodeName(),
                 client == null ? null : client.getDescription(),
@@ -398,15 +427,15 @@ public class GuildControlController implements GuildControlApi {
                 client == null ? null : client.getTitle());
     }
 
-    private static QuestAcl toAcl(QuestAccess access) {
+    private static CommissionAcl toAcl(CommissionAccess access) {
         if (access == null) {
-            return QuestAcl.default750();
+            return CommissionAcl.default750();
         }
-        return new QuestAcl(access.getOwner(), access.getGroup(), access.getOther());
+        return new CommissionAcl(access.getOwner(), access.getGroup(), access.getOther());
     }
 
-    private static QuestAccess toAccess(QuestAclView acl) {
-        QuestAccess access = new QuestAccess();
+    private static CommissionAccess toAccess(CommissionAclView acl) {
+        CommissionAccess access = new CommissionAccess();
         access.setOwner(acl.getOwner());
         access.setGroup(acl.getGroup());
         access.setOther(acl.getOther());

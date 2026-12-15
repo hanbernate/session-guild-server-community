@@ -4,7 +4,7 @@ import io.github.hanbernate.guild.api.GuildIds;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * One workspace a node exposes to the hub.
+ * One workspace a node exposes to the Guild Server.
  *
  * <p>The shape mirrors the plugin's own {@code GET /workspaces} response:
  * {@code id} is the workspace id inside that node, {@code title} is display

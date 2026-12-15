@@ -5,7 +5,7 @@ import io.github.hanbernate.guild.api.error.GuildException;
 import io.github.hanbernate.guild.server.domain.model.BlobDownload;
 import io.github.hanbernate.guild.server.domain.model.BlobRef;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
-import io.github.hanbernate.guild.server.application.orchestrator.AppendQuestCommand;
+import io.github.hanbernate.guild.server.application.orchestrator.AppendCommissionCommand;
 import io.github.hanbernate.guild.server.application.orchestrator.AvailableNodesQuery;
 import io.github.hanbernate.guild.server.application.orchestrator.AvailableNodesResult;
 import io.github.hanbernate.guild.server.application.orchestrator.BlobDownloadQuery;
@@ -14,14 +14,14 @@ import io.github.hanbernate.guild.server.application.orchestrator.EventStreamQue
 import io.github.hanbernate.guild.server.application.orchestrator.GuildBlobOrchestrator;
 import io.github.hanbernate.guild.server.application.orchestrator.GuildEventOrchestrator;
 import io.github.hanbernate.guild.server.application.orchestrator.GuildNodeOrchestrator;
-import io.github.hanbernate.guild.server.application.orchestrator.GuildQuestCommandOrchestrator;
+import io.github.hanbernate.guild.server.application.orchestrator.GuildCommissionCommandOrchestrator;
 import io.github.hanbernate.guild.server.application.orchestrator.GuildWorkspaceOrchestrator;
-import io.github.hanbernate.guild.server.application.orchestrator.PublishQuestCommand;
-import io.github.hanbernate.guild.server.application.orchestrator.PublishQuestResult;
+import io.github.hanbernate.guild.server.application.orchestrator.PublishCommissionCommand;
+import io.github.hanbernate.guild.server.application.orchestrator.PublishCommissionResult;
 import io.github.hanbernate.guild.server.application.orchestrator.RegisterWorkspacesCommand;
-import io.github.hanbernate.guild.server.application.orchestrator.ReportQuestCommand;
-import io.github.hanbernate.guild.server.application.orchestrator.ResumeQuestCommand;
-import io.github.hanbernate.guild.server.application.orchestrator.ResumeQuestResult;
+import io.github.hanbernate.guild.server.application.orchestrator.ReportCommissionCommand;
+import io.github.hanbernate.guild.server.application.orchestrator.ResumeCommissionCommand;
+import io.github.hanbernate.guild.server.application.orchestrator.ResumeCommissionResult;
 import io.github.hanbernate.guild.server.application.orchestrator.WorkspaceRegistrationResult;
 import io.github.hanbernate.guild.server.application.orchestrator.event.GuildStreamEvent;
 import org.springframework.core.io.buffer.DataBuffer;
@@ -39,7 +39,7 @@ import reactor.core.publisher.Mono;
 @Component
 public class CommunityGuildOrchestrator implements
         GuildNodeOrchestrator,
-        GuildQuestCommandOrchestrator,
+        GuildCommissionCommandOrchestrator,
         GuildWorkspaceOrchestrator,
         GuildBlobOrchestrator,
         GuildEventOrchestrator {
@@ -60,27 +60,27 @@ public class CommunityGuildOrchestrator implements
     }
 
     @Override
-    public Mono<PublishQuestResult> publish(
-            Mono<PublishQuestCommand> command, Mono<GuildPrincipal> caller) {
-        return notImplemented("publishQuest");
+    public Mono<PublishCommissionResult> publish(
+            Mono<PublishCommissionCommand> command, Mono<GuildPrincipal> caller) {
+        return notImplemented("publishCommission");
     }
 
     @Override
     public Mono<Void> append(
-            Mono<AppendQuestCommand> command, Mono<GuildPrincipal> caller) {
-        return notImplemented("appendQuest");
+            Mono<AppendCommissionCommand> command, Mono<GuildPrincipal> caller) {
+        return notImplemented("appendCommission");
     }
 
     @Override
     public Mono<Void> report(
-            Mono<ReportQuestCommand> command, Mono<GuildPrincipal> caller) {
-        return notImplemented("reportQuest");
+            Mono<ReportCommissionCommand> command, Mono<GuildPrincipal> caller) {
+        return notImplemented("reportCommission");
     }
 
     @Override
-    public Mono<ResumeQuestResult> resume(
-            Mono<ResumeQuestCommand> command, Mono<GuildPrincipal> caller) {
-        return notImplemented("resumeQuest");
+    public Mono<ResumeCommissionResult> resume(
+            Mono<ResumeCommissionCommand> command, Mono<GuildPrincipal> caller) {
+        return notImplemented("resumeCommission");
     }
 
     @Override

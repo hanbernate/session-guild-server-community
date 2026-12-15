@@ -1,12 +1,12 @@
 # 线协议 v1
 
 > **v1.1 增补（实现中）**：新增 `POST /workspaces`（节点上报工作区）与
-> `GET /quests/{questId}/blobs/{digest}`（按 `FileDescriptor` 拉取附件）；
-> `POST /quests/{questId}/report` 可携带 `files` 描述符；`publish` 的 201 表示
+> `GET /commissions/{commissionId}/blobs/{digest}`（按 `FileDescriptor` 拉取附件）；
+> `POST /commissions/{commissionId}/report` 可携带 `files` 描述符；`publish` 的 201 表示
 > “已到达 guild 并入队”，不表示目标已建会话。文本走 SSE，附件字节走拉取。
 > 已实现的查询切片见 [query-slice.md](query-slice.md)。
 
-Hub 对插件暴露的协议与 `dsh-session-guild` 的远端控制路由一致。规范的可机读版本是
+Guild Server 对插件暴露的协议与 `dsh-session-guild` 的远端控制路由一致。规范的可机读版本是
 [`guild-api/src/main/resources/openapi/guild-control-v1.yaml`](../guild-api/src/main/resources/openapi/guild-control-v1.yaml)；
 本文解释语义、安全规则和兼容约束。
 
@@ -47,8 +47,8 @@ Hub 对插件暴露的协议与 `dsh-session-guild` 的远端控制路由一致�
 
 ## 2. 认证：Ed25519 / RSA 请求签名
 
-Hub 的社区版接受 Ed25519 和 RSA 两种节点密钥。插件侧配置 `control.auth: ed25519` 或
-`rsa`，Hub 侧为每个节点登记 SPKI 公钥。签名算法由登记公钥决定，不出现在鉴权串里，
+Guild Server 的社区版接受 Ed25519 和 RSA 两种节点密钥。插件侧配置 `control.auth: ed25519` 或
+`rsa`，Guild Server 侧为每个节点登记 SPKI 公钥。签名算法由登记公钥决定，不出现在鉴权串里，
 所以 v1 的 header 形状对两种密钥完全一致。没有共享 token，也没有把 secret 放进委托正文。
 
 ### 2.1 请求头
@@ -74,7 +74,7 @@ Hub 的社区版接受 Ed25519 和 RSA 两种节点密钥。插件侧配置 `con
 `X-Guild-Node` 找到登记的公钥，比较 `fingerprint`、检查时间窗和 nonce，再验签。
 
 算法映射固定为：`Ed25519` 公钥用 Ed25519 验签，`RSA` 公钥用 SHA256withRSA
-（RSASSA-PKCS1-v1_5 + SHA-256）验签。Hub 只按登记公钥选算法，不接受调用方自报算法，
+（RSASSA-PKCS1-v1_5 + SHA-256）验签。Guild Server 只按登记公钥选算法，不接受调用方自报算法，
 避免降级到弱算法。`fingerprint` 仍是公钥 SPKI DER 的 SHA-256，与算法无关。
 
 ### 2.2 Canonical text
@@ -84,7 +84,7 @@ Hub 的社区版接受 Ed25519 和 RSA 两种节点密钥。插件侧配置 `con
 ```text
 v1
 <METHOD，大写>
-<path + query，例如 /guild-remote/v1/quests?x=1>
+<path + query，例如 /guild-remote/v1/commissions?x=1>
 <timestamp>
 <nonce>
 <base64url(sha256(raw body bytes))>
@@ -95,10 +95,10 @@ v1
 - body 是**原始字节**，不是重新序列化后的 JSON；GET 的 body 为空字符串，其哈希是
   空串的 SHA-256（`47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU`）。
 - **`POST /blobs` 是例外**：插件在开始流式上传前就算好签名，签的是空 body 的哈希，
-  不是文件字节。Hub 必须按空 body 验签，再独立校验大小和 SHA-256。
+  不是文件字节。Guild Server 必须按空 body 验签，再独立校验大小和 SHA-256。
 - path 包含前缀和查询串，不包含 scheme/host。
 - 时间戳来自 `X-Guild-Auth`，允许 ±300 秒；超出返回 401 并指出 timestamp。
-- nonce 来自 `X-Guild-Auth`，在 TTL 内只能成功使用一次；Hub 用 `guild_nonce` 主键做原子防重放。
+- nonce 来自 `X-Guild-Auth`，在 TTL 内只能成功使用一次；Guild Server 用 `guild_nonce` 主键做原子防重放。
 - 签名只覆盖身份与完整性，不加密 body。
 
 ### 2.3 没有公开端点
@@ -128,11 +128,12 @@ nonce 或密钥内容。可能的 `error` 文案：
 | 方法 | 路径 | 作用 | 成功状态 |
 |---|---|---|---|
 | POST | `/availableNodes` | jsonbom 查询可用节点 + 嵌套工作区 | 200 |
-| POST | `/quests` | jsonbom 查询委托 | 200 |
-| POST | `/quests/publish` | 发布委托并下发 | 201 / 200（幂等） |
-| POST | `/quests/{questId}/append` | 追加/开新一轮 | 200 |
-| POST | `/quests/{questId}/resume` | 唤醒/恢复受托会话 | 200 |
-| POST | `/quests/{questId}/report` | 受托方回报一轮（上行） | 200 |
+| POST | `/commissions` | jsonbom 查询委托 | 200 |
+| GET | `/commissions/{commissionId}` | 读取单条委托（`?commissionSessionId=` 仅为直连方言的 wire 兼容参数，Guild Server 接受并忽略） | 200 |
+| POST | `/commissions/publish` | 发布委托并下发 | 201 / 200（幂等） |
+| POST | `/commissions/{commissionId}/append` | 追加/开新一轮 | 200 |
+| POST | `/commissions/{commissionId}/resume` | 唤醒/恢复 commissionSession | 200 |
+| POST | `/commissions/{commissionId}/report` | questAgent 回报一轮（上行） | 200 |
 | GET | `/events` | SSE 下行流（双方共用） | 200 |
 | POST | `/blobs` | 上传文件字节 | 201 |
 
@@ -192,16 +193,16 @@ nonce 或密钥内容。可能的 `error` 文案：
 - workspace 只有 `id` 和 `title`；`remoteId` 已去掉，worker 内部 id 从 `id` 里拆出。
 - `workspaces[].id` 是路由键 `nodeId/remoteId`，publish 时原样使用。
 
-### 4.2 `POST /quests`
+### 4.2 `POST /commissions`
 
 按 id 批量读取委托；请求体只有 id 列表和 `bom`：
 
 ```json
 {
-  "questIds": ["q-1a2b3c4d"],
+  "commissionIds": ["q-1a2b3c4d"],
   "bom": {
-    "quests": {
-      "questId": "",
+    "commissions": {
+      "commissionId": "",
       "status": "",
       "summary": "",
       "artifacts": {
@@ -219,9 +220,9 @@ nonce 或密钥内容。可能的 `error` 文案：
 {
   "code": "",
   "data": {
-    "quests": [
+    "commissions": [
       {
-        "questId": "q-1a2b3c4d",
+        "commissionId": "q-1a2b3c4d",
         "status": "in_progress",
         "summary": "……"
       }
@@ -232,12 +233,12 @@ nonce 或密钥内容。可能的 `error` 文案：
 
 - 只返回当前认证节点作为 origin 的委托。
 - 只按 id 查询：没有 `status`、`workspace`、`round`、`limit` 这些筛选或分页字段。
-- `questIds` 必填，最多 200；空列表返回空结果，不返回全量。
+- `commissionIds` 必填，最多 200；空列表返回空结果，不返回全量。
 - 只有 `bom` 里出现的字段会被填充；不需要的字段返回 `null`/缺省。
-- `data.quests[]` 的元素是独立的 `Quest` 对象；查询委托只走这一个端点，
+- `data.commissions[]` 的元素是独立的 `Commission` 对象；查询委托只走这一个端点，
   没有单条读取接口，按需返回靠 jsonbom。
 
-### 4.3 `POST /quests/publish`
+### 4.3 `POST /commissions/publish`
 
 发布请求：
 
@@ -245,8 +246,8 @@ nonce 或密钥内容。可能的 `error` 文案：
 {
   "workspace": "winbox/6b0e6f0e-…",
   "title": "补一版渲染脚本",
-  "quest": "……需求正文（含回报纪律）……",
-  "questValue": 1000,
+  "commission": "……需求正文（含回报纪律）……",
+  "commissionValue": 1000,
   "group": "render-team",
   "access": { "owner": "rwx", "group": "r-x", "other": "---" },
   "sandboxPermission": "workspace-write",
@@ -269,9 +270,9 @@ nonce 或密钥内容。可能的 `error` 文案：
 {
   "code": "",
   "data": {
-    "questId": "q-1a2b3c4d",
+    "commissionId": "q-1a2b3c4d",
     "duplicate": false,
-    "notes": ["受托会话位于远端节点「渲染机」……"],
+    "notes": ["commissionSession 位于远端节点「渲染机」……"],
     "relay": {
       "originNodeId": "hub-dev",
       "targetNodeId": "winbox"
@@ -282,25 +283,25 @@ nonce 或密钥内容。可能的 `error` 文案：
 
 规则：
 
-- `questId` 由 Hub 生成并在响应里返回，调用方不要自己生成；后续 `append` / `resume` /
+- `commissionId` 由 Guild Server 生成并在响应里返回，调用方不要自己生成；后续 `append` / `resume` /
   查询都用它。它在 `origin_node_id` 范围内唯一。
 - 幂等键是 `origin_node_id` + 请求内容哈希：同 origin 同哈希返回第一次的结果并置
-  `duplicate: true`，内容不同则是另一条新委托。因为 `questId` 由服务端生成，调用方
+  `duplicate: true`，内容不同则是另一条新委托。因为 `commissionId` 由服务端生成，调用方
   无法用它做重试去重，重试要保证请求内容一致。
 - 响应不复述请求里已有的内容：`title`、`workspace`、`files`、`group`、`access`、
-  `sandboxPermission` 都是入参，不在 `data` 里重复。`data` 只给服务端生成的 `questId` 和
+  `sandboxPermission` 都是入参，不在 `data` 里重复。`data` 只给服务端生成的 `commissionId` 和
   调用方无法得知的事实（`duplicate`、`notes`、`relay`）。
-  解析后的有效 group / ACL 用 `POST /quests` 的 `Quest.group`、`Quest.access` 读。
-- `client` 是原始委托人：节点、会话和展示信息。server 用认证后的 principal 填
+  解析后的有效 group / ACL 用 `POST /commissions` 的 `Commission.group`、`Commission.access` 读。
+- `client` 是原始 questClient：节点、会话和展示信息。server 用认证后的 principal 填
   `client.nodeId`，请求体里的该字段只作为展示提示，不能用来冒用别的节点。
-- `guild` 不再出现在请求参数里：`guild` 是 guild-server（Hub）本身，由 Hub 在转发时
+- `guild` 不再出现在请求参数里：`guild` 是 guild-server（Guild Server）本身，由 Guild Server 在转发时
   用自己的节点身份填入，客户端无法指定。
-- 原始委托人由 `client_json`、guild 信息由 `guild_json` 负责，后者只由 Hub 写入。
-- Hub 不存任何产物，也不提供下载：目标节点把报告产物写在双方约定的位置（见 4.6），
-  Hub 只把位置字符串随报告回传。
-- `quest` 正文自己包含回报纪律（review/unattended 之类的文字）；协议不再有 `mode`
+- 原始 questClient 由 `client_json`、guild 信息由 `guild_json` 负责，后者只由 Guild Server 写入。
+- Guild Server 不存任何产物，也不提供下载：目标节点把报告产物写在双方约定的位置（见 4.6），
+  Guild Server 只把位置字符串随报告回传。
+- `commission` 正文自己包含回报纪律（review/unattended 之类的文字）；协议不再有 `mode`
   字段，也没有 `selection`。调用方要把“完成后先给谁确认/是否立即回报”写进需求正文。
-- `questValue` 是委托价值：可省略的非负整数，缺省为 `0`，负数返回 `400`。
+- `commissionValue` 是委托价值：可省略的非负整数，缺省为 `0`，负数返回 `400`。
 - `group` 是 ACL 受众，可省略；省略时用 owner（发布者）所属的主 group。`workspace` 仍是执行目标；
   group 不是 worker 池，不会改变“一个任务一个目标节点”。响应里的 `group` 是解析后的有效 group。
   如果 owner 没有主 group 或归属有歧义，发布返回 400/403，要求显式指定 group。
@@ -311,32 +312,32 @@ nonce 或密钥内容。可能的 `error` 文案：
   默认 `750`：owner `rwx`，group `r-x`，other `---`。owner 由认证 principal 决定，不能自报。
 - `sandboxPermission` 是目标机器的 sandbox preset，不是任务 ACL；两者独立。
 - 带 `files` 时，调用方先把字节 `POST /blobs` 到 server；任务事件只带 digest/name/bytes，
-  Hub 在转发前把字节推给目标节点。任一 digest 缺失返回 `409 blob-missing`。
-- Hub 扩展字段 `relay` 可忽略；插件不会因为它改变行为。
+  Guild Server 在转发前把字节推给目标节点。任一 digest 缺失返回 `409 blob-missing`。
+- Guild Server 扩展字段 `relay` 可忽略；插件不会因为它改变行为。
 
 ### 4.4 append / resume
 
 ```json
 // append
 { "message": "继续，把第 3 版也渲出来", "round": 2, "files": [] }
-// resume（body 可以为空，questId 由路径给出）
+// resume（body 可以为空，commissionId 由路径给出）
 {}
 ```
 
 - `append` 的响应就是统一信封，`data` 是空对象 `{}`：请求里已经带上了调用方知道的
   全部信息（`round` 等），接收方不再复述。成功与否看 `code`。
-- 协议里没有受托会话的 `sessionId`：`questId` 是唯一标识，接收方用它在自己的台账里
+- 协议里没有 commissionSession 的 `sessionId`：`commissionId` 是唯一标识，接收方用它在自己的台账里
   定位会话。调用方既不能指定、也不需要知道目标会话 id。
-- `append` 的 `round` 缺省为 1，Hub 取 `max(当前轮, 请求轮)`。
+- `append` 的 `round` 缺省为 1，Guild Server 取 `max(当前轮, 请求轮)`。
 - `resume` 的响应 `data` 只给调用方无法得知的两件事：`restored`（是否把归档会话恢复）
-  和 `delivered`（唤醒消息是否投递），不回显 `questId`。
+  和 `delivered`（唤醒消息是否投递），不回显 `commissionId`。
 
 没有 cancel 端点：插件不提供取消委托的能力，委托只以 `completed` / `declined` 结束。
-要停止一个委托，由受托会话里的人直接操作那台机器。
+要停止一个委托，由 commissionSession 里的人直接操作那台机器。
 
-### 4.5 `POST /quests/{questId}/report`
+### 4.5 `POST /commissions/{commissionId}/report`
 
-受托节点回报一轮，是接收方的**上行**半边：
+questAgent 节点回报一轮，是接收方的**上行**半边：
 
 ```json
 {
@@ -349,10 +350,10 @@ nonce 或密钥内容。可能的 `error` 文案：
 ```
 
 - `status` 只能是 `completed` / `declined`，与插件的两种回报一致。
-- 不带 `sessionId`：受托方就是会话持有者，Hub 用 `questId` 定位。
-- 产物只给位置（`artifacts`），Hub 不存、不代理取回。
+- 不带 `sessionId`：questAgent 就是会话持有者，Guild Server 用 `commissionId` 定位。
+- 产物只给位置（`artifacts`），Guild Server 不存、不代理取回。
 - 响应是统一信封，`data` 为空对象。
-- Hub 收到后落轮次、结算委托，并向发起方发 `quest.reported`。
+- Guild Server 收到后落轮次、结算委托，并向 questClient 发 `commission.reported`。
 
 ### 4.6 `GET /events`
 
@@ -360,18 +361,18 @@ SSE 帧：
 
 ```text
 event: ready
-data: {"node":{"id":"guild-hub","name":"社区公会"},"description":"Community guild hub"}
+data: {"node":{"id":"guild-hub","name":"社区公会"},"description":"Community Guild Server"}
 
 id: 42
-event: quest.reported
-data: {"type":"quest.reported","questId":"q-1a2b3c4d","round":1,"status":"completed","outcome":"completed","summary":"……","artifacts":[...],"reportedAt":1797060000000}
+event: commission.reported
+data: {"type":"commission.reported","commissionId":"q-1a2b3c4d","round":1,"status":"completed","outcome":"completed","summary":"……","artifacts":[...],"reportedAt":1797060000000}
 
 : ping
 ```
 
-- 只推当前认证节点作为 origin 的事件；Hub 在订阅时按 `origin_node_id` 过滤。
+- 只推当前认证节点作为 origin 的事件；Guild Server 在订阅时按 `origin_node_id` 过滤。
 - `id` 是持久事件序号；客户端可带 `Last-Event-ID` 重放。现有插件不发送该头，它靠
-  status 对账；Hub 仍实现重放给未来的 Web 客户端。
+  status 对账；Guild Server 仍实现重放给未来的 Web 客户端。
 - 心跳每 15 秒一行注释；代理必须关闭缓冲（`X-Accel-Buffering: no`）。
 - 慢订阅者不阻塞报告落库；被丢弃的事件由 status/Last-Event-ID 补回。
 
@@ -393,34 +394,34 @@ X-Guild-File-Name: frame.exr
 { "code": "", "data": { "digest": "sha256:…", "bytes": 1048576 } }
 ```
 
-- digest 由 Hub 计算，客户端不能自报；签名按空 body 校验（见 2.2 的例外）。
+- digest 由 Guild Server 计算，客户端不能自报；签名按空 body 校验（见 2.2 的例外）。
 - 上传流大小超过 `max-file-bytes` 时在读取过程中终止连接并返回 413，不落半文件。
-- 存储按 `owner_node_id` 隔离，且只是**中继暂存**：Hub 在 publish/append 转发前把字节
+- 存储按 `owner_node_id` 隔离，且只是**中继暂存**：Guild Server 在 publish/append 转发前把字节
   推给目标节点，之后可以清理。
 - 单文件、单组限额由 `guild.control.max-file-bytes` / `max-files-per-set` /
   `max-file-set-bytes` 控制；超出返回 `413`。
-- **没有下载端点**：Hub 不提供 `GET /blobs/{digest}`，也不保存任何委托产物。
-- 产物交付：委托有二进制产出时，由受托方在报告里给出双方约定的位置（通常是绝对路径），
-  Hub 原样透传，不落盘、不代理取回。
+- **没有下载端点**：Guild Server 不提供 `GET /blobs/{digest}`，也不保存任何委托产物。
+- 产物交付：委托有二进制产出时，由 questAgent 在报告里给出双方约定的位置（通常是绝对路径），
+  Guild Server 原样透传，不落盘、不代理取回。
 
 ## 5. SSE 事件类型
 
 一条委托的两侧都是**上行 HTTP、下行 SSE**：
 
-- 委托方：`publish` / `append` / `resume` / `uploadBlob` / 查询走 HTTP，收 `quest.reported`。
-- 受托方：收 `quest.assigned` / `quest.appended` / `quest.resumed` / `blob.uploaded`，
-  用 `POST /quests/{questId}/report` 回报。
+- questClient：`publish` / `append` / `resume` / `uploadBlob` / 查询走 HTTP，收 `commission.reported`。
+- questAgent：收 `commission.assigned` / `commission.appended` / `commission.resumed` / `blob.uploaded`，
+  用 `POST /commissions/{commissionId}/report` 回报。
 
 | 事件名 | 方向 | 何时 | data |
 |---|---|---|---|
-| `ready` | Hub → 订阅方 | 连接建立后立即 | `ReadyEvent`：`node`、`description` |
-| `quest.assigned` | Hub → 受托方 | 有人向本节点发布了委托 | `TaskAssignedEvent`：questId、workspace、quest、group、access、sandboxPermission、client、guild、files |
-| `quest.appended` | Hub → 受托方 | 追加投递或开新一轮 | `TaskAppendedEvent`：questId、message、round、files |
-| `quest.resumed` | Hub → 受托方 | 唤醒/恢复受托会话 | `TaskResumedEvent`：questId |
-| `blob.uploaded` | Hub → 受托方 | 有附件可用 | `BlobUploadedEvent`：digest、name、bytes |
-| `quest.reported` | Hub → 委托方 | 受托方回报一轮 | `QuestReportedEvent`：questId、round、status、outcome、summary、artifacts、reportedAt |
+| `ready` | Guild Server → 订阅方 | 连接建立后立即 | `ReadyEvent`：`node`、`description` |
+| `commission.assigned` | Guild Server → questAgent | 有人向本节点发布了委托 | `CommissionAssignedEvent`：commissionId、workspace、commission、group、access、sandboxPermission、client、guild、files |
+| `commission.appended` | Guild Server → questAgent | 追加投递或开新一轮 | `CommissionAppendedEvent`：commissionId、message、round、files |
+| `commission.resumed` | Guild Server → questAgent | 唤醒/恢复 commissionSession | `CommissionResumedEvent`：commissionId |
+| `blob.uploaded` | Guild Server → questAgent | 有附件可用 | `BlobUploadedEvent`：digest、name、bytes |
+| `commission.reported` | Guild Server → questClient | questAgent 回报一轮 | `CommissionReportedEvent`：commissionId、round、status、outcome、summary、artifacts、reportedAt |
 
-- Hub 不发明新的持久事件类型；新增事件只能加，不能替换既有名字。
+- Guild Server 不发明新的持久事件类型；新增事件只能加，不能替换既有名字。
 - `id` 只用于重放，不进入 data。
 - 事件不套 `HttpResponse` 信封：`data:` 就是事件载荷本身，校验失败靠 401 断流。
 
@@ -428,18 +429,18 @@ X-Guild-File-Name: frame.exr
 
 现有插件按 **HTTP 状态** 归类（`401/403 → unauthorized`，`404 → not-found`，
 `409 → conflict`，`5xx → server`，其余 4xx → request），body 里的 `code` 用于日志和
-新客户端分支。因此 Hub 必须把语义映射到正确的状态：
+新客户端分支。因此 Guild Server 必须把语义映射到正确的状态：
 
 | HTTP | `code` 示例 | 场景 | 插件看到 |
 |---|---|---|---|
 | 400 | `request` / `workspace-not-found` | 参数缺失、workspace 无法解析 | `request` |
 | 401 | `unauthorized` | 签名、时间戳、nonce、节点未注册 | `unauthorized`（终态） |
 | 403 | `forbidden` / `files-disabled` / `over-ceiling` | ACL 拒绝、文件被禁用、请求权限超上限 | `unauthorized`（终态） |
-| 404 | `not-found` | quest 或节点不存在 | `not-found`（终态） |
+| 404 | `not-found` | commission 或节点不存在 | `not-found`（终态） |
 | 409 | `conflict` / `blob-missing` | 幂等冲突、会话归档、publish 引用的上传不存在 | `conflict`（终态） |
 | 413 | `request` | body 或文件超限 | `request` |
 | 502 | `unreachable` / `files` / `server` | 目标节点不可达、文件转发失败 | `server`（可重试） |
-| 503 | `node-offline` / `server` | 目标节点离线、Hub 正在恢复 | `server` |
+| 503 | `node-offline` / `server` | 目标节点离线、Guild Server 正在恢复 | `server` |
 | 504 | `timeout` | 目标节点超时 | `server` |
 
 失败时信封里 `code` 是上表的错误码，`data` 为 `null`。`error` 必须是人/模型可读的句子，
@@ -450,10 +451,10 @@ X-Guild-File-Name: frame.exr
 | 场景 | 结果 |
 |---|---|
 | 同 origin + 同请求哈希，已投递 | `200`，`data.duplicate:true`，不新建会话 |
-| 同 origin + 不同请求哈希 | 新委托，Hub 生成新的 `questId` |
-| 不同 origin 的同名 `questId` | 不会发生：Hub 生成 id，台账主键是 `(origin_node_id, questId)` |
+| 同 origin + 不同请求哈希 | 新委托，Guild Server 生成新的 `commissionId` |
+| 不同 origin 的同名 `commissionId` | 不会发生：Guild Server 生成 id，台账主键是 `(origin_node_id, commissionId)` |
 | 同轮重复 report | 事件唯一键丢弃；round 报告 upsert 不产生第二条 |
-| append 重试同 round | 目标节点按 requestId 幂等；Hub 轮次不重复递增 |
+| append 重试同 round | 目标节点按 requestId 幂等；Guild Server 轮次不重复递增 |
 | 文件重复 digest | 内容寻址，天然幂等 |
 
 ## 8. 配置归属
@@ -481,28 +482,28 @@ TLS 由外层 nginx/反代终止；服务端只监听内网 HTTP，不配置证�
 4. SSE 事件名和 data 形状保持；新增事件类型只能加不能替换。
 5. 协议版本升级走 `/guild-remote/v2`，v1 至少保留一个发布周期。
 6. 企业版实现同一份 `guild-api`；差异只在鉴权、存储、部署，不在 wire 形状。
-7. 文件只能进不能出：`POST /blobs` 是中继暂存，Hub 没有下载端点；委托产物靠报告里的
-   约定位置交付，Hub 不代理取回。
+7. 文件只能进不能出：`POST /blobs` 是中继暂存，Guild Server 没有下载端点；委托产物靠报告里的
+   约定位置交付，Guild Server 不代理取回。
 
 ## 10. 限额
 
 | 项 | 默认 | 超限 |
 |---|---|---|
 | JSON 请求体 | 2 MiB | 413 `request` |
-| quest 正文 | 1 MiB | 413 `request` |
+| commission 正文 | 1 MiB | 413 `request` |
 | 报告 summary | 1 MiB | 截断并追加 `…[truncated]`，事件带 `truncated: true`（旧插件忽略该字段） |
 | 单文件 | 64 MiB | 413 |
 | 单次文件数 | 100 | 400 |
 | 单次文件总量 | 256 MiB | 413 |
 | 单次按 id 查询 | 200 | 只处理前 200 条 |
 
-限额是可配的；Hub 在转发前用自己的限额预检，目标节点收到请求后仍会再次校验。
+限额是可配的；Guild Server 在转发前用自己的限额预检，目标节点收到请求后仍会再次校验。
 
 ## 11. 已知限制
 
 - 插件断开 SSE 只影响可用节点列表；已有委托保持 `in_progress`，重连后按 status 对账。
 - 插件用 Node 的 `http/https` 发签名请求，浏览器 `EventSource` 不能带自定义头；
-  Hub 的 SSE 需要 Node 客户端或反向代理注入凭据，未来可加短期查询凭据。
+  Guild Server 的 SSE 需要 Node 客户端或反向代理注入凭据，未来可加短期查询凭据。
 - 签名不加密正文；公网必须由外层反代终止 TLS。
 - 静态 token 认证不在社区版实现；需要兼容旧部署时，在反向代理层做额外鉴权不能替代
-  节点签名（Hub 要求 Ed25519 或 RSA 节点签名）。
+  节点签名（Guild Server 要求 Ed25519 或 RSA 节点签名）。

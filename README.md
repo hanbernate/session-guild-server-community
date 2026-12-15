@@ -3,37 +3,43 @@
 `dsh-session-guild` 的独立服务端社区版。它把多台 DSH 节点组织成一个公会：
 节点登记、工作区聚合、委托中继、报告回传与离线对账都在这里完成。
 
+> 术语（与 `dsh-session-guild` 插件 README 一致）：**commission** = 委托；
+> **questClient**（简称 client）= 委托方，即发起委托的会话；
+> **questAgent**（简称 agent）= 处理委托的那个 agent；
+> **commissionSession** = 承接会话，即 questAgent 工作的子会话。
+
+
 > **当前状态：0.0.x 已落地 `guild-api` 与社区版查询切片。**
 > `guild-api` 只提供插件需要的 HTTP 接口（Swagger 注解）、wire POJO、共享模型与
 > Ed25519/RSA 签名工具，**不包含控制器，也不包含 orchestrator 契约**；`guild-server-community` 自己实现
-> HTTP 适配器，并已实现 `POST /guild-remote/v1/quests`（签名认证 → 查询投影 → jsonbom 裁剪），
+> HTTP 适配器，并已实现 `POST /guild-remote/v1/commissions`（签名认证 → 查询投影 → jsonbom 裁剪），
 > 其余端点显式返回未实现。实现与分层见
 > [guild-server-community/README.md](guild-server-community/README.md)。
 
 ## 它在协议里的位置
 
-社区版是一个**中继型公会服务（Guild Hub）**，不是执行器：
+社区版是一个**中继型公会服务（Guild Server）**，不是执行器：
 
 - 委托仍然在目标 DSH 节点上创建一个普通 Session，出现在那台机器的侧栏里；
-- Hub 只负责把需求送过去、把报告带回来，并保存可对账的委托台账；
-- 现有 `dsh-session-guild` 插件把 `peers[].url` 指向 Hub 即可，不需要改插件；
-- Hub 不持有协议私钥；插件用自己的私钥签名，Hub 保存插件公钥来验签；
-- 目标节点只需信任 Hub 一个节点；按 origin 区分的接收策略由 Hub 的 ACL 承担
-  （报告文件必须落在 Hub 的 blob 命名空间，Hub 才能取回，见
+- Guild Server 只负责把需求送过去、把报告带回来，并保存可对账的委托台账；
+- 现有 `dsh-session-guild` 插件把 `peers[].url` 指向 Guild Server 即可，不需要改插件；
+- Guild Server 不持有协议私钥；插件用自己的私钥签名，Guild Server 保存插件公钥来验签；
+- 目标节点只需信任 Guild Server 一个节点；按 origin 区分的接收策略由 Guild Server 的 ACL 承担
+  （报告文件必须落在 Guild Server 的 blob 命名空间，Guild Server 才能取回，见
   [ADR-015](docs/decisions.md)）。
 
 ```mermaid
 flowchart LR
-    A["发起节点<br/>dsh-session-guild"] -->|"签名 /guild-remote/v1<br/>publish · append · status"| H["Guild Hub<br/>community"]
-    H -->|"签名转发<br/>publish · append · resume · cancel"| B["受托节点<br/>dsh-session-guild"]
-    B -.->|"SSE quest.reported"| H
-    H -.->|"SSE quest.reported"| A
+    A["questClient 节点<br/>dsh-session-guild"] -->|"签名 /guild-remote/v1<br/>publish · append · status"| H["Guild Server<br/>community"]
+    H -->|"签名转发<br/>publish · append · resume · cancel"| B["questAgent 节点<br/>dsh-session-guild"]
+    B -.->|"SSE commission.reported"| H
+    H -.->|"SSE commission.reported"| A
     H --- DB[("H2 文件<br/>节点 · 委托 · 轮次 · 事件")]
     H --- FS[("数据目录<br/>节点密钥 · 文件 blob")]
 ```
 
-为什么不是让 Hub 自己跑会话：Java 服务没有 DSH 的 Session 能力。中继是唯一能同时
-保留“普通受托会话”语义和“跨 NAT/集中发现”价值的切法。详细权衡见
+为什么不是让 Guild Server 自己跑会话：Java 服务没有 DSH 的 Session 能力。中继是唯一能同时
+保留“普通 commissionSession”语义和“跨 NAT/集中发现”价值的切法。详细权衡见
 [docs/decisions.md](docs/decisions.md)。
 
 ## 两个模块
@@ -114,6 +120,7 @@ curl -s http://127.0.0.1:8080/actuator/health | jq
 
 ## 文档
 
+- [项目规范](docs/conventions.md)：术语、模块命名、协议与接口、兼容策略、验证流程
 - [架构](docs/architecture.md)：拓扑、分层、请求链路、一致性、失败模型
 - [线协议](docs/protocol.md)：Ed25519/RSA 签名、端点、SSE、错误码、兼容规则
 - [数据模型](docs/data-model.md)：表、约束、状态机、保留策略

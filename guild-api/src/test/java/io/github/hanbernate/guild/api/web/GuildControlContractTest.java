@@ -5,20 +5,20 @@ import io.github.hanbernate.guild.api.error.GuildErrorCode;
 import io.github.hanbernate.guild.api.model.GuildEventType;
 import io.github.hanbernate.guild.api.web.response.event.GuildEvent;
 import io.github.hanbernate.guild.api.web.response.event.BlobUploadedEvent;
-import io.github.hanbernate.guild.api.web.response.event.QuestReportedEvent;
+import io.github.hanbernate.guild.api.web.response.event.CommissionReportedEvent;
 import io.github.hanbernate.guild.api.web.response.event.ReadyEvent;
-import io.github.hanbernate.guild.api.web.response.event.QuestAppendedEvent;
-import io.github.hanbernate.guild.api.web.response.event.QuestAssignedEvent;
-import io.github.hanbernate.guild.api.web.response.event.QuestResumedEvent;
+import io.github.hanbernate.guild.api.web.response.event.CommissionAppendedEvent;
+import io.github.hanbernate.guild.api.web.response.event.CommissionAssignedEvent;
+import io.github.hanbernate.guild.api.web.response.event.CommissionResumedEvent;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
-import io.github.hanbernate.guild.api.model.QuestStatus;
+import io.github.hanbernate.guild.api.model.CommissionStatus;
 import io.github.hanbernate.guild.api.model.WorkspaceKey;
-import io.github.hanbernate.guild.api.web.request.AppendQuestRequest;
+import io.github.hanbernate.guild.api.web.request.AppendCommissionRequest;
 import io.github.hanbernate.guild.api.web.request.AvailableNodesRequest;
-import io.github.hanbernate.guild.api.web.request.PublishQuestRequest;
-import io.github.hanbernate.guild.api.web.request.QuestsQueryRequest;
-import io.github.hanbernate.guild.api.web.request.ReportQuestRequest;
-import io.github.hanbernate.guild.api.web.request.ResumeQuestRequest;
+import io.github.hanbernate.guild.api.web.request.PublishCommissionRequest;
+import io.github.hanbernate.guild.api.web.request.CommissionsQueryRequest;
+import io.github.hanbernate.guild.api.web.request.ReportCommissionRequest;
+import io.github.hanbernate.guild.api.web.request.ResumeCommissionRequest;
 import io.github.hanbernate.guild.api.web.request.WorkspaceDescriptor;
 import io.github.hanbernate.guild.api.web.request.WorkspaceRegistrationRequest;
 import io.github.hanbernate.guild.api.web.response.AvailableNode;
@@ -26,10 +26,10 @@ import io.github.hanbernate.guild.api.web.response.AvailableNodesResponse;
 import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
 import io.github.hanbernate.guild.api.web.response.HttpResponse;
 import io.github.hanbernate.guild.api.web.response.NodeRef;
-import io.github.hanbernate.guild.api.web.response.PublishQuestResponse;
-import io.github.hanbernate.guild.api.web.response.Quest;
-import io.github.hanbernate.guild.api.web.response.QuestsQueryResponse;
-import io.github.hanbernate.guild.api.web.response.ResumeQuestResponse;
+import io.github.hanbernate.guild.api.web.response.PublishCommissionResponse;
+import io.github.hanbernate.guild.api.web.response.Commission;
+import io.github.hanbernate.guild.api.web.response.CommissionsQueryResponse;
+import io.github.hanbernate.guild.api.web.response.ResumeCommissionResponse;
 import io.github.hanbernate.guild.api.web.response.WorkspaceRegistrationResponse;
 import io.github.hanbernate.guild.api.web.response.Workspace;
 import io.swagger.v3.oas.annotations.Operation;
@@ -54,15 +54,15 @@ class GuildControlContractTest {
 
     @Test
     void publishRequestAppliesDefaults() {
-        PublishQuestRequest request = new PublishQuestRequest();
+        PublishCommissionRequest request = new PublishCommissionRequest();
         request.setWorkspace("winbox/6b0e6f0e");
-        request.setQuest("render the third shot");
+        request.setCommission("render the third shot");
 
-        assertEquals(0L, request.getQuestValue());
-        request.setQuestValue(null);
-        assertEquals(0L, request.getQuestValue());
-        request.setQuestValue(1000L);
-        assertEquals(1000L, request.getQuestValue());
+        assertEquals(0L, request.getCommissionValue());
+        request.setCommissionValue(null);
+        assertEquals(0L, request.getCommissionValue());
+        request.setCommissionValue(1000L);
+        assertEquals(1000L, request.getCommissionValue());
         assertNull(request.getGroup());
         request.setGroup(" ");
         assertNull(request.getGroup());
@@ -72,13 +72,13 @@ class GuildControlContractTest {
     }
 
     @Test
-    void publishRequestRejectsMalformedIdsAndEmptyQuest() {
-        PublishQuestRequest request = new PublishQuestRequest();
+    void publishRequestRejectsMalformedIdsAndEmptyCommission() {
+        PublishCommissionRequest request = new PublishCommissionRequest();
 
-        assertThrows(IllegalArgumentException.class, () -> request.setQuest(" "));
+        assertThrows(IllegalArgumentException.class, () -> request.setCommission(" "));
         assertThrows(IllegalArgumentException.class, () -> request.setWorkspace(" "));
         assertThrows(IllegalArgumentException.class, () -> request.setGroup("bad group"));
-        assertThrows(IllegalArgumentException.class, () -> request.setQuestValue(-1L));
+        assertThrows(IllegalArgumentException.class, () -> request.setCommissionValue(-1L));
 
         FileDescriptor file = new FileDescriptor();
         assertThrows(IllegalArgumentException.class, () -> file.setDigest("sha256:ABC"));
@@ -87,15 +87,15 @@ class GuildControlContractTest {
     }
 
     @Test
-    void questAccessParsesChmodModes() {
-        assertEquals("750", QuestAccess.fromMode("750").mode());
-        assertEquals("rwxr-x---", QuestAccess.fromMode("0750").symbolic());
-        assertEquals("rwxr-x---", QuestAccess.fromMode("rwxr-x---").symbolic());
-        assertTrue(QuestAccess.default750().allows("owner", 'w'));
-        assertTrue(QuestAccess.default750().allows("group", 'x'));
-        assertFalse(QuestAccess.default750().allows("group", 'w'));
-        assertFalse(QuestAccess.default750().allows("other", 'r'));
-        assertThrows(IllegalArgumentException.class, () -> QuestAccess.fromMode("888"));
+    void commissionAccessParsesChmodModes() {
+        assertEquals("750", CommissionAccess.fromMode("750").mode());
+        assertEquals("rwxr-x---", CommissionAccess.fromMode("0750").symbolic());
+        assertEquals("rwxr-x---", CommissionAccess.fromMode("rwxr-x---").symbolic());
+        assertTrue(CommissionAccess.default750().allows("owner", 'w'));
+        assertTrue(CommissionAccess.default750().allows("group", 'x'));
+        assertFalse(CommissionAccess.default750().allows("group", 'w'));
+        assertFalse(CommissionAccess.default750().allows("other", 'r'));
+        assertThrows(IllegalArgumentException.class, () -> CommissionAccess.fromMode("888"));
     }
 
     @Test
@@ -109,16 +109,16 @@ class GuildControlContractTest {
     }
 
     @Test
-    void questStatusSupportsMissingItems() {
-        Quest missing = Quest.missing("q-1", "not-found", "gone");
+    void commissionStatusSupportsMissingItems() {
+        Commission missing = Commission.missing("q-1", "not-found", "gone");
 
         assertEquals("not-found", missing.getCode());
         assertEquals("gone", missing.getError());
         assertEquals("missing", missing.getStatus());
         assertNull(missing.statusValue());
 
-        Quest completed = new Quest();
-        completed.setQuestId("q-2");
+        Commission completed = new Commission();
+        completed.setCommissionId("q-2");
         completed.setStatus("completed");
         completed.setRound(2);
         completed.setSummary("done");
@@ -126,20 +126,20 @@ class GuildControlContractTest {
         completed.setTitle("title");
         completed.setCheckedAt(1_760_000_000_000L);
 
-        assertEquals(QuestStatus.COMPLETED, completed.statusValue());
+        assertEquals(CommissionStatus.COMPLETED, completed.statusValue());
     }
 
     @Test
-    void questQueryIsBoundedByIdList() {
-        QuestsQueryRequest request = new QuestsQueryRequest();
+    void commissionQueryIsBoundedByIdList() {
+        CommissionsQueryRequest request = new CommissionsQueryRequest();
         List<String> tooMany = java.util.stream.IntStream.range(0, 201)
                 .mapToObj(i -> "q-" + i)
                 .toList();
-        assertThrows(IllegalArgumentException.class, () -> request.setQuestIds(tooMany));
-        assertTrue(request.getQuestIds().isEmpty());
-        request.setQuestIds(List.of("q-1", "q-2"));
-        assertEquals(List.of("q-1", "q-2"), request.getQuestIds());
-        assertThrows(IllegalArgumentException.class, () -> request.setQuestIds(List.of("bad id")));
+        assertThrows(IllegalArgumentException.class, () -> request.setCommissionIds(tooMany));
+        assertTrue(request.getCommissionIds().isEmpty());
+        request.setCommissionIds(List.of("q-1", "q-2"));
+        assertEquals(List.of("q-1", "q-2"), request.getCommissionIds());
+        assertThrows(IllegalArgumentException.class, () -> request.setCommissionIds(List.of("bad id")));
     }
 
     @Test
@@ -186,24 +186,24 @@ class GuildControlContractTest {
         node.setName("Hub");
         ready.setNode(node);
 
-        QuestReportedEvent reported = new QuestReportedEvent();
-        reported.setQuestId("q-1");
+        CommissionReportedEvent reported = new CommissionReportedEvent();
+        reported.setCommissionId("q-1");
         reported.setRound(1);
         reported.setStatus("completed");
         reported.setSummary("done");
 
-        QuestAssignedEvent assigned = new QuestAssignedEvent();
-        assigned.setQuestId("q-1");
+        CommissionAssignedEvent assigned = new CommissionAssignedEvent();
+        assigned.setCommissionId("q-1");
         assigned.setWorkspace("winbox/abc");
-        assigned.setQuest("do it");
+        assigned.setCommission("do it");
 
-        QuestAppendedEvent appended = new QuestAppendedEvent();
-        appended.setQuestId("q-1");
+        CommissionAppendedEvent appended = new CommissionAppendedEvent();
+        appended.setCommissionId("q-1");
         appended.setMessage("go on");
         appended.setRound(2);
 
-        QuestResumedEvent resumed = new QuestResumedEvent();
-        resumed.setQuestId("q-1");
+        CommissionResumedEvent resumed = new CommissionResumedEvent();
+        resumed.setCommissionId("q-1");
 
         BlobUploadedEvent uploaded = new BlobUploadedEvent();
         uploaded.setDigest("sha256:" + "a".repeat(64));
@@ -211,17 +211,17 @@ class GuildControlContractTest {
         uploaded.setBytes(1024);
 
         assertEquals(GuildEventType.READY.wireValue(), ready.eventName());
-        assertEquals(GuildEventType.QUEST_REPORTED.wireValue(), reported.eventName());
-        assertEquals(GuildEventType.QUEST_ASSIGNED.wireValue(), assigned.eventName());
-        assertEquals(GuildEventType.QUEST_APPENDED.wireValue(), appended.eventName());
-        assertEquals(GuildEventType.QUEST_RESUMED.wireValue(), resumed.eventName());
+        assertEquals(GuildEventType.COMMISSION_REPORTED.wireValue(), reported.eventName());
+        assertEquals(GuildEventType.COMMISSION_ASSIGNED.wireValue(), assigned.eventName());
+        assertEquals(GuildEventType.COMMISSION_APPENDED.wireValue(), appended.eventName());
+        assertEquals(GuildEventType.COMMISSION_RESUMED.wireValue(), resumed.eventName());
         assertEquals(GuildEventType.BLOB_UPLOADED.wireValue(), uploaded.eventName());
-        assertEquals("quest.assigned", assigned.getType());
+        assertEquals("commission.assigned", assigned.getType());
     }
 
     @Test
     void reportRequestAcceptsOnlyReportedOutcomes() {
-        ReportQuestRequest request = new ReportQuestRequest();
+        ReportCommissionRequest request = new ReportCommissionRequest();
         request.setRound(2);
         request.setStatus("declined");
         assertEquals(2, request.getRound());
@@ -235,10 +235,10 @@ class GuildControlContractTest {
         assertTrue(GuildControlApi.class.isAnnotationPresent(Tag.class));
         assertTrue(GuildControlApi.class.isAnnotationPresent(SecurityScheme.class));
         assertTrue(GuildControlApi.class
-                .getMethod("publishQuest", PublishQuestRequest.class, GuildPrincipal.class)
+                .getMethod("publishCommission", PublishCommissionRequest.class, GuildPrincipal.class)
                 .isAnnotationPresent(PostMapping.class));
         assertTrue(GuildControlApi.class
-                .getMethod("queryQuests", QuestsQueryRequest.class, GuildPrincipal.class)
+                .getMethod("queryCommissions", CommissionsQueryRequest.class, GuildPrincipal.class)
                 .isAnnotationPresent(PostMapping.class));
         assertTrue(GuildControlApi.class
                 .getMethod("registerWorkspaces", WorkspaceRegistrationRequest.class, GuildPrincipal.class)
@@ -246,8 +246,8 @@ class GuildControlContractTest {
         assertTrue(GuildControlApi.class
                 .getMethod("downloadBlob", String.class, String.class, GuildPrincipal.class)
                 .isAnnotationPresent(GetMapping.class));
-        assertTrue(PublishQuestRequest.class.isAnnotationPresent(Schema.class));
-        assertEquals(10, java.util.Arrays.stream(GuildControlApi.class.getMethods())
+        assertTrue(PublishCommissionRequest.class.isAnnotationPresent(Schema.class));
+        assertEquals(11, java.util.Arrays.stream(GuildControlApi.class.getMethods())
                 .filter(method -> method.isAnnotationPresent(GetMapping.class)
                         || method.isAnnotationPresent(PostMapping.class))
                 .count());

@@ -5,23 +5,23 @@ import io.swagger.v3.oas.annotations.media.Schema;
 /**
  * One SSE payload delivered over {@code GET /events}.
  *
- * <p>Uplink is HTTP and downlink is SSE, for both sides of a quest. The
+ * <p>Uplink is HTTP and downlink is SSE, for both sides of a commission. The
  * initiating node publishes, appends and resumes over HTTP and learns the
- * outcome from {@link QuestReportedEvent}; the receiving node gets
- * {@link QuestAssignedEvent}, {@link QuestAppendedEvent}, {@link QuestResumedEvent}
+ * outcome from {@link CommissionReportedEvent}; the receiving node gets
+ * {@link CommissionAssignedEvent}, {@link CommissionAppendedEvent}, {@link CommissionResumedEvent}
  * and {@link BlobUploadedEvent} over SSE and reports back over HTTP
- * ({@code POST /quests/{questId}/report}).</p>
+ * ({@code POST /commissions/{commissionId}/report}).</p>
  *
  * <p>The event name is carried separately on the wire; {@link #eventName()}
  * gives the controller the exact name to put in {@code event:}.</p>
  */
 @Schema(oneOf = {
         ReadyEvent.class,
-        QuestAssignedEvent.class,
-        QuestAppendedEvent.class,
-        QuestResumedEvent.class,
+        CommissionAssignedEvent.class,
+        CommissionAppendedEvent.class,
+        CommissionResumedEvent.class,
         BlobUploadedEvent.class,
-        QuestReportedEvent.class
+        CommissionReportedEvent.class
 })
 public interface GuildEvent {
 

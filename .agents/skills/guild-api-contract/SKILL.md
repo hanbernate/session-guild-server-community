@@ -13,9 +13,9 @@ description: guild-api 插件契约边界、wire 兼容、OpenAPI/测试同步�
 | 放 | 位置与例子 |
 |---|---|
 | HTTP 端点契约 | `guild-api/src/main/java/io/github/hanbernate/guild/api/web/GuildControlApi.java`：10 个端点的路径、方法、参数绑定、Swagger 注解、`GuildPrincipal.ATTRIBUTE` 读取 |
-| wire 请求/响应 DTO | `web/request/*`、`web/response/*`、`web/response/event/*`、`web/FileDescriptor`、`web/QuestAccess`；普通 JavaBean，不用 record |
-| 共享 model | `model/GuildPrincipal`、`model/QuestStatus`、`model/QuestOutcome`、`model/GuildEventType`、`model/WorkspaceKey` |
-| 标识与常量 | `GuildIds`（questId/nodeId/group/digest/workspaceId 语法）、`GuildProtocol`（`CONTROL_PATH=/guild-remote/v1`）、`GuildHeaders` |
+| wire 请求/响应 DTO | `web/request/*`、`web/response/*`、`web/response/event/*`、`web/FileDescriptor`、`web/CommissionAccess`；普通 JavaBean，不用 record |
+| 共享 model | `model/GuildPrincipal`、`model/CommissionStatus`、`model/CommissionOutcome`、`model/GuildEventType`、`model/WorkspaceKey` |
+| 标识与常量 | `GuildIds`（commissionId/nodeId/group/digest/workspaceId 语法）、`GuildProtocol`（`CONTROL_PATH=/guild-remote/v1`）、`GuildHeaders` |
 | 错误契约 | `error/GuildErrorCode`（wire code + HTTP 状态 + terminal）、`error/GuildException` |
 | 认证原语 | `auth/GuildAuthToken`、`auth/GuildCanonicalRequest`、`auth/GuildSignatures`（Ed25519 与 SHA256withRSA） |
 | 静态契约 | `guild-api/src/main/resources/openapi/guild-control-v1.yaml`（审阅用；运行时文档由 Swagger 注解生成） |
@@ -53,12 +53,12 @@ HTTP 状态是插件的重试分类依据，不能只靠 body 里的 `code`：
 | 400 | `request` / `workspace-not-found` / `protocol` | 参数缺失、workspace 无法解析、id 语法错 | 不重试 |
 | 401 | `unauthorized` | 缺头、签名/指纹/时间窗失败、节点未注册 | 终态 |
 | 403 | `forbidden` / `files-disabled` | ACL 拒绝、文件被禁用 | 终态 |
-| 404 | `not-found` | quest/节点/附件不存在或未关联 | 终态 |
+| 404 | `not-found` | commission/节点/附件不存在或未关联 | 终态 |
 | 409 | `conflict` / `blob-missing` | 幂等冲突、publish 引用的上传缺失 | 终态 |
 | 410 | `blob-expired` | 附件保留期已过 | 终态，不重试 |
 | 413 | `quota-exceeded` / `request` | body、单文件或单组文件超限 | 不重试 |
 | 502 | `unreachable` | 目标节点不可达、转发失败 | 可重试 |
-| 503 | `node-offline` / `files-unsupported` / `server` | 目标离线、Hub 恢复中、能力不具备 | 可重试 |
+| 503 | `node-offline` / `files-unsupported` / `server` | 目标离线、Guild Server 恢复中、能力不具备 | 可重试 |
 | 504 | `timeout` | 目标超时 | 可重试 |
 
 SSE 事件名与关键字段（名字只能加，不能替换）：
@@ -66,22 +66,22 @@ SSE 事件名与关键字段（名字只能加，不能替换）：
 | 事件 | data 关键字段 |
 |---|---|
 | `ready` | `node{id,name}`、`description` |
-| `quest.assigned` | `questId`、`workspace`、`quest`、`group`、`access`、`sandboxPermission`、`client`、`guild`、`files` |
-| `quest.appended` | `questId`、`message`、`round`、`files` |
-| `quest.resumed` | `questId` |
+| `commission.assigned` | `commissionId`、`workspace`、`commission`、`group`、`access`、`sandboxPermission`、`client`、`guild`、`files` |
+| `commission.appended` | `commissionId`、`message`、`round`、`files` |
+| `commission.resumed` | `commissionId` |
 | `blob.uploaded` | `digest`、`name`、`bytes` |
-| `quest.reported` | `questId`、`round`、`status`、`outcome`、`summary`、`artifacts`、`files`、`reportedAt`、可选 `truncated` |
+| `commission.reported` | `commissionId`、`round`、`status`、`outcome`、`summary`、`artifacts`、`files`、`reportedAt`、可选 `truncated` |
 
 端点语义要点：
 
-- `POST /quests/publish` 的 **201 = 委托已到达 guild 并入队，不表示目标已建会话**；
-  目标建会话、执行、回报都要靠后续 SSE 或 `POST /quests` 对账确认。幂等重放是 200 +
+- `POST /commissions/publish` 的 **201 = 委托已到达 guild 并入队，不表示目标已建会话**；
+  目标建会话、执行、回报都要靠后续 SSE 或 `POST /commissions` 对账确认。幂等重放是 200 +
   `data.duplicate:true`，不新建委托。
 - `POST /workspaces` 是节点**全量**上报工作区：列表里没有的会从发现结果消失，空数组表示
-  当前不暴露；`data` 是 `{count}`。旧 hub 没有该路由返回 404，插件只告警并继续。
-- 附件先 `POST /blobs`（响应 `data` 为 `{digest,bytes}`，digest 由 Hub 计算），再在
+  当前不暴露；`data` 是 `{count}`。旧 Guild Server 没有该路由返回 404，插件只告警并继续。
+- 附件先 `POST /blobs`（响应 `data` 为 `{digest,bytes}`，digest 由 Guild Server 计算），再在
   publish/append/report 的 `files:[{digest,name,bytes}]` 里引用；字节由有读权限的一方
-  `GET /quests/{questId}/blobs/{digest}` 拉取，响应带 `X-Guild-Digest`、`X-Guild-File-Name`、
+  `GET /commissions/{commissionId}/blobs/{digest}` 拉取，响应带 `X-Guild-Digest`、`X-Guild-File-Name`、
   `Content-Disposition`、`Content-Length`。
 - report 的 `files` 是附件描述符，不是产物路径；`artifacts` 只给 `path/description/exists/bytes/isDirectory`。
   文本、摘要、产物位置走 SSE，附件字节永远不走 SSE。
@@ -94,7 +94,7 @@ SSE 事件名与关键字段（名字只能加，不能替换）：
 
 1. 改 `GuildControlApi`：路径、方法、`@RequestAttribute`、Swagger 注解。新增端点必须同时加
    `@Operation`、`@SecurityRequirement` 与错误响应说明。
-2. 改 `web/request` / `web/response`：字段尽量可空；setter 里的校验用 `GuildIds`/`QuestOutcome`，
+2. 改 `web/request` / `web/response`：字段尽量可空；setter 里的校验用 `GuildIds`/`CommissionOutcome`，
    不要另写一套正则。新字段在旧插件眼里必须可忽略。
 3. 改 `openapi/guild-control-v1.yaml`：paths、schemas、responses 与 Java 注解保持同名同形；
    这是两个 edition 的审阅基准。
@@ -113,8 +113,8 @@ SSE 事件名与关键字段（名字只能加，不能替换）：
 ## 4. 改完 API 后向插件发委托（重点）
 
 **为什么发委托**：`dsh-session-guild` 是独立仓库，插件端读不到服务端工作区，服务端也不该
-伸手改插件源码；插件是否兼容只能由插件仓库自己改、自己测、自己回报。跨工作区用 guild quest
-（`guild_publish_quest`）把任务发到插件工作区，本机参考 checkout 是
+伸手改插件源码；插件是否兼容只能由插件仓库自己改、自己测、自己回报。跨工作区用 guild commission
+（`guild_publish_commission`）把任务发到插件工作区，本机参考 checkout 是
 `/home/liumenghan/dsh-workspace-guild/0.0.x`。
 
 委托必须**自包含**，至少写清：
@@ -126,29 +126,29 @@ SSE 事件名与关键字段（名字只能加，不能替换）：
 4. 请求/响应 JSON：完整示例，含 `{code,error,traceId,data}` 信封与字段类型；不要只说“参考服务端”。
 5. 错误码：可能出现的 HTTP 状态 + `code`，以及哪些该重试、哪些终态。
 6. SSE：事件名、`data` 字段、`id`/`Last-Event-ID` 语义；文本/摘要走 SSE、字节走拉取。
-7. 兼容与降级：旧 hub 缺路由时返回什么、插件应告警还是失败；未知字段/未知事件如何忽略。
+7. 兼容与降级：旧 Guild Server 缺路由时返回什么、插件应告警还是失败；未知字段/未知事件如何忽略。
 8. 测试要求：按插件仓库现有 `node --test` 入口覆盖请求构造、信封解包、错误分类、事件处理；
    在报告里给出实际命令与结果。
-9. 验收标准：可观察的行为，例如“收到 `quest.reported.files` 后能拉取并校验 SHA-256”。
+9. 验收标准：可观察的行为，例如“收到 `commission.reported.files` 后能拉取并校验 SHA-256”。
 
 委托里明确写：**不要改服务端仓库**；契约以服务端指定 commit 的 `GuildControlApi` + OpenAPI 为准；
 插件只依赖 wire，不引用任何 Java 类。
 
 要求插件回报：commit hash、测试命令与结果、改动文件清单、未决问题/需要服务端确认的点。
-服务端契约变化（例如 `QuestReportedEvent.files` 从无到有）必须同步通知插件：字段形状、
+服务端契约变化（例如 `CommissionReportedEvent.files` 从无到有）必须同步通知插件：字段形状、
 下载端点、鉴权与 410 语义都要写进委托，不能假设插件会自己发现。
 
 ## 5. 插件兼容性检查
 
 - guildServer 模式是**单向**的：插件主动发 HTTP/SSE，服务端不反向调用插件；服务端要传达的
   信息只能走 SSE，不能设计“服务端回调插件”的端点。
-- `publish` 返回 201 后不要假设目标已建会话；插件用 `POST /quests` 对账、用 SSE 收事件。
-- 附件字节只走 `GET /quests/{questId}/blobs/{digest}`；`blob.uploaded` 只是通知，不是下载指令。
+- `publish` 返回 201 后不要假设目标已建会话；插件用 `POST /commissions` 对账、用 SSE 收事件。
+- 附件字节只走 `GET /commissions/{commissionId}/blobs/{digest}`；`blob.uploaded` 只是通知，不是下载指令。
   401/403/404/410 不重试，5xx/超时按退避重试。
-- 工作区上报是 `ready` 后的全量快照（上限 500）；旧 hub 返回 404 时插件告警并继续对账。
+- 工作区上报是 `ready` 后的全量快照（上限 500）；旧 Guild Server 返回 404 时插件告警并继续对账。
 - `files` 与 `artifacts` 不能混：`files` 是可拉取的附件描述符，`artifacts` 是产出机器上的位置。
 - 插件按 HTTP 状态分类，未知 `code` 按 `request`；未知事件/字段必须能忽略。
-- wire 上没有受托会话 `sessionId`：`questId` 是唯一标识，`client.sessionId` 只是发起方展示信息。
+- wire 上没有 commissionSession `sessionId`：`commissionId` 是唯一标识，`client.sessionId` 只是 questClient 展示信息。
 - 没有 cancel：不要新增取消端点，也不要让插件依赖取消语义。
 
 ## 6. 反模式
@@ -160,7 +160,7 @@ SSE 事件名与关键字段（名字只能加，不能替换）：
 | 用 wire DTO 做 orchestrator 参数/返回 | 传输层污染应用层，jsonbom/信封渗进用例 | orchestrator 只收 `Mono<Command>`/`Mono<Query>`，只返结果对象 |
 | 改已有字段类型、删字段、改语义 | 旧插件解析失败或行为改变 | 只加可选字段；破坏性变更走 `/v2` |
 | 给枚举/错误码改含义或复用旧 code | 插件按旧语义重试/终态，事故放大 | 新增 code，保留旧映射 |
-| 把 `artifacts` 当字节传输 | SSE 膨胀、Hub 存产物、超时 | 字节走 blob 上传 + 按 quest 拉取 |
+| 把 `artifacts` 当字节传输 | SSE 膨胀、Guild Server 存产物、超时 | 字节走 blob 上传 + 按 commission 拉取 |
 | 让插件读服务端源码/引用 Java 类 | 插件与 edition 耦合，无法独立发布 | 只依赖 wire + OpenAPI，委托里写全形状 |
 | 服务端反向调用插件 | 破坏 NAT/单向信任模型，插件无入站路由 | 所有下行信息走插件主动建立的 SSE |
 | 用 200 + 错误 `code` 掩盖失败 | 插件按状态判重试，错误被当成成功 | 语义映射到 4xx/5xx，body 里再给 `code` |
@@ -177,15 +177,16 @@ cd /home/liumenghan/guild-server-community/0.0.x
 # 社区版控制器映射、信封、201/200、下载头、SSE
 ./gradlew :guild-server-community:test
 
-# OpenAPI 能解析，且路由集合与 GuildControlApi 一致（当前 10 个）
+# OpenAPI 能解析，且路由集合与 GuildControlApi 一致（当前 11 个）
 python3 - <<'PY'
 import yaml
 doc = yaml.safe_load(open('guild-api/src/main/resources/openapi/guild-control-v1.yaml', encoding='utf-8'))
 expected = {
-    '/availableNodes', '/workspaces', '/quests/publish', '/quests',
-    '/quests/{questId}/append', '/quests/{questId}/resume',
-    '/quests/{questId}/report', '/events', '/blobs',
-    '/quests/{questId}/blobs/{digest}',
+    '/availableNodes', '/workspaces', '/commissions/publish', '/commissions',
+    '/commissions/{commissionId}',
+    '/commissions/{commissionId}/append', '/commissions/{commissionId}/resume',
+    '/commissions/{commissionId}/report', '/events', '/blobs',
+    '/commissions/{commissionId}/blobs/{digest}',
 }
 assert doc['openapi'].startswith('3.'), doc['openapi']
 assert set(doc['paths']) == expected, set(doc['paths']) ^ expected
@@ -194,6 +195,6 @@ PY
 ```
 
 注意：`docs/protocol.md`、`docs/decisions.md`（ADR-018）以及 OpenAPI 顶部 `blobs` tag 的
-描述里仍有“Hub 不提供下载端点”的历史文字；当前实现已由
-`GET /quests/{questId}/blobs/{digest}` 取代。以 `GuildControlApi` 和 OpenAPI 的
+描述里仍有“Guild Server 不提供下载端点”的历史文字；当前实现已由
+`GET /commissions/{commissionId}/blobs/{digest}` 取代。以 `GuildControlApi` 和 OpenAPI 的
 `paths`/`schemas` 为准，不要把历史段落抄进新契约。

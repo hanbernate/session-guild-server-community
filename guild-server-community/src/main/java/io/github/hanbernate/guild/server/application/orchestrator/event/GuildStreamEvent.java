@@ -5,9 +5,9 @@ import io.github.hanbernate.guild.server.domain.model.ArtifactRef;
 import io.github.hanbernate.guild.server.domain.model.FileRef;
 import io.github.hanbernate.guild.api.model.GuildEventType;
 import io.github.hanbernate.guild.server.domain.model.HubInfo;
-import io.github.hanbernate.guild.server.domain.model.QuestAcl;
-import io.github.hanbernate.guild.server.domain.model.QuestClient;
-import io.github.hanbernate.guild.api.model.QuestOutcome;
+import io.github.hanbernate.guild.server.domain.model.CommissionAcl;
+import io.github.hanbernate.guild.server.domain.model.CommissionClient;
+import io.github.hanbernate.guild.api.model.CommissionOutcome;
 import io.github.hanbernate.guild.api.model.WorkspaceKey;
 
 import java.util.List;
@@ -21,11 +21,11 @@ import java.util.List;
  */
 public sealed interface GuildStreamEvent
         permits GuildStreamEvent.Ready,
-                GuildStreamEvent.QuestAssigned,
-                GuildStreamEvent.QuestAppended,
-                GuildStreamEvent.QuestResumed,
+                GuildStreamEvent.CommissionAssigned,
+                GuildStreamEvent.CommissionAppended,
+                GuildStreamEvent.CommissionResumed,
                 GuildStreamEvent.BlobUploaded,
-                GuildStreamEvent.QuestReported {
+                GuildStreamEvent.CommissionReported {
 
     String eventName();
 
@@ -47,48 +47,48 @@ public sealed interface GuildStreamEvent
         }
     }
 
-    record QuestAssigned(
-            String questId,
+    record CommissionAssigned(
+            String commissionId,
             WorkspaceKey workspace,
             String title,
-            String quest,
-            long questValue,
+            String commission,
+            long commissionValue,
             String groupId,
-            QuestAcl access,
+            CommissionAcl access,
             String sandboxPermission,
-            QuestClient client,
+            CommissionClient client,
             HubInfo guild,
             List<FileRef> files
     ) implements GuildStreamEvent {
 
-        public QuestAssigned {
-            questId = GuildIds.requireQuestId(questId);
+        public CommissionAssigned {
+            commissionId = GuildIds.requireCommissionId(commissionId);
             if (workspace == null) {
                 throw new IllegalArgumentException("workspace is required");
             }
-            quest = GuildIds.requireNonBlank(quest, "quest");
-            if (questValue < 0) {
-                throw new IllegalArgumentException("questValue must be >= 0");
+            commission = GuildIds.requireNonBlank(commission, "commission");
+            if (commissionValue < 0) {
+                throw new IllegalArgumentException("commissionValue must be >= 0");
             }
-            access = access == null ? QuestAcl.default750() : access;
+            access = access == null ? CommissionAcl.default750() : access;
             files = files == null ? List.of() : List.copyOf(files);
         }
 
         @Override
         public String eventName() {
-            return GuildEventType.QUEST_ASSIGNED.wireValue();
+            return GuildEventType.COMMISSION_ASSIGNED.wireValue();
         }
     }
 
-    record QuestAppended(
-            String questId,
+    record CommissionAppended(
+            String commissionId,
             String message,
             int round,
             List<FileRef> files
     ) implements GuildStreamEvent {
 
-        public QuestAppended {
-            questId = GuildIds.requireQuestId(questId);
+        public CommissionAppended {
+            commissionId = GuildIds.requireCommissionId(commissionId);
             message = GuildIds.requireNonBlank(message, "message");
             if (round < 1) {
                 throw new IllegalArgumentException("round must be positive");
@@ -98,19 +98,19 @@ public sealed interface GuildStreamEvent
 
         @Override
         public String eventName() {
-            return GuildEventType.QUEST_APPENDED.wireValue();
+            return GuildEventType.COMMISSION_APPENDED.wireValue();
         }
     }
 
-    record QuestResumed(String questId) implements GuildStreamEvent {
+    record CommissionResumed(String commissionId) implements GuildStreamEvent {
 
-        public QuestResumed {
-            questId = GuildIds.requireQuestId(questId);
+        public CommissionResumed {
+            commissionId = GuildIds.requireCommissionId(commissionId);
         }
 
         @Override
         public String eventName() {
-            return GuildEventType.QUEST_RESUMED.wireValue();
+            return GuildEventType.COMMISSION_RESUMED.wireValue();
         }
     }
 
@@ -130,10 +130,10 @@ public sealed interface GuildStreamEvent
         }
     }
 
-    record QuestReported(
-            String questId,
+    record CommissionReported(
+            String commissionId,
             int round,
-            QuestOutcome outcome,
+            CommissionOutcome outcome,
             String summary,
             List<ArtifactRef> artifacts,
             List<FileRef> files,
@@ -141,8 +141,8 @@ public sealed interface GuildStreamEvent
             boolean truncated
     ) implements GuildStreamEvent {
 
-        public QuestReported {
-            questId = GuildIds.requireQuestId(questId);
+        public CommissionReported {
+            commissionId = GuildIds.requireCommissionId(commissionId);
             if (round < 1) {
                 throw new IllegalArgumentException("round must be positive");
             }
@@ -156,7 +156,7 @@ public sealed interface GuildStreamEvent
 
         @Override
         public String eventName() {
-            return GuildEventType.QUEST_REPORTED.wireValue();
+            return GuildEventType.COMMISSION_REPORTED.wireValue();
         }
     }
 }

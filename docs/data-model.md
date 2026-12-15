@@ -2,8 +2,8 @@
 
 > **实现状态提示（2026-12）**：基线 DDL 已改为
 > [`schema.sql`](../guild-server-community/src/main/resources/schema.sql)，不是 R2DBC 迁移器：
-> `guild_quest` 以 `quest_id` 为主键；新增 `guild_quest_event`（含 downlink 列）、
-> `guild_quest_snapshot`、`guild_quest_message`、`guild_quest_attachment`；
+> `guild_commission` 以 `commission_id` 为主键；新增 `guild_commission_event`（含 downlink 列）、
+> `guild_commission_snapshot`、`guild_commission_message`、`guild_commission_attachment`；
 > `guild_blob` 改为全局 digest；`guild_event`、`guild_delivery`、`guild_nonce` 已移除。
 > 本文其余章节待同步。
 
@@ -16,10 +16,10 @@
 ```mermaid
 erDiagram
     GUILD_NODE ||--o{ GUILD_WORKSPACE : exposes
-    GUILD_NODE ||--o{ GUILD_QUEST : originates
-    GUILD_NODE ||--o{ GUILD_QUEST : executes
-    GUILD_QUEST ||--o{ GUILD_QUEST_ROUND : has
-    GUILD_QUEST ||--o{ GUILD_EVENT : emits
+    GUILD_NODE ||--o{ GUILD_COMMISSION : originates
+    GUILD_NODE ||--o{ GUILD_COMMISSION : executes
+    GUILD_COMMISSION ||--o{ GUILD_COMMISSION_ROUND : has
+    GUILD_COMMISSION ||--o{ GUILD_EVENT : emits
     GUILD_NODE ||--o{ GUILD_BLOB : owns
     GUILD_NODE ||--o{ GUILD_NONCE : authenticates
 
@@ -41,7 +41,7 @@ erDiagram
         varchar title
         timestamp last_seen_at
     }
-    GUILD_QUEST {
+    GUILD_COMMISSION {
         varchar origin_node_id PK
         varchar id PK
         varchar target_node_id
@@ -50,9 +50,9 @@ erDiagram
         int round_no
         varchar request_hash
     }
-    GUILD_QUEST_ROUND {
+    GUILD_COMMISSION_ROUND {
         varchar origin_node_id PK
-        varchar quest_id PK
+        varchar commission_id PK
         int round_no PK
         varchar state
         varchar outcome
@@ -61,7 +61,7 @@ erDiagram
     GUILD_EVENT {
         bigint id PK
         varchar origin_node_id
-        varchar quest_id
+        varchar commission_id
         varchar event_key UK
         varchar payload_json
     }
@@ -88,10 +88,10 @@ erDiagram
 |---|---|
 | `id` | 协议里的 `X-Guild-Node` / `control.nodeId`，不可变 |
 | `display_name` | 人类可读名，可改 |
-| `endpoint_url` | Hub 出站地址；为空表示只入站（例如纯发起节点） |
+| `endpoint_url` | Guild Server 出站地址；为空表示只入站（例如纯 questClient 节点） |
 | `public_key` | base64url SPKI DER；私钥永不入库 |
 | `key_fingerprint` | SHA-256(base64url)，唯一；轮换时先更新这里 |
-| `role_origin` | 允许调用 `/quests/publish` 发布 |
+| `role_origin` | 允许调用 `/commissions/publish` 发布 |
 | `role_worker` | 允许被转发、出现在 `/availableNodes` |
 | `enabled` | 禁用后所有入站 401、出站链路停止；不删历史 |
 | `link_state` | `UNKNOWN` / `ONLINE` / `OFFLINE` / `DISABLED`，运行态 |
@@ -100,7 +100,7 @@ erDiagram
 | `last_seen_at` | 最近一次成功入站请求或链路心跳 |
 | `last_error` | 最近一次链路/转发失败原因，截断到 2 KiB |
 
-`role_origin` 与 `role_worker` 可以同时为真。Hub 自身不插入这张表，避免把自己当 worker。
+`role_origin` 与 `role_worker` 可以同时为真。Guild Server 自身不插入这张表，避免把自己当 worker。
 
 ### `guild_workspace`
 
@@ -113,7 +113,7 @@ erDiagram
 
 ### `guild_group` / `guild_group_member`
 
-ACL 受众组。组本身不含执行节点池语义；`guild_quest.group_id` 指向它。
+ACL 受众组。组本身不含执行节点池语义；`guild_commission.group_id` 指向它。
 
 | 表 | 列 | 说明 |
 |---|---|---|
@@ -121,37 +121,37 @@ ACL 受众组。组本身不含执行节点池语义；`guild_quest.group_id` �
 | | `name` / `description` | 展示信息 |
 | `guild_group_member` | `group_id` / `node_id` | 组成员；只决定 ACL，不决定路由 |
 
-### `guild_quest`
+### `guild_commission`
 
-委托主表。主键是 `(origin_node_id, id)`，因为 `questId` 只保证在发起节点内唯一。
+委托主表。主键是 `(origin_node_id, id)`，因为 `commissionId` 只保证在 questClient 节点内唯一。
 
 | 列 | 说明 |
 |---|---|
 | `origin_node_id` | 谁发布；决定谁能查询/追加，也是 SSE 过滤键 |
-| `id` | Hub 生成的 `q-xxxxxxxx`；调用方不提供，发布响应里返回 |
+| `id` | Guild Server 生成的 `q-xxxxxxxx`；调用方不提供，发布响应里返回 |
 | `target_node_id` | 路由到的 worker |
 | `target_workspace_id` | worker 内部 workspace id（不含 `nodeId/`） |
 | `group_id` | 解析后的有效 ACL 组；请求可省略，服务端填 owner 的主 group |
 | `access_mode` | 任务 ACL，9 字符 `rwxr-x---`，默认 `rwxr-x---`（750） |
 | `title` | 展示标题 |
-| `quest_text` | 需求正文，原样保存，用于重试与审计 |
-| `requested_sandbox_permission` | 发起端请求的 preset，可为空 |
+| `commission_text` | 需求正文，原样保存，用于重试与审计 |
+| `requested_sandbox_permission` | questClient 请求的 preset，可为空 |
 | `granted_sandbox_permission` | 目标节点实际授予的 preset，可为空 |
 | `status` | 内部状态机，见下 |
 | `round_no` | 当前轮次，从 1 开始 |
-| `request_hash` | Hub 计算的幂等哈希（十六进制 SHA-256） |
-| `client_json` | 原始委托人（节点、会话、展示信息）；转发时由 Hub 按认证 principal 填入 |
-| `guild_json` | guild-server（Hub）信息；转发时由 Hub 填写，用于标识中继方 |
+| `request_hash` | Guild Server 计算的幂等哈希（十六进制 SHA-256） |
+| `client_json` | 原始 questClient（节点、会话、展示信息）；转发时由 Guild Server 按认证 principal 填入 |
+| `guild_json` | guild-server（Guild Server）信息；转发时由 Guild Server 填写，用于标识中继方 |
 | `last_error` | 最近一次失败原因，截断 |
 | `lock_version` | 乐观锁 |
 
 索引：
 
 - `(target_node_id, status)`：按节点对账；
-- `(origin_node_id, updated_at)`：发起端列表；
+- `(origin_node_id, updated_at)`：questClient 列表；
 - `(status, updated_at)`：清理/对账扫描；
 
-### `guild_quest_round`
+### `guild_commission_round`
 
 一轮一行。报告只属于轮次，不覆写历史：`guild_append` 开第 N+1 轮后，第 N 轮的摘要
 仍然可查。
@@ -162,20 +162,20 @@ ACL 受众组。组本身不含执行节点池语义；`guild_quest.group_id` �
 | `outcome` | wire 的 `completed` / `declined`，未报告时为空 |
 | `summary` | 报告摘要，原样保存 |
 | `artifacts_json` | 产物路径数组，保留原始顺序 |
-| `files_json` | 报告里透传的产物位置（不落盘，Hub 不保存产物） |
+| `files_json` | 报告里透传的产物位置（不落盘，Guild Server 不保存产物） |
 | `opened_at` / `closed_at` / `reported_at` | 时间线 |
 
-约束：同一 `(origin, quest, round)` 只有一行；`round_no > 0`；`outcome` 只在
+约束：同一 `(origin, commission, round)` 只有一行；`round_no > 0`；`outcome` 只在
 `COMPLETED`/`DECLINED` 时非空（应用层保证，DDL 只允许两个值或 NULL）。
 
 ### `guild_event`
 
 SSE 的持久事实。事件只增不改。
 
-- `event_key` 唯一，例如 `quest.reported:winbox:q-1a2b3c4d:1`；重复推送被唯一键丢弃。
+- `event_key` 唯一，例如 `commission.reported:winbox:q-1a2b3c4d:1`；重复推送被唯一键丢弃。
 - `payload_json` 是完整的 wire 事件，避免读取时再拼装。
 - `id` 自增，作为 SSE 的 `id:` 和 `Last-Event-ID` 游标。
-- `expires_at` 默认 7 天，定时删除；删除不影响 `guild_quest_round` 里的报告事实。
+- `expires_at` 默认 7 天，定时删除；删除不影响 `guild_commission_round` 里的报告事实。
 
 ### `guild_blob`
 
@@ -203,7 +203,7 @@ ACCEPTED ─────────────────────▶ DISP
     ▼                                │    IN_PROGRESS ──report──▶ COMPLETED
  FAILED ◀────────────────────────────┘         │                └▶ DECLINED
     ▲                                          │
-    │ reconcile: target has no quest
+    │ reconcile: target has no commission
     └──────────────────────────────────────────┴──────▶ FAILED
 ```
 
@@ -214,11 +214,11 @@ ACCEPTED ─────────────────────▶ DISP
 | `IN_PROGRESS` | `in_progress` | 目标会话已确认，等待报告 |
 | `COMPLETED` | `completed` | 当前轮已报告完成 |
 | `DECLINED` | `declined` | 当前轮被目标拒绝 |
-| `FAILED` | 错误响应 | 转发失败；可按同请求内容重试（重新发布会得到新的 questId） |
+| `FAILED` | 错误响应 | 转发失败；可按同请求内容重试（重新发布会得到新的 commissionId） |
 
 `ACCEPTED` 和 `DISPATCHED` 在 wire 上都是 `in_progress`，因为插件只理解三种状态。
-`FAILED` 不出现在查询的成功响应里：`POST /quests` 对不属于调用方的 id 返回项级
-`not-found`，其余失败由 Hub 的 `last_error` 和管理面提供细节。
+`FAILED` 不出现在查询的成功响应里：`POST /commissions` 对不属于调用方的 id 返回项级
+`not-found`，其余失败由 Guild Server 的 `last_error` 和管理面提供细节。
 
 轮次状态机：
 
@@ -235,15 +235,15 @@ OPEN ──report completed──▶ COMPLETED
 
 ## 4. 不变量
 
-1. 一条 quest 只对应目标节点上的一个受托会话；这个映射由目标节点自己维护，Hub 不存 session id。
-2. 一个 `(target_node_id, quest_id)` 只能对应一条 quest：目标节点的台账只按 questId
-   索引，不区分 origin。`questId` 由 Hub 生成并带 origin 前缀/随机段，跨 origin 不会碰撞。
-3. 一个 quest 的 `round_no` 等于 `guild_quest_round` 中最大的 `round_no`。
+1. 一条 commission 只对应目标节点上的一个 commissionSession；这个映射由目标节点自己维护，Guild Server 不存 session id。
+2. 一个 `(target_node_id, commission_id)` 只能对应一条 commission：目标节点的台账只按 commissionId
+   索引，不区分 origin。`commissionId` 由 Guild Server 生成并带 origin 前缀/随机段，跨 origin 不会碰撞。
+3. 一个 commission 的 `round_no` 等于 `guild_commission_round` 中最大的 `round_no`。
 4. 每轮最多一条报告；重复报告幂等。
-5. 事件必须能通过 `(origin_node_id, quest_id)` 找到 quest；事件不孤立存在。
+5. 事件必须能通过 `(origin_node_id, commission_id)` 找到 commission；事件不孤立存在。
 6. 附件的 `digest` 与文件内容的 SHA-256 必须一致；不一致视为损坏并删除。
-   Hub 不保存产物，因此不存在「产物必须可取回」这类不变量。
-7. 节点被删除时级联删除其工作区、nonce、blob 元数据；quest 的 origin 级联，target
+   Guild Server 不保存产物，因此不存在「产物必须可取回」这类不变量。
+7. 节点被删除时级联删除其工作区、nonce、blob 元数据；commission 的 origin 级联，target
    外键不带级联，防止误删历史（需先迁移/归档）。
 
 ## 5. 保留与清理
@@ -253,7 +253,7 @@ OPEN ──report completed──▶ COMPLETED
 | `guild_event` | 7 天 | 每小时后台上限批量删除 |
 | `guild_blob` | 7 天 | 删除行 + 文件；启动时跑一次 |
 | `guild_nonce` | 10 分钟 | 每 5 分钟删除过期 |
-| `guild_quest` / `round` | 不自动删除 | 管理面导出/归档；企业版按租户策略 |
+| `guild_commission` / `round` | 不自动删除 | 管理面导出/归档；企业版按租户策略 |
 | `guild_node` / `workspace` | 不自动删除 | 管理员禁用/删除 |
 
 保留期可配（`guild.control.event-retention`、`guild.blobs.retention`）。清理任务必须
@@ -276,8 +276,8 @@ OPEN ──report completed──▶ COMPLETED
 
 ## 7. 隐私与安全
 
-- `quest_text`、`summary`、`artifacts_json` 可能包含业务敏感信息；数据卷必须加密/限权。
+- `commission_text`、`summary`、`artifacts_json` 可能包含业务敏感信息；数据卷必须加密/限权。
 - 不存 token、私钥、签名；`public_key` 可以公开。
-- 日志只引用 `(origin_node_id, quest_id, round)`，不打印正文。
-- 删除节点不会立即删除历史 quest（target 外键限制）；需要管理员显式清理或归档，
+- 日志只引用 `(origin_node_id, commission_id, round)`，不打印正文。
+- 删除节点不会立即删除历史 commission（target 外键限制）；需要管理员显式清理或归档，
   避免误删审计证据。

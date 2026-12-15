@@ -42,8 +42,8 @@ git diff --stat
 - [ ] 只含插件交互面：`GuildControlApi`（路径/方法/参数/Swagger）、`web/request`、`web/response`、共享 model、auth/error、OpenAPI。
 - [ ] 无 `@RestController`；控制器在各 edition 的 `adapter/in/web`，社区版是 `GuildControlController`。
 - [ ] 无 orchestrator/命令/查询/结果对象（这些在社区版 `application/orchestrator`），无仓储。
-- [ ] 不 import 社区版类型（`io.github.hanbernate.guild.server.*`）、JDBC、jsonbom、`QuestQueryService`。
-- [ ] 不新增聚合 `GuildOrchestrator`；Node / QuestCommand / QuestQuery / Workspace / Blob / Event 六个细粒度契约足够。
+- [ ] 不 import 社区版类型（`io.github.hanbernate.guild.server.*`）、JDBC、jsonbom、`CommissionQueryService`。
+- [ ] 不新增聚合 `GuildOrchestrator`；Node / CommissionCommand / CommissionQuery / Workspace / Blob / Event 六个细粒度契约足够。
 
 反例：
 
@@ -53,23 +53,23 @@ git diff --stat
 public class GuildControlController implements GuildControlApi { ... }
 
 // ❌ guild-api 里出现应用层契约
-public interface GuildQuestQueryOrchestrator { ... }
+public interface GuildCommissionQueryOrchestrator { ... }
 ```
 
 #### 3.2 Controller（`GuildControlController`）
 
 - [ ] 只做 wire DTO ↔ 查询/命令映射、信封包装、状态码（201/200/400/401/403/409/410）、SSE 帧、下载头、错误映射。
-- [ ] 查询入口 `queryQuests(...)` 有 `subscribeOn(Schedulers.boundedElastic())`；不要额外加 `publishOn` 装饰。
+- [ ] 查询入口 `queryCommissions(...)` 有 `subscribeOn(Schedulers.boundedElastic())`；不要额外加 `publishOn` 装饰。
 - [ ] 不写业务判断（missing 判定、ACL、排序、默认值、字段裁剪）；这些在 service/orchestrator。
-- [ ] 不直接用 `QuestQueryRepository`、`JdbcTemplate`、`JsonBomMapper`；不 `block()`。
-- [ ] 不把 `web` DTO 传进 orchestrator，只传 `Mono<QuestQuery>` / `Mono<Command>` 与 `Mono<GuildPrincipal>`。
+- [ ] 不直接用 `CommissionQueryRepository`、`JdbcTemplate`、`JsonBomMapper`；不 `block()`。
+- [ ] 不把 `web` DTO 传进 orchestrator，只传 `Mono<CommissionQuery>` / `Mono<Command>` 与 `Mono<GuildPrincipal>`。
 
 反例：
 
 ```java
 // ❌ 控制器里查库并裁剪字段
-public Mono<QuestsQueryResponse> queryQuests(...) {
-    return repository.findByOriginAndQuestIds(...)
+public Mono<CommissionsQueryResponse> queryCommissions(...) {
+    return repository.findByOriginAndCommissionIds(...)
             .map(rows -> jsonBomMapper.map(...));
 }
 ```
@@ -86,39 +86,39 @@ public Mono<QuestsQueryResponse> queryQuests(...) {
 
 ```java
 // ❌ 编排层同步取值
-QuestQueryResult full = repository.findByOriginAndQuestIds(...).block();
+CommissionQueryResult full = repository.findByOriginAndCommissionIds(...).block();
 
 // ❌ 可避免的 flatMap（zipWith 即可）
-return query.flatMap(q -> repository.findByOriginAndQuestIds(...)
+return query.flatMap(q -> repository.findByOriginAndCommissionIds(...)
         .map(rows -> service.assemble(q, rows)));
 ```
 
 正例（当前实现）：
 
 ```java
-Mono<QuestQuery> request = query.cache();
-Mono<Bom> selection = request.map(QuestQuery::bom).cache();
-Mono<QuestQueryResult> full = repository.findByOriginAndQuestIds(origin, ids, selection)
+Mono<CommissionQuery> request = query.cache();
+Mono<Bom> selection = request.map(CommissionQuery::bom).cache();
+Mono<CommissionQueryResult> full = repository.findByOriginAndCommissionIds(origin, ids, selection)
         .zipWith(request, (projections, value) -> service.assemble(value, projections))
         .cache();
-return Mono.from(jsonBomMapper.map(selection, QuestQueryResult.class,
-        Map.of("quests", full.flatMapMany(result -> Flux.fromIterable(result.getQuests())))))
+return Mono.from(jsonBomMapper.map(selection, CommissionQueryResult.class,
+        Map.of("commissions", full.flatMapMany(result -> Flux.fromIterable(result.getCommissions())))))
         .switchIfEmpty(full);
 ```
 
 #### 3.4 Service 与 Repository
 
-- [ ] `QuestQueryService` 只收普通对象、返回普通对象，**不出现 `Mono`/`Flux`**。
+- [ ] `CommissionQueryService` 只收普通对象、返回普通对象，**不出现 `Mono`/`Flux`**。
 - [ ] Service 不 import `JdbcTemplate`、JPA、`JsonBomMapper`、`WebClient`、repository/orchestrator；IO 与 jsonbom 都不在这里。
-- [ ] `QuestQueryRepository` 的入参和返回值**都是 `Mono`**（`Mono<String>`、`Mono<List<String>>`、`Mono<Bom>` → `Mono<List<QuestProjection>>`）。
-- [ ] `JdbcQuestQueryRepository` 用 `Mono.zip(...).map(...)` 直接执行 JDBC；**无 `flatMap`、`fromCallable`、`block`**。
+- [ ] `CommissionQueryRepository` 的入参和返回值**都是 `Mono`**（`Mono<String>`、`Mono<List<String>>`、`Mono<Bom>` → `Mono<List<CommissionProjection>>`）。
+- [ ] `JdbcCommissionQueryRepository` 用 `Mono.zip(...).map(...)` 直接执行 JDBC；**无 `flatMap`、`fromCallable`、`block`**。
 - [ ] 查询仓储只读投影，不依赖事件表/命令侧。
 
 反例：
 
 ```java
 // ❌ 仓储同步出入参
-List<QuestProjection> findByOriginAndQuestIds(String origin, List<String> ids);
+List<CommissionProjection> findByOriginAndCommissionIds(String origin, List<String> ids);
 
 // ❌ JDBC 仓储包 flatMap
 return Mono.zip(a, b, c).flatMap(t -> Mono.fromCallable(() -> read(...)));
@@ -126,9 +126,9 @@ return Mono.zip(a, b, c).flatMap(t -> Mono.fromCallable(() -> read(...)));
 
 #### 3.5 BOM 与 SQL 列裁剪
 
-- [ ] null/空 BOM 在 `QuestQuery` 构造期归一为 `QuestBomDefaults.allFields()`；下游不再判空。
-- [ ] 任意 BOM 强制并入 `questId/missing/code/error`；`quests` 子树缺失时回退全字段。
-- [ ] BOM 下推 SQL：`QuestBomDao.questSelectList` 只拼请求列；`CamelRowMapper` 只映射实际返回列，未请求字段保持 null。
+- [ ] null/空 BOM 在 `CommissionQuery` 构造期归一为 `CommissionBomDefaults.allFields()`；下游不再判空。
+- [ ] 任意 BOM 强制并入 `commissionId/missing/code/error`；`commissions` 子树缺失时回退全字段。
+- [ ] BOM 下推 SQL：`CommissionBomDao.commissionSelectList` 只拼请求列；`CamelRowMapper` 只映射实际返回列，未请求字段保持 null。
 - [ ] **没有 `restoreMissing`** 或等价的“映射后回填”步骤；控制字段已在 BOM 里。
 - [ ] 不在 Controller/Service 做字段裁剪；jsonbom 只在 Orchestrator。
 
@@ -136,7 +136,7 @@ return Mono.zip(a, b, c).flatMap(t -> Mono.fromCallable(() -> read(...)));
 
 ```java
 // ❌ jsonbom 之后再补 missing
-result.getQuests().forEach(q -> {
+result.getCommissions().forEach(q -> {
     if (q.getMissing() == null) q.setMissing(false);
 });
 ```
@@ -145,15 +145,15 @@ result.getQuests().forEach(q -> {
 
 - [ ] 事件追加 + 投影更新 + downlink 状态在**同一事务**；不允许先提交投影再异步补事件。
 - [ ] `command_id` 唯一约束 + 重复命令幂等；重放不产生第二条事件/第二次投影。
-- [ ] `guild_quest.status` 只用 `IN_PROGRESS/COMPLETED/DECLINED`；**没有 `DISPATCHED`**。
-- [ ] 不使用 outbox 表；下行状态用 `guild_quest_event.downlink_*`。
+- [ ] `guild_commission.status` 只用 `IN_PROGRESS/COMPLETED/DECLINED`；**没有 `DISPATCHED`**。
+- [ ] 不使用 outbox 表；下行状态用 `guild_commission_event.downlink_*`。
 - [ ] 若本切片未实现命令侧，不要为“补全”新增半成品链路。
 
 #### 3.7 测试
 
 - [ ] Service 类有同包 `*ServiceTest`，纯 JUnit（无 Spring/DB/Mono/HTTP）。
-- [ ] Orchestrator 用 stub repository + 真实 service/jsonbom 测排序与裁剪（`QuestQueryOrchestratorTest`）。
-- [ ] 仓储/BOM 裁剪用 `QuestBomDaoTest`；wire 映射/信封用 `GuildControlControllerTest` / `GuildControlContractTest`。
+- [ ] Orchestrator 用 stub repository + 真实 service/jsonbom 测排序与裁剪（`CommissionQueryOrchestratorTest`）。
+- [ ] 仓储/BOM 裁剪用 `CommissionBomDaoTest`；wire 映射/信封用 `GuildControlControllerTest` / `GuildControlContractTest`。
 - [ ] 改了类名/包名/拆分文件后，同步更新 `ReactorGuidelinesGuardTest` 的路径字符串；守卫读不到文件会失败，但**不要**改成 `Files.exists` 软跳过。
 - [ ] 新增守卫必须能在违规代码上失败（先写反例验证），不能只看“当前绿”。
 - [ ] 不新增 `*DocTest` 或以文档内容为断言主体的测试（见第 4 节）。
@@ -182,7 +182,7 @@ result.getQuests().forEach(q -> {
 2. **禁止把文档接进构建**：不得把 `docs/**/*.md` 声明为 `tasks.named("test") { inputs.files(...) }` 的输入，也不得让 `check`、`build`、`package*` 任务依赖任何文档一致性校验。
 3. **要验就单独写脚本**：放仓库内可追踪位置（如 `tools/check-doc-refs.py`），**不要放 `.script/`**——本仓库 `.gitignore` 已忽略 `.script/`，干净检出里不存在（QuantTrade 的 `.script/check-plan-refs.py` 就是这么消失的）。脚本按需运行，把结果附在提交说明或评审里，不阻塞构建。
 4. **例外：断言主体是代码/产物行为的守卫照旧写单测**，哪怕文案里提到文档。判断口径一句话：**断言失败时该改的是代码还是文档**——要改文档的，不归单元测试管；要改代码/脚本/SQL 的，仍必须有测试。
-   - 属于例外（应保留/可按需补）：`schema.sql` 幂等、`guild_quest.status` 的 CHECK 只允许三值、签名时间窗、`command_id` 唯一、BOM 裁剪列。
+   - 属于例外（应保留/可按需补）：`schema.sql` 幂等、`guild_commission.status` 的 CHECK 只允许三值、签名时间窗、`command_id` 唯一、BOM 裁剪列。
    - 属于禁止（不要写）：上线计划章节号/引用自洽、文档措辞与常量口径一致、文档里承诺的路径/变量必须出现。
 5. **本仓库现状**：目前没有 `*DocTest`（`git grep -n "DocTest"` 应为空），规则仍然生效；不要照抄 QuantTrade 的 `PlanDocReferencesTest` 一类先例。
 
@@ -192,8 +192,8 @@ result.getQuests().forEach(q -> {
 
 | 文件:行 | 违反规则 | 修复建议 |
 |---|---|---|
-| `guild-server-community/src/main/java/io/github/hanbernate/guild/server/adapter/in/web/GuildControlController.java:158` | Controller 构造查询时补默认 BOM；业务默认值应在 `QuestQuery`/`QuestBomDefaults` | 删除该判断，交由 `QuestQuery` 构造器归一 |
-| `guild-server-community/src/main/java/io/github/hanbernate/guild/server/application/orchestrator/QuestQueryOrchestrator.java:55` | 编排层调用 `block()` 同步取值 | 改为 `Mono.zip`/`zipWith` 组合，禁止同步取值 |
+| `guild-server-community/src/main/java/io/github/hanbernate/guild/server/adapter/in/web/GuildControlController.java:158` | Controller 构造查询时补默认 BOM；业务默认值应在 `CommissionQuery`/`CommissionBomDefaults` | 删除该判断，交由 `CommissionQuery` 构造器归一 |
+| `guild-server-community/src/main/java/io/github/hanbernate/guild/server/application/orchestrator/CommissionQueryOrchestrator.java:55` | 编排层调用 `block()` 同步取值 | 改为 `Mono.zip`/`zipWith` 组合，禁止同步取值 |
 
 不写“大致符合”“建议关注”这类无法执行的结论；没有违例就明确写“未发现违例”，并列出检查过的文件。
 

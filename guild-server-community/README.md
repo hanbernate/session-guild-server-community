@@ -1,22 +1,22 @@
 # guild-server-community
 
-社区版 Guild Hub 的实现模块。
+社区版 Guild Server 的实现模块。
 
 > 仓库内可执行规范见 [`.agents/skills/README.md`](../.agents/skills/README.md)。
 
 ## 当前状态：查询切片
 
-已落地 **`POST /guild-remote/v1/quests`（queryQuests）** 的完整读写链路：
+已落地 **`POST /guild-remote/v1/commissions`（queryCommissions）** 的完整读写链路：
 
 ```text
 TraceIdWebFilter
   → SignatureWebFilter（原始字节验签、无 nonce 表、principal 注入）
   → GuildControlController（本模块 adapter/in/web：DTO ↔ 命令/查询、信封、jsonbom）
-  → QuestQueryOrchestrator（排序依赖 + jsonbom 映射）
-      ├─ JdbcQuestQueryRepository（IO；Mono 入参/出参；BOM → SELECT 列）
-      ├─ QuestQueryService（纯逻辑；普通对象参数；完整结果/missing；无 IO）
+  → CommissionQueryOrchestrator（排序依赖 + jsonbom 映射）
+      ├─ JdbcCommissionQueryRepository（IO；Mono 入参/出参；BOM → SELECT 列）
+      ├─ CommissionQueryService（纯逻辑；普通对象参数；完整结果/missing；无 IO）
       └─ jsonBomMapper（映射工具；响应式；控制字段已并入 BOM，无 block）
-  → H2（guild_quest / guild_quest_round 投影）
+  → H2（guild_commission / guild_commission_round 投影）
 ```
 
 其余端点（publish/append/report/resume/events/workspaces/blobs）已在共享 HTTP 接口里注册，
@@ -34,17 +34,17 @@ guild-server-community
 │                            JacksonConfig（Bom 反序列化 + JsonBomMapper）、TimeConfig
 ├── application/
 │   ├── orchestrator/        六个细粒度契约 + 命令/查询/结果
-│   │                        QuestQueryOrchestrator（排序 + jsonbom）
+│   │                        CommissionQueryOrchestrator（排序 + jsonbom）
 │   │                        CommunityGuildOrchestrator（其余五个契约，显式未实现）
-│   ├── service/             QuestQueryService（纯逻辑，非 Mono：完整结果/missing）
+│   ├── service/             CommissionQueryService（纯逻辑，非 Mono：完整结果/missing）
 │   └── security/            GuildAuthenticator
 ├── domain/
-│   ├── model/               QuestProjection
-│   └── port/out/            QuestQueryRepository
+│   ├── model/               CommissionProjection
+│   └── port/out/            CommissionQueryRepository
 └── adapter/
     ├── in/web/              GuildControlController、EventWireMapper（唯一 wire 映射点）
     ├── in/security/         SignatureWebFilter、CachedBodyRequestDecorator、错误信封
-    └── out/persistence/     JPA 注解实体、JpaRowMapper、JdbcQuestQueryRepository
+    └── out/persistence/     JPA 注解实体、JpaRowMapper、JdbcCommissionQueryRepository
 ```
 
 依赖方向是单向的：`adapter → application → domain`；`guild-api` 不知道社区版类型，
@@ -60,10 +60,10 @@ guild-server-community
   社区版**没有**迁移历史表（Flyway 已移除）。加列用 `ALTER TABLE … ADD COLUMN IF NOT EXISTS`。
 - 查询侧按 jsonbom 的 `queryDbOnDemand` 参考实现做列裁剪：`AbstractBomDao` 把 BOM 键
   映射成列，`CamelRowMapper` 只映射实际返回的列，未请求的列不进入 SELECT。
-- 空 `bom` 在 `QuestQuery` 构造期归一为 `QuestBomDefaults.allFields()`；repository /
+- 空 `bom` 在 `CommissionQuery` 构造期归一为 `CommissionBomDefaults.allFields()`；repository /
   orchestrator / SQL builder 都不再判空。
-- 任意自定义 BOM 会并入 `questId/missing/code/error` 控制字段；jsonbom 后无需 restoreMissing。
-- 查询侧只读投影；事件表 `guild_quest_event` 是事实，`guild_quest/round` 可由事件重建。
+- 任意自定义 BOM 会并入 `commissionId/missing/code/error` 控制字段；jsonbom 后无需 restoreMissing。
+- 查询侧只读投影；事件表 `guild_commission_event` 是事实，`guild_commission/round` 可由事件重建。
 
 ## 认证
 
@@ -97,7 +97,7 @@ guild:
 
 ```bash
 curl -s http://127.0.0.1:8080/actuator/health
-# POST /guild-remote/v1/quests 需要签名头；测试里用 GuildSignatures 生成
+# POST /guild-remote/v1/commissions 需要签名头；测试里用 GuildSignatures 生成
 ```
 
 数据目录：
@@ -115,12 +115,12 @@ $GUILD_DATA_DIR/
 ../gradlew :guild-server-community:test
 ```
 
-`QuestQueryIntegrationTest` 覆盖：签名查询、只返回 origin 自己的委托、缺失项
+`CommissionQueryIntegrationTest` 覆盖：签名查询、只返回 origin 自己的委托、缺失项
 `status=missing`、jsonbom 裁剪、篡改签名 401、过期时间戳 401。
 
 ## 后续切片
 
 1. 事件存储 + 聚合 + 命令侧（publish/append/report/resume）；
-2. `guild_quest_event.downlink_*` 投递泵 + `/events`；
+2. `guild_commission_event.downlink_*` 投递泵 + `/events`；
 3. 附件上传/下载、工作区上报；
 4. 目录文件热加载、投影重建、控制台 API。

@@ -10,13 +10,13 @@ import java.util.regex.Pattern;
  * <p>All identifiers are opaque on the wire. The patterns here exist so both
  * editions reject the same malformed values before they reach storage or a
  * remote node. They are intentionally narrower than "any string": node ids
- * become directory names in the plugin's blob store, and quest ids become path
+ * become directory names in the plugin's blob store, and commission ids become path
  * segments.</p>
  */
 public final class GuildIds {
 
-    /** Plugin-compatible quest id, at most 128 characters. */
-    public static final Pattern QUEST_ID = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$");
+    /** Plugin-compatible commission id, at most 128 characters. */
+    public static final Pattern COMMISSION_ID = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$");
 
     /** Node id, at most 64 characters. Colon and slash are not allowed. */
     public static final Pattern NODE_ID = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$");
@@ -49,13 +49,13 @@ public final class GuildIds {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    public static boolean isValidQuestId(String value) {
-        return value != null && QUEST_ID.matcher(value).matches();
+    public static boolean isValidCommissionId(String value) {
+        return value != null && COMMISSION_ID.matcher(value).matches();
     }
 
-    public static String requireQuestId(String value) {
-        if (!isValidQuestId(value)) {
-            throw new IllegalArgumentException("questId must match " + QUEST_ID.pattern());
+    public static String requireCommissionId(String value) {
+        if (!isValidCommissionId(value)) {
+            throw new IllegalArgumentException("commissionId must match " + COMMISSION_ID.pattern());
         }
         return value;
     }

@@ -5,9 +5,9 @@ import io.github.hanbernate.jsonbom.api.BomMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * Hub extension describing a relayed quest; the existing plugin ignores it.
+ * Guild Server extension describing a relayed commission; the existing plugin ignores it.
  */
-@Schema(description = "Hub relay metadata")
+@Schema(description = "Guild Server relay metadata")
 public class RelayInfo {
 
     @Schema(description = "Original origin node id")

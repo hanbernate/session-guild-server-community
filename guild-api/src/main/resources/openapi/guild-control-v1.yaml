@@ -4,8 +4,8 @@ info:
   version: "1.0.0"
   description: |
     Normative wire contract for the DSH Session Guild control route
-    (`/guild-remote/v1`). The community hub is a drop-in peer for the existing
-    `dsh-session-guild` plugin: the plugin points `peers[].url` at the hub and
+    (`/guild-remote/v1`). The community Guild Server is a drop-in peer for the existing
+    `dsh-session-guild` plugin: the plugin points `peers[].url` at the Guild Server and
     keeps using the same request/response shapes.
 
     The enterprise edition implements the same paths and schemas. Fields are
@@ -13,7 +13,7 @@ info:
     prefix (`/guild-remote/v1`).
 
     Authentication is Ed25519 or RSA request signing (see `GuildAuth`).
-    `X-Guild-Node` identifies the caller; the hub looks up the registered
+    `X-Guild-Node` identifies the caller; the Guild Server looks up the registered
     public key and verifies the canonical request. The signature algorithm
     follows that key (Ed25519 keys use Ed25519, RSA keys use SHA256withRSA);
     the token shape is identical for both. Every route is authenticated;
@@ -26,7 +26,7 @@ info:
     `code` directly.
 
     Server-to-node calls use the same contract in the opposite direction: the
-    hub signs with its own node key.
+    Guild Server signs with its own node key.
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary
@@ -34,14 +34,14 @@ info:
     name: Guild Server maintainers
 servers:
   - url: https://guild.internal/guild-remote/v1
-    description: Production hub behind TLS
+    description: Production Guild Server behind TLS
   - url: http://127.0.0.1:8080/guild-remote/v1
     description: Local community instance
 security:
   - GuildAuth: []
 tags:
   - name: control
-    description: Signed quest lifecycle and workspace discovery.
+    description: Signed commission lifecycle and workspace discovery.
   - name: stream
     description: Long-lived server-sent event stream for reports.
   - name: blobs
@@ -54,7 +54,7 @@ paths:
       operationId: availableNodes
       summary: Query available nodes and workspaces
       description: |
-        The hub authenticates the caller and returns only nodes that caller may
+        The Guild Server authenticates the caller and returns only nodes that caller may
         use, with workspaces nested. The request carries optional filters and a
         jsonbom field-selection tree; only requested fields are populated.
         Filesystem paths are never exposed.
@@ -86,9 +86,9 @@ paths:
       operationId: registerWorkspaces
       summary: Replace the workspaces a node exposes
       description: |
-        A worker pushes the full set of workspaces it accepts quests for. The
+        A worker pushes the full set of workspaces it accepts commissions for. The
         list is authoritative: a workspace missing from it disappears from
-        discovery. Sending an empty list exposes nothing. The hub never reads
+        discovery. Sending an empty list exposes nothing. The Guild Server never reads
         the node's configuration and never calls it back.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
@@ -113,24 +113,24 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
-  /quests/publish:
+  /commissions/publish:
     post:
       tags: [control]
-      operationId: publishQuest
-      summary: Publish a quest and create the contractor session on the target node
+      operationId: publishCommission
+      summary: Publish a commission and create the agent session on the target node
       description: |
-        The hub validates the request, stores the quest ledger row, generates the
-        `questId`, forwards the publish to the target node and returns that node's
+        The Guild Server validates the request, stores the commission ledger row, generates the
+        `commissionId`, forwards the publish to the target node and returns that node's
         result. Idempotency keys on the origin plus the request content hash: a
         replay of the same content returns the first result with
-        `duplicate: true`; different content is a new quest with a new
-        `questId`.
+        `duplicate: true`; different content is a new commission with a new
+        `commissionId`.
 
-        The forwarded `guild.nodeId` is the hub, not the original origin, so the
-        target knows which node relayed the quest. The hub stores no quest
+        The forwarded `guild.nodeId` is the Guild Server, not the original origin, so the
+        target knows which node relayed the commission. The Guild Server stores no commission
         artifacts: report outputs are delivered at a location agreed in the
-        report, never fetched through the hub. The original delegator travels in
-        `client` and in the hub ledger.
+        report, never fetched through the Guild Server. The original delegator travels in
+        `client` and in the Guild Server ledger.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
         - $ref: "#/components/parameters/GuildAuth"
@@ -139,20 +139,20 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/PublishQuestRequest"
+              $ref: "#/components/schemas/PublishCommissionRequest"
       responses:
         "201":
-          description: Quest accepted and delivered
+          description: Commission accepted and delivered
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PublishQuestResponse"
+                $ref: "#/components/schemas/PublishCommissionResponse"
         "200":
           description: Idempotent duplicate of an earlier publish
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PublishQuestResponse"
+                $ref: "#/components/schemas/PublishCommissionResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -167,11 +167,11 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "502":
           $ref: "#/components/responses/BadGateway"
-  /quests:
+  /commissions:
     post:
       tags: [control]
-      operationId: queryQuests
-      summary: Query quests on demand
+      operationId: queryCommissions
+      summary: Query commissions on demand
       description: |
         Replaces the old batch status endpoint. Filters are ordinary fields;
         the jsonbom tree selects which response fields are populated.
@@ -183,30 +183,75 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/QuestsQueryRequest"
+              $ref: "#/components/schemas/CommissionsQueryRequest"
       responses:
         "200":
-          description: Matching quests
+          description: Matching commissions
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/QuestsQueryResponse"
+                $ref: "#/components/schemas/CommissionsQueryResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
-  /quests/{questId}/append:
+  /commissions/{commissionId}:
+    get:
+      tags: [control]
+      operationId: getCommission
+      summary: Read one commission
+      description: |
+        Single-id read returning the shared `Commission` shape. An unknown or
+        not-readable id answers `404 not-found`; the batch query
+        (`POST /commissions`) reports the same id as an item-level
+        `status: "missing"` row instead.
+
+        The optional `commissionSessionId` query parameter exists for wire
+        parity with the direct peer dialect. The Guild Server does not track agent
+        commission sessions (`commissionId` is the only ledger key), so it
+        accepts and ignores the parameter.
+      parameters:
+        - $ref: "#/components/parameters/GuildNode"
+        - $ref: "#/components/parameters/GuildAuth"
+        - name: commissionId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        - name: commissionSessionId
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Optional agent commissionSession id; accepted for wire parity, ignored by the Guild Server.
+      responses:
+        "200":
+          description: The commission is readable by the caller
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommissionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /commissions/{commissionId}/append:
     post:
       tags: [control]
-      operationId: appendQuest
+      operationId: appendCommission
       summary: Deliver a follow-up or open the next round
       description: |
-        The hub forwards the message to the target session. `round` is the
+        The Guild Server forwards the message to the target session. `round` is the
         round being opened.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
         - $ref: "#/components/parameters/GuildAuth"
-        - name: questId
+        - name: commissionId
           in: path
           required: true
           schema:
@@ -216,7 +261,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/AppendQuestRequest"
+              $ref: "#/components/schemas/AppendCommissionRequest"
       responses:
         "200":
           description: Delivered
@@ -237,15 +282,15 @@ paths:
           $ref: "#/components/responses/Conflict"
         "502":
           $ref: "#/components/responses/BadGateway"
-  /quests/{questId}/resume:
+  /commissions/{commissionId}/resume:
     post:
       tags: [control]
-      operationId: resumeQuest
-      summary: Wake or restore the contractor session
+      operationId: resumeCommission
+      summary: Wake or restore the agent session
       parameters:
         - $ref: "#/components/parameters/GuildNode"
         - $ref: "#/components/parameters/GuildAuth"
-        - name: questId
+        - name: commissionId
           in: path
           required: true
           schema:
@@ -255,14 +300,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ResumeQuestRequest"
+              $ref: "#/components/schemas/ResumeCommissionRequest"
       responses:
         "200":
           description: Resumed
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ResumeQuestResponse"
+                $ref: "#/components/schemas/ResumeCommissionResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -271,19 +316,19 @@ paths:
           $ref: "#/components/responses/NotFound"
         "502":
           $ref: "#/components/responses/BadGateway"
-  /quests/{questId}/report:
+  /commissions/{commissionId}/report:
     post:
       tags: [control]
-      operationId: reportQuest
+      operationId: reportCommission
       summary: Report one round from the receiving node
       description: |
-        The uplink half of the receiver side. The hub records the round, settles
-        the quest and emits `quest.reported` to the initiating node. Returns the
+        The uplink half of the receiver side. The Guild Server records the round, settles
+        the commission and emits `commission.reported` to the initiating node. Returns the
         shared envelope with an empty data object.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
         - $ref: "#/components/parameters/GuildAuth"
-        - name: questId
+        - name: commissionId
           in: path
           required: true
           schema:
@@ -293,7 +338,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ReportQuestRequest"
+              $ref: "#/components/schemas/ReportCommissionRequest"
       responses:
         "200":
           description: Recorded
@@ -316,15 +361,15 @@ paths:
     get:
       tags: [stream]
       operationId: subscribeEvents
-      summary: Server-sent event stream, the downlink for both sides of a quest
+      summary: Server-sent event stream, the downlink for both sides of a commission
       description: |
         Uplink is HTTP and downlink is SSE, for both sides. The initiating node
-        publishes, appends and resumes over HTTP and reads `quest.reported`
-        here. The receiving node reads `quest.assigned`, `quest.appended`,
-        `quest.resumed` and `blob.uploaded` here and reports back over HTTP
-        (`POST /quests/{questId}/report`).
+        publishes, appends and resumes over HTTP and reads `commission.reported`
+        here. The receiving node reads `commission.assigned`, `commission.appended`,
+        `commission.resumed` and `blob.uploaded` here and reports back over HTTP
+        (`POST /commissions/{commissionId}/report`).
 
-        The first frame is `event: ready` with the hub identity and
+        The first frame is `event: ready` with the Guild Server identity and
         description. A comment frame (`: ping`) is written every 15 seconds.
         `id:` carries the durable event sequence and may be replayed with
         `Last-Event-ID`.
@@ -360,11 +405,11 @@ paths:
                   the SSE `event:` name. `: ping` comment frames carry no data.
                 oneOf:
                   - $ref: "#/components/schemas/ReadyEvent"
-                  - $ref: "#/components/schemas/QuestAssignedEvent"
-                  - $ref: "#/components/schemas/QuestAppendedEvent"
-                  - $ref: "#/components/schemas/QuestResumedEvent"
+                  - $ref: "#/components/schemas/CommissionAssignedEvent"
+                  - $ref: "#/components/schemas/CommissionAppendedEvent"
+                  - $ref: "#/components/schemas/CommissionResumedEvent"
                   - $ref: "#/components/schemas/BlobUploadedEvent"
-                  - $ref: "#/components/schemas/QuestReportedEvent"
+                  - $ref: "#/components/schemas/CommissionReportedEvent"
         "401":
           $ref: "#/components/responses/Unauthorized"
   /blobs:
@@ -374,13 +419,13 @@ paths:
       summary: Upload one content-addressed file
       description: |
         The returned digest is passed in `files[].digest` of a publish or append
-        request. The hub stages the bytes and the receiving side pulls them by
-        descriptor through `GET /quests/{questId}/blobs/{digest}`; file bytes
-        never travel over SSE. Staged bytes expire on the hub's retention policy.
+        request. The Guild Server stages the bytes and the receiving side pulls them by
+        descriptor through `GET /commissions/{commissionId}/blobs/{digest}`; file bytes
+        never travel over SSE. Staged bytes expire on the Guild Server's retention policy.
 
         Signature note: the plugin computes the signature before streaming the
         body, so this request signs the SHA-256 of the **empty** body, not the
-        file bytes. The hub validates the digest and the declared length
+        file bytes. The Guild Server validates the digest and the declared length
         independently.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
@@ -409,7 +454,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: File transfer disabled on this hub
+          description: File transfer disabled on this Guild Server
           content:
             application/json:
               schema:
@@ -417,20 +462,20 @@ paths:
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
 
-  /quests/{questId}/blobs/{digest}:
+  /commissions/{commissionId}/blobs/{digest}:
     get:
       tags: [blobs]
       operationId: downloadBlob
-      summary: Download one attachment a quest references
+      summary: Download one attachment a commission references
       description: |
-        The caller must be able to read the quest: the owner, the target node,
-        or a node granted `r` by the quest ACL. The signature covers the
+        The caller must be able to read the commission: the owner, the target node,
+        or a node granted `r` by the commission ACL. The signature covers the
         **empty** body, matching the upload convention. Bytes are streamed;
         the response carries `X-Guild-Digest` and `X-Guild-File-Name`.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
         - $ref: "#/components/parameters/GuildAuth"
-        - name: questId
+        - name: commissionId
           in: path
           required: true
           schema:
@@ -543,7 +588,7 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
     NotFound:
-      description: Quest, node or workspace not found
+      description: Commission, node or workspace not found
       content:
         application/json:
           schema:
@@ -713,9 +758,9 @@ components:
       type: object
       required: [nodeId]
       description: |
-        Guild server that relayed the quest. Filled by the hub from its own node
+        Guild server that relayed the commission. Filled by the Guild Server from its own node
         identity when it forwards a publish; never accepted from a client. On the
-        wire to a worker this is the hub, and the target stores report blobs
+        wire to a worker this is the Guild Server, and the target stores report blobs
         under this node's peer namespace.
       properties:
         nodeId:
@@ -728,7 +773,7 @@ components:
 
     Client:
       type: object
-      description: Original delegator; the hub fills node fields from its authenticated principal.
+      description: Original delegator; the Guild Server fills node fields from its authenticated principal.
       properties:
         nodeId:
           type: string
@@ -774,9 +819,9 @@ components:
         isDirectory:
           type: boolean
 
-    PublishQuestRequest:
+    PublishCommissionRequest:
       type: object
-      required: [workspace, quest]
+      required: [workspace, commission]
       properties:
         workspace:
           type: string
@@ -784,11 +829,11 @@ components:
         title:
           type: string
           maxLength: 500
-        quest:
+        commission:
           type: string
           minLength: 1
           maxLength: 1048576
-        questValue:
+        commissionValue:
           type: integer
           format: int64
           minimum: 0
@@ -799,7 +844,7 @@ components:
           description: Optional receiving ACL group; omitted means the owner's primary group. The response carries the effective group.
           pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
         access:
-          $ref: "#/components/schemas/QuestAccess"
+          $ref: "#/components/schemas/CommissionAccess"
         sandboxPermission:
           type: string
           description: Requested preset hint. The target node's policy decides the grant.
@@ -811,27 +856,27 @@ components:
           items:
             $ref: "#/components/schemas/FileDescriptor"
 
-    PublishQuestResponse:
+    PublishCommissionResponse:
       allOf:
         - $ref: "#/components/schemas/HttpResponse"
         - type: object
           properties:
             data:
-              $ref: "#/components/schemas/PublishQuestData"
+              $ref: "#/components/schemas/PublishCommissionData"
 
-    PublishQuestData:
+    PublishCommissionData:
       type: object
-      required: [questId]
+      required: [commissionId]
       description: |
         Never repeats what the caller sent. Title, workspace, files, group,
         access and sandboxPermission are request inputs; what remains is issued by the
-        server (quest id, contractor session) or is information the caller could
+        server (commission id, agent session) or is information the caller could
         not know (duplicate flag, notes, relay). Effective group and ACL are
-        readable from `POST /quests`.
+        readable from `POST /commissions`.
       properties:
-        questId:
+        commissionId:
           type: string
-          description: Quest id generated by the hub, unique per origin node.
+          description: Commission id generated by the Guild Server, unique per origin node.
           pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
         duplicate:
           type: boolean
@@ -841,20 +886,20 @@ components:
             type: string
         relay:
           type: object
-          description: Hub extension, ignored by the plugin.
+          description: Guild Server extension, ignored by the plugin.
           properties:
             originNodeId:
               type: string
             targetNodeId:
               type: string
 
-    QuestOutcome:
+    CommissionOutcome:
       type: string
       enum: [completed, declined]
 
-    QuestAccess:
+    CommissionAccess:
       type: object
-      description: Quest ACL; owner/group/other x read/write/complete. Default 750.
+      description: Commission ACL; owner/group/other x read/write/complete. Default 750.
       properties:
         owner:
           type: string
@@ -873,16 +918,16 @@ components:
         group: r-x
         other: '---'
 
-    Quest:
+    Commission:
       type: object
-      required: [questId, status, round]
+      required: [commissionId, status, round]
       description: |
-        One quest, shared by every read path: `GET /quests/{questId}` returns it as
-        `data`, and `POST /quests` returns a list of it. Also used for a failed
+        One commission, shared by every read path: `GET /commissions/{commissionId}` returns it as
+        `data`, and `POST /commissions` returns a list of it. Also used for a failed
         batch item, where `status` is `missing` and `code`/`error` are set while
         the envelope stays successful.
       properties:
-        questId:
+        commissionId:
           type: string
         status:
           type: string
@@ -894,7 +939,7 @@ components:
         summary:
           type: string
         outcome:
-          $ref: "#/components/schemas/QuestOutcome"
+          $ref: "#/components/schemas/CommissionOutcome"
         artifacts:
           type: array
           items:
@@ -910,7 +955,7 @@ components:
           type: string
           description: Effective ACL group.
         access:
-          $ref: "#/components/schemas/QuestAccess"
+          $ref: "#/components/schemas/CommissionAccess"
         archived:
           type: boolean
         running:
@@ -923,7 +968,7 @@ components:
           description: Unix epoch milliseconds.
         relay:
           type: object
-          description: Hub extension, ignored by the plugin.
+          description: Guild Server extension, ignored by the plugin.
           properties:
             originNodeId:
               type: string
@@ -936,18 +981,18 @@ components:
           type: string
           description: Error text for a failed batch item.
 
-    QuestsQueryRequest:
+    CommissionsQueryRequest:
       type: object
       description: |
-        Quests are addressed by id only. An empty or omitted id list matches
+        Commissions are addressed by id only. An empty or omitted id list matches
         nothing; there is no status, workspace, round or page-size filter.
-      required: [questIds]
+      required: [commissionIds]
       properties:
-        questIds:
+        commissionIds:
           type: array
           minItems: 1
           maxItems: 200
-          description: Quest ids to read, at most 200.
+          description: Commission ids to read, at most 200.
           items:
             type: string
         bom:
@@ -955,31 +1000,39 @@ components:
           additionalProperties: true
           description: jsonbom tree; only keys present here are populated in the response.
 
-    QuestsQueryResponse:
+    CommissionsQueryResponse:
       allOf:
         - $ref: "#/components/schemas/HttpResponse"
         - type: object
           properties:
             data:
-              $ref: "#/components/schemas/QuestsQueryData"
+              $ref: "#/components/schemas/CommissionsQueryData"
 
-    QuestsQueryData:
+    CommissionsQueryData:
       type: object
-      required: [quests]
+      required: [commissions]
       properties:
-        quests:
+        commissions:
           type: array
           items:
-            $ref: "#/components/schemas/Quest"
+            $ref: "#/components/schemas/Commission"
 
-    ReportQuestRequest:
+    CommissionResponse:
+      allOf:
+        - $ref: "#/components/schemas/HttpResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/Commission"
+
+    ReportCommissionRequest:
       type: object
       required: [round, status]
       description: |
         The uplink half of the receiver side. No session id: the receiver owns
-        the session and the hub addresses it by `questId`.
+        the session and the Guild Server addresses it by `commissionId`.
       properties:
-        questId:
+        commissionId:
           type: string
           description: Optional; the path parameter is authoritative.
         round:
@@ -996,21 +1049,21 @@ components:
             $ref: "#/components/schemas/Artifact"
         files:
           type: array
-          description: Attachments already uploaded to the hub; readers pull them by digest.
+          description: Attachments already uploaded to the Guild Server; readers pull them by digest.
           items:
             $ref: "#/components/schemas/FileDescriptor"
         truncated:
           type: boolean
           description: Whether the receiver truncated the summary at its own limit.
 
-    AppendQuestRequest:
+    AppendCommissionRequest:
       type: object
       required: [message]
       description: |
-        Carries no session id: the receiver resolves the contractor session from
-        `questId` in its own ledger.
+        Carries no session id: the receiver resolves the agent session from
+        `commissionId` in its own ledger.
       properties:
-        questId:
+        commissionId:
           type: string
           description: Optional in the body; the path parameter is authoritative.
         message:
@@ -1024,28 +1077,28 @@ components:
           items:
             $ref: "#/components/schemas/FileDescriptor"
 
-    ResumeQuestRequest:
+    ResumeCommissionRequest:
       type: object
       description: |
-        Carries no session id: the receiver resolves the contractor session from
-        `questId` in its own ledger.
+        Carries no session id: the receiver resolves the agent session from
+        `commissionId` in its own ledger.
       properties:
-        questId:
+        commissionId:
           type: string
           description: Optional; the path parameter is authoritative.
 
-    ResumeQuestResponse:
+    ResumeCommissionResponse:
       allOf:
         - $ref: "#/components/schemas/HttpResponse"
         - type: object
           properties:
             data:
-              $ref: "#/components/schemas/ResumeQuestData"
+              $ref: "#/components/schemas/ResumeCommissionData"
 
-    ResumeQuestData:
+    ResumeCommissionData:
       type: object
       description: |
-        Only what the caller cannot know. Quest and session ids are inputs, not
+        Only what the caller cannot know. Commission and session ids are inputs, not
         echoed results.
       required: [restored, delivered]
       properties:
@@ -1084,27 +1137,27 @@ components:
           type: string
           description: Free-form node description.
 
-    QuestAssignedEvent:
+    CommissionAssignedEvent:
       type: object
-      required: [type, questId, workspace, quest]
+      required: [type, commissionId, workspace, commission]
       description: |
-        `quest.assigned`: a quest was published to this receiving node. This is the
-        publish payload as the receiver sees it — the hub has already generated
-        `questId` and filled `guild`, so neither comes from the original caller.
+        `commission.assigned`: a commission was published to this receiving node. This is the
+        publish payload as the receiver sees it — the Guild Server has already generated
+        `commissionId` and filled `guild`, so neither comes from the original caller.
       properties:
         type:
           type: string
-          const: quest.assigned
-        questId:
+          const: commission.assigned
+        commissionId:
           type: string
         workspace:
           type: string
           description: Target workspace on the receiving node.
         title:
           type: string
-        quest:
+        commission:
           type: string
-        questValue:
+        commissionValue:
           type: integer
           format: int64
           minimum: 0
@@ -1113,7 +1166,7 @@ components:
           type: string
           description: Effective receiving group.
         access:
-          $ref: "#/components/schemas/QuestAccess"
+          $ref: "#/components/schemas/CommissionAccess"
         sandboxPermission:
           type: string
           description: Requested preset hint; the receiver decides the grant.
@@ -1126,17 +1179,17 @@ components:
           items:
             $ref: "#/components/schemas/FileDescriptor"
 
-    QuestAppendedEvent:
+    CommissionAppendedEvent:
       type: object
-      required: [type, questId, message, round]
+      required: [type, commissionId, message, round]
       description: |
-        `quest.appended`: a follow-up was delivered or the next round opened. No
-        session id: the receiver resolves the contractor session from `questId`.
+        `commission.appended`: a follow-up was delivered or the next round opened. No
+        session id: the receiver resolves the agent session from `commissionId`.
       properties:
         type:
           type: string
-          const: quest.appended
-        questId:
+          const: commission.appended
+        commissionId:
           type: string
         message:
           type: string
@@ -1148,17 +1201,17 @@ components:
           items:
             $ref: "#/components/schemas/FileDescriptor"
 
-    QuestResumedEvent:
+    CommissionResumedEvent:
       type: object
-      required: [type, questId]
+      required: [type, commissionId]
       description: |
-        `quest.resumed`: wake or restore the contractor session. The receiver
-        resolves the session from `questId`.
+        `commission.resumed`: wake or restore the agent session. The receiver
+        resolves the session from `commissionId`.
       properties:
         type:
           type: string
-          const: quest.resumed
-        questId:
+          const: commission.resumed
+        commissionId:
           type: string
 
     BlobUploadedEvent:
@@ -1166,7 +1219,7 @@ components:
       required: [type, digest, name, bytes]
       description: |
         `blob.uploaded`: one attachment is available to the receiving node. A
-        notification, not a fetch instruction: the hub hands the bytes over
+        notification, not a fetch instruction: the Guild Server hands the bytes over
         itself and keeps no artifact store.
       properties:
         type:
@@ -1183,27 +1236,27 @@ components:
           format: int64
           minimum: 0
 
-    QuestReportedEvent:
+    CommissionReportedEvent:
       type: object
-      required: [type, questId, round, status, outcome, summary, reportedAt]
+      required: [type, commissionId, round, status, outcome, summary, reportedAt]
       properties:
         type:
           type: string
-          const: quest.reported
-        questId:
+          const: commission.reported
+        commissionId:
           type: string
         round:
           type: integer
           minimum: 1
         status:
-          $ref: "#/components/schemas/QuestOutcome"
+          $ref: "#/components/schemas/CommissionOutcome"
         outcome:
-          $ref: "#/components/schemas/QuestOutcome"
+          $ref: "#/components/schemas/CommissionOutcome"
         summary:
           type: string
         truncated:
           type: boolean
-          description: Hub extension; the stored summary or payload was truncated at the 1 MiB limit.
+          description: Guild Server extension; the stored summary or payload was truncated at the 1 MiB limit.
         artifacts:
           type: array
           items:
@@ -1227,6 +1280,6 @@ components:
             `conflict`, `request`, `server`, `protocol`, `not-configured`,
             `files-disabled`, `files-unsupported`, `blob-missing` (an upload a
             publish refers to is missing) and `blob-expired` (the staged bytes
-            outlived their retention). The hub may
+            outlived their retention). The Guild Server may
             add `node-offline`, `workspace-not-found`, `quota-exceeded` and
             `rate-limited`; clients must treat unknown codes as `request`.

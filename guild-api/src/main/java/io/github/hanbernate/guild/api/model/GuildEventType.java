@@ -6,16 +6,16 @@ package io.github.hanbernate.guild.api.model;
 public enum GuildEventType {
     /** First frame on a subscription. */
     READY("ready"),
-    /** Hub to receiving node: a quest was published to it. */
-    QUEST_ASSIGNED("quest.assigned"),
-    /** Hub to receiving node: follow-up delivered or next round opened. */
-    QUEST_APPENDED("quest.appended"),
-    /** Hub to receiving node: wake or restore the contractor session. */
-    QUEST_RESUMED("quest.resumed"),
-    /** Hub to receiving node: one attachment is available. */
+    /** Guild Server to receiving node: a commission was published to it. */
+    COMMISSION_ASSIGNED("commission.assigned"),
+    /** Guild Server to receiving node: follow-up delivered or next round opened. */
+    COMMISSION_APPENDED("commission.appended"),
+    /** Guild Server to receiving node: wake or restore the agent session. */
+    COMMISSION_RESUMED("commission.resumed"),
+    /** Guild Server to receiving node: one attachment is available. */
     BLOB_UPLOADED("blob.uploaded"),
-    /** Hub to initiating node: one round was reported. */
-    QUEST_REPORTED("quest.reported");
+    /** Guild Server to initiating node: one round was reported. */
+    COMMISSION_REPORTED("commission.reported");
 
     private final String wireValue;
 

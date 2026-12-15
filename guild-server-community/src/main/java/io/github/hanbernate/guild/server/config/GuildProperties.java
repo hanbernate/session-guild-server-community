@@ -10,9 +10,9 @@ import java.util.List;
 /**
  * Bound {@code guild.*} settings.
  *
- * <p>Only the hub identity, transport limits and the static node list are here.
+ * <p>Only the Guild Server identity, transport limits and the static node list are here.
  * Node/group/public-key configuration will move to a hot-reloaded directory
- * file; quest data never lives in configuration.</p>
+ * file; commission data never lives in configuration.</p>
  */
 @ConfigurationProperties(prefix = "guild")
 public class GuildProperties {
@@ -57,7 +57,7 @@ public class GuildProperties {
     public static class Node {
         private String id = "guild-hub";
         private String name = "社区公会";
-        private String description = "Community guild hub";
+        private String description = "Community Guild Server";
 
         public String getId() {
             return id;

@@ -1,27 +1,27 @@
 # 决策记录
 
 > **实现状态提示（2026-12）**：ADR-009（文件双向中继）与 ADR-018（不提供下载）已被
-> “Hub 暂存附件、接收方按 FileDescriptor 拉取”的实现取代；ADR-008 的 nonce 表与
+> “Guild Server 暂存附件、接收方按 FileDescriptor 拉取”的实现取代；ADR-008 的 nonce 表与
 > Flyway 迁移器也已移除；ADR-014（控制器放 guild-api）由 ADR-021 取代。
 > 历史决策保留作记录，当前口径见 [query-slice.md](query-slice.md)。
 
 格式：Context / Decision / Consequences。编号稳定，后续决策只追加，不改写历史。
 
-## ADR-001：Hub 是中继，不是执行器
+## ADR-001：Guild Server 是中继，不是执行器
 
 **Context**  
 `dsh-session-guild` 的核心语义是“在目标机器上创建一个普通 Session”。Java 服务没有
 DSH 的 `sessionController`，也不应该复制一套会话系统。
 
 **Decision**  
-社区版 Hub 只做节点目录、工作区聚合、委托转发、报告回传和台账。执行永远发生在目标
-DSH 节点；Hub 是目标节点的一个受信 peer。
+社区版 Guild Server 只做节点目录、工作区聚合、委托转发、报告回传和台账。执行永远发生在目标
+DSH 节点；Guild Server 是目标节点的一个受信 peer。
 
 **Consequences**
 
-- 现有插件不用改：`peers[].url` 指向 Hub 即可。
-- Hub 必须能出站访问目标节点；双向 NAT 仍需要隧道或未来的反向通道。
-- Hub 不保存 Session 内容，只保存委托正文、报告摘要和产物路径。
+- 现有插件不用改：`peers[].url` 指向 Guild Server 即可。
+- Guild Server 必须能出站访问目标节点；双向 NAT 仍需要隧道或未来的反向通道。
+- Guild Server 不保存 Session 内容，只保存委托正文、报告摘要和产物路径。
 - 企业版可以在同一模型上增加撮合、计费、评价，而不改变执行边界。
 
 ## ADR-002：wire v1 与现有插件逐字段兼容
@@ -31,7 +31,7 @@ DSH 节点；Hub 是目标节点的一个受信 peer。
 都会让现有部署无法平滑接入。
 
 **Decision**  
-Hub 原样实现插件的端点、请求/响应字段、SSE 事件名和错误体。Hub 只增加可选字段
+Guild Server 原样实现插件的端点、请求/响应字段、SSE 事件名和错误体。Guild Server 只增加可选字段
 （`relay`、`truncated`、`traceId`），不删除、不改类型、不改枚举。
 
 **Consequences**
@@ -44,16 +44,16 @@ Hub 原样实现插件的端点、请求/响应字段、SSE 事件名和错误�
 
 **Context**  
 节点之间没有共享 secret 更安全；插件已经支持 Ed25519，并要求 ±5 分钟时间戳和
-一次性 nonce。Hub 若只用内存 nonce，重启后 5 分钟内可能被重放。
+一次性 nonce。Guild Server 若只用内存 nonce，重启后 5 分钟内可能被重放。
 
 **Decision**  
-Hub 使用 Ed25519 请求签名；公钥来自 `guild_node`。nonce 落 `guild_nonce` 表，主键
+Guild Server 使用 Ed25519 请求签名；公钥来自 `guild_node`。nonce 落 `guild_nonce` 表，主键
 冲突即拒绝；数据库写失败时 fail closed。
 
 **Consequences**
 
 - 每请求一次 DB 写入；社区版规模可接受，企业版可换 Redis/分布式 nonce。
-- 节点密钥轮换需要同时更新 Hub 的 `guild_node.public_key` 和目标节点信任表。
+- 节点密钥轮换需要同时更新 Guild Server 的 `guild_node.public_key` 和目标节点信任表。
 - **已被 ADR-016 取代**：服务端不再持有协议私钥，只保存插件公钥。
 
 ## ADR-004：H2 文件 + R2DBC + 自研版本化迁移
@@ -117,7 +117,7 @@ v1 的节点目录来自 `guild.nodes[]` 配置：id、URL、公钥、角色。�
 
 **Decision**  
 社区版单实例运行；publish 必须同步到达目标节点，失败明确返回。台账保留失败证据，
-同 questId 可重试。离线队列、多实例 HA、跨区域中继放到后续/企业版。
+同 commissionId 可重试。离线队列、多实例 HA、跨区域中继放到后续/企业版。
 
 **Consequences**
 
@@ -132,36 +132,36 @@ v1 的节点目录来自 `guild.nodes[]` 配置：id、URL、公钥、角色。�
 “SSE 推送 + 重连后 status 对账”。
 
 **Decision**  
-Hub 订阅每个 worker 的 SSE，把报告落 `guild_event`，再推给在线 origin。事件有唯一键
-和自增 id，可 `Last-Event-ID` 重放。发起端断线/重连后，Hub 的 status 与事件同源，
+Guild Server 订阅每个 worker 的 SSE，把报告落 `guild_event`，再推给在线 origin。事件有唯一键
+和自增 id，可 `Last-Event-ID` 重放。questClient 断线/重连后，Guild Server 的 status 与事件同源，
 保证对账能补齐。
 
 **Consequences**
 
 - 需要维护每条节点链路的状态机、重连退避和慢订阅者策略。
-- 事件表有保留期；过期后只能靠 `guild_quest_round` 的长期事实，不能重放旧 SSE。
+- 事件表有保留期；过期后只能靠 `guild_commission_round` 的长期事实，不能重放旧 SSE。
 - 插件不发送 `Last-Event-ID`，所以 status 对账是主路径，重放是给未来客户端的增强。
 
 ## ADR-009：文件走内容寻址中继
 
 **Context**  
-插件的文件传输是“先 `POST /blobs`，再在 publish/report 里引用 digest”。Hub 作为
+插件的文件传输是“先 `POST /blobs`，再在 publish/report 里引用 digest”。Guild Server 作为
 中间人必须让两端都能按 digest 找到字节。
 
 **Decision**  
-Hub 保存 `sha256` 内容寻址的 blob，按 owner 命名空间隔离；publish 前把字节推到目标
+Guild Server 保存 `sha256` 内容寻址的 blob，按 owner 命名空间隔离；publish 前把字节推到目标
 节点，报告后把字节从目标节点拉回并发给 origin。文件不进入内存聚合，流式处理。
 
 **Consequences**
 
-- Hub 需要磁盘配额、TTL 清理和上传限速；大文件会占用中转磁盘。
+- Guild Server 需要磁盘配额、TTL 清理和上传限速；大文件会占用中转磁盘。
 - 报告摘要不被文件传输阻塞；文件失败时事件省略 `files` 并标记，避免必然 404。
 - 不做端到端加密；文件与正文一样依赖 TLS 和磁盘加密。
 
 ## ADR-010：容器非 root、只读根、单数据卷
 
 **Context**  
-Hub 保存节点私钥、委托正文和文件，容器逃逸/误写的代价高。
+Guild Server 保存节点私钥、委托正文和文件，容器逃逸/误写的代价高。
 
 **Decision**  
 Docker 运行用户 UID 10001；根文件系统只读；只用 `/var/lib/guild` 数据卷和 `/tmp`
@@ -193,11 +193,11 @@ tmpfs；Compose 默认只绑定 `127.0.0.1`；健康检查走 actuator。镜像�
 ## ADR-012：workspace id 用 `nodeId/remoteId`
 
 **Context**  
-Hub 聚合多个节点的工作区，但插件只把 workspace 当作一个字符串选择器，并要求 id 唯一。
+Guild Server 聚合多个节点的工作区，但插件只把 workspace 当作一个字符串选择器，并要求 id 唯一。
 插件文档本身也用 `peerId/workspaceId` 表示远端目标。
 
 **Decision**  
-对外 workspace id 固定为 `nodeId/remoteId`；Hub 在 publish 时拆分并路由。数据库存
+对外 workspace id 固定为 `nodeId/remoteId`；Guild Server 在 publish 时拆分并路由。数据库存
 `(node_id, remote_id)`，不存拼接值。
 
 **Consequences**
@@ -207,34 +207,34 @@ Hub 聚合多个节点的工作区，但插件只把 workspace 当作一个字�
 - 标题重复不影响路由；id 始终优先。
 
 
-## ADR-013：转发时 `initiator.nodeId` 用 Hub，而不是原始 origin
+## ADR-013：转发时 `initiator.nodeId` 用 Guild Server，而不是原始 origin
 
 > **Superseded by ADR-015.** `initiator` 已被拆成 `client` 与 `guild`。
-> 其中「Hub 取回报告文件」的部分已被 **ADR-018** 取代：Hub 不再保存产物、也不提供下载。
+> 其中「Guild Server 取回报告文件」的部分已被 **ADR-018** 取代：Guild Server 不再保存产物、也不提供下载。
 
 **Context**
 
 目标节点收到 publish 后，用 `body.initiator.nodeId` 写 `record.remote.peer`；远程
 `guild_report` 又把报告文件存在这个 peer 的 blob 命名空间里，只有该 peer 能下载。
-如果 Hub 转发时保留原始 origin id，目标会把文件存在 origin 名下，Hub 用自己的凭据
-下载不到；让 origin 绕过 Hub 去目标下载又破坏了中继和 NAT 假设。目标节点的
+如果 Guild Server 转发时保留原始 origin id，目标会把文件存在 origin 名下，Guild Server 用自己的凭据
+下载不到；让 origin 绕过 Guild Server 去目标下载又破坏了中继和 NAT 假设。目标节点的
 `/blobs` 只允许调用方下载自己命名空间，没有“代取”接口。
 
 **Decision**
 
-转发时把 `initiator.nodeId` 设为 Hub 的 node id，`nodeName` 写“origin 名（经 Hub）”，
-并可选带 `origin` 字段。目标节点因此把报告文件存在 Hub 命名空间，Hub 可以取回。
-原始 origin、client session、Hub 转发关系存 Hub 台账；origin 维度的授权由 Hub ACL
-负责。目标节点的 `guild-receive` 信任锚点变成 Hub。
+转发时把 `initiator.nodeId` 设为 Guild Server 的 node id，`nodeName` 写“origin 名（经 Guild Server）”，
+并可选带 `origin` 字段。目标节点因此把报告文件存在 Guild Server 命名空间，Guild Server 可以取回。
+原始 origin、client session、Guild Server 转发关系存 Guild Server 台账；origin 维度的授权由 Guild Server ACL
+负责。目标节点的 `guild-receive` 信任锚点变成 Guild Server。
 
 **Consequences**
 
-- 现有插件不改代码即可完成文件回传；目标只需信任 Hub 一个节点。
+- 现有插件不改代码即可完成文件回传；目标只需信任 Guild Server 一个节点。
 - 目标侧无法仅凭 `X-Guild-Node` 区分不同 origin；需要 per-origin 策略时，要么在
-  Hub 做 ACL，要么以后给插件加“relay-aware blob namespace / origin 字段”的显式支持。
-- Hub 成为更强的信任单点：它的私钥泄露等于所有 origin 的身份被冒用。密钥保护、轮换
+  Guild Server 做 ACL，要么以后给插件加“relay-aware blob namespace / origin 字段”的显式支持。
+- Guild Server 成为更强的信任单点：它的私钥泄露等于所有 origin 的身份被冒用。密钥保护、轮换
   和撤销流程必须按最高级别对待。
-- 会话展示仍能看到来源名称；审计以 Hub 台账的 `(origin_node_id, quest_id)` 为准。
+- 会话展示仍能看到来源名称；审计以 Guild Server 台账的 `(origin_node_id, commission_id)` 为准。
 
 ## ADR-014：HTTP 端点与 orchestrator 接口都放在 `guild-api`
 
@@ -255,7 +255,7 @@ QuantTrade 的分层是 Controller → 具体 Orchestrator；如果照搬具体�
 1. `GuildControlApi`：Spring WebFlux 端点接口，方法上带 `@GetMapping`/`@PostMapping`、
    参数绑定和 Swagger 注解；
 2. `web/request` 与 `web/response` 的 POJO 及枚举；
-3. `GuildNodeOrchestrator`、`GuildQuestOrchestrator`、`GuildBlobOrchestrator`、
+3. `GuildNodeOrchestrator`、`GuildCommissionOrchestrator`、`GuildBlobOrchestrator`、
    `GuildEventOrchestrator` 及聚合 `GuildOrchestrator` 接口；
 4. `GuildPrincipal`、`GuildException` 和 Ed25519 协议工具。
 
@@ -273,7 +273,7 @@ Swagger，但共享不了信封构造、状态码选择和错误映射——这�
 
 - 两个 edition 的 HTTP 表面、Swagger 文档、信封形状和错误映射天然一致；差异只留在
   orchestrator 实现里。
-- orchestrator 只返回业务载荷（如 `PublishQuestResponse.Data`），不构造信封；返回
+- orchestrator 只返回业务载荷（如 `PublishCommissionResponse.Data`），不构造信封；返回
   `Mono<Void>` 的写操作由适配器统一回空 `data`。
 - API 模块不再是“零依赖纯协议”；代价是绑定 Spring WebFlux 注解。这与“server 只用
   WebFlux”的技术选型一致，企业版换 Web 栈才需要重新评估。
@@ -283,30 +283,30 @@ Swagger，但共享不了信封构造、状态码选择和错误映射——这�
 - 请求/返回 POJO 仍是 JSON 的直接投影；Swagger 注解不改变序列化形状。
 - 静态 OpenAPI YAML 与注解需要保持同步；下一步用 Springdoc 生成结果做契约 diff。
 
-## ADR-015：`client` 是原始委托人，`guild` 是 guild-server；去掉 mode/selection
+## ADR-015：`client` 是原始 questClient，`guild` 是 guild-server；去掉 mode/selection
 
 **Context**
 
 `mode` 把“完成后要不要先给人看”写进了协议字段，实际是委托提示词的一部分，不是服务端
-需要理解的状态。`selection` 是发起端选择模型的能力，对远端服务没有意义。`initiator`
+需要理解的状态。`selection` 是 questClient 选择模型的能力，对远端服务没有意义。`initiator`
 同时承担了“目标节点的 peer 命名空间”和“原始来源展示”两件事，语义混杂。
 
 **Decision**
 
-- 删除 `QuestMode` 与请求/响应中的 `mode`；回报纪律只写在 `quest` 正文里，由写委托的
+- 删除 `CommissionMode` 与请求/响应中的 `mode`；回报纪律只写在 `commission` 正文里，由写委托的
   一方负责。服务端只保存和转发正文。
 - 删除 `ModelSelection` 与请求中的 `selection`；远端不选择模型，目标节点用自身默认。
 - 删除 `initiator`，拆成两个对象：
-  - `client`：原始委托人，包含 `nodeId` / `nodeName` / `description` / `sessionId` /
-    `title`。节点身份由 Hub 从认证 principal 填入，请求体字段只作展示提示。
-  - `guild`：guild-server（Hub）自身信息，包含 `nodeId` / `nodeName` / `description`。
+  - `client`：原始 questClient，包含 `nodeId` / `nodeName` / `description` / `sessionId` /
+    `title`。节点身份由 Guild Server 从认证 principal 填入，请求体字段只作展示提示。
+  - `guild`：guild-server（Guild Server）自身信息，包含 `nodeId` / `nodeName` / `description`。
     它只标识中继方，不再用作报告文件的 blob 命名空间（见 ADR-018）。
 
 **Consequences**
 
 - 插件必须同步：不再发送/解析 `mode`、`selection`、`initiator`；改为 `client` + `guild`。
-- 目标节点可以直接看到原始委托人（`client.nodeId`），per-origin 策略不必只看 Hub；
-  报告产物按约定位置交付，Hub 不存储也不取回（见 ADR-018）。
+- 目标节点可以直接看到原始 questClient（`client.nodeId`），per-origin 策略不必只看 Guild Server；
+  报告产物按约定位置交付，Guild Server 不存储也不取回（见 ADR-018）。
 - 服务端不再保存 mode/selection；台账的 `client_json` / `guild_json` 保存双方信息。
 - 回报纪律是文字，模型/人按正文执行；服务端不做 review/unattended 分支。
 
@@ -357,34 +357,34 @@ Swagger，但共享不了信封构造、状态码选择和错误映射——这�
 **Consequences**
 
 - 现有 Ed25519 插件零改动；RSA 节点只需登记 RSA 公钥并用 SHA256withRSA 签名。
-- 同一节点轮换密钥类型时必须同时更新 Hub 的登记公钥和节点侧私钥，否则验签失败。
+- 同一节点轮换密钥类型时必须同时更新 Guild Server 的登记公钥和节点侧私钥，否则验签失败。
 - 若以后需要 RSASSA-PSS，走新的 auth token 版本或新协议路径，不在 v1 里塞算法字段。
 
-## ADR-018：只保留上传，Hub 不保存产物、不提供下载
+## ADR-018：只保留上传，Guild Server 不保存产物、不提供下载
 
 **Context**
 
-原设计让 Hub 承担文件中转的双向职责：publish/append 前把附件推给目标节点，报告后
-再把产物从目标节点取回、存进 origin 命名空间，供发起方下载（ADR-013/015 的
-`guild.nodeId` blob 命名空间就是为此存在）。这带来一串代价：Hub 要管产物存储与配额、
+原设计让 Guild Server 承担文件中转的双向职责：publish/append 前把附件推给目标节点，报告后
+再把产物从目标节点取回、存进 origin 命名空间，供 questClient 下载（ADR-013/015 的
+`guild.nodeId` blob 命名空间就是为此存在）。这带来一串代价：Guild Server 要管产物存储与配额、
 要处理下载鉴权与 TTL、要在取回失败时降级（`filesUnavailable`），而且产物的生命周期
-被绑在 Hub 的磁盘上。
+被绑在 Guild Server 的磁盘上。
 
 **Decision**
 
-- 删除 `GET /blobs/{digest}` 与 `GuildBlobOrchestrator.download`；Hub 没有任何下载端点。
+- 删除 `GET /blobs/{digest}` 与 `GuildBlobOrchestrator.download`；Guild Server 没有任何下载端点。
 - `POST /blobs` 保留：它只服务 publish/append 的**入站附件**，转发前推给目标节点，
   之后按 TTL 清理。
-- Hub 不保存任何委托产物。委托有二进制产出时，由受托方在报告里给出双方约定的位置
-  （通常是绝对路径），Hub 只原样透传该字符串。
+- Guild Server 不保存任何委托产物。委托有二进制产出时，由 questAgent 在报告里给出双方约定的位置
+  （通常是绝对路径），Guild Server 只原样透传该字符串。
 - 报告与查询里的产物形状统一为 `artifacts`（位置），不再有 `files`（digest 描述符）。
 
 **Consequences**
 
-- Hub 的磁盘只装台账、事件和附件暂存，容量与清理逻辑大幅简化。
-- 产物可取性由发起方与受托方按约定位置自行保证；Hub 不再背「必须能取回」的可用性责任。
-- 插件不能再从 Hub 下载文件，`files` 描述符只用于上传与发布入场。
-- 若将来需要 Hub 代存产物，必须作为新能力走新路径，不在 v1 里加回下载端点。
+- Guild Server 的磁盘只装台账、事件和附件暂存，容量与清理逻辑大幅简化。
+- 产物可取性由 questClient 与 questAgent 按约定位置自行保证；Guild Server 不再背「必须能取回」的可用性责任。
+- 插件不能再从 Guild Server 下载文件，`files` 描述符只用于上传与发布入场。
+- 若将来需要 Guild Server 代存产物，必须作为新能力走新路径，不在 v1 里加回下载端点。
 
 
 ## ADR-021：HTTP 适配器下沉到 edition；orchestrator 只收命令/查询
@@ -406,8 +406,8 @@ ADR-014 把唯一的 `GuildControlController` 放在 `guild-api`，本意是两�
   `application/orchestrator`；企业版自行定义。
 - orchestrator 方法只接受 `Mono<Command>` / `Mono<Query>`，只返回结果对象；
   不出现 `web` DTO、`HttpResponse`、`ServerSentEvent`。查询的 `Bom` 属于查询对象，
-  由 `QuestQueryOrchestrator` 应用 jsonbom。
-- **不提供聚合 orchestrator 契约**：只保留 Node / QuestCommand / QuestQuery /
+  由 `CommissionQueryOrchestrator` 应用 jsonbom。
+- **不提供聚合 orchestrator 契约**：只保留 Node / CommissionCommand / CommissionQuery /
   Workspace / Blob / Event 六个细粒度接口；控制器按需注入。
 - 控制器负责：wire DTO ↔ 命令/查询、`400/401/403/409/410/201/200`、信封、jsonbom 裁剪、
   SSE 帧、下载头、错误映射。

@@ -4,7 +4,7 @@ plugins {
     alias(libs.plugins.spring.boot)
 }
 
-description = "Community edition of the DSH Session Guild hub: node directory, quest relay, report fan-out"
+description = "Community edition of the DSH Session Guild hub: node directory, commission relay, report fan-out"
 
 dependencies {
     implementation(platform(libs.spring.boot.bom))

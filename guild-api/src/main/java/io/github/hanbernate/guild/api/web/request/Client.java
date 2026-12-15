@@ -5,7 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * The original delegator: the node, session and display data that asked for
- * the quest. The hub fills the node fields from the authenticated principal;
+ * the commission. The Guild Server fills the node fields from the authenticated principal;
  * the target uses them for display and audit, never for authentication.
  */
 @Schema(description = "Original delegator information")

@@ -3,7 +3,7 @@
 > 可执行约定见 [`.agents/skills/guild-query-pipeline/SKILL.md`](../.agents/skills/guild-query-pipeline/SKILL.md)；
 > 改动后自检见 [`.agents/skills/post-change-self-check/SKILL.md`](../.agents/skills/post-change-self-check/SKILL.md)。
 >
-> 状态：已实现 `POST /guild-remote/v1/quests`（queryQuests），其余插件端点显式返回
+> 状态：已实现 `POST /guild-remote/v1/commissions`（queryCommissions），其余插件端点显式返回
 > “not implemented in the query slice”。本文说明代码结构、已落地的设计决定和下一步，
 > 供架构评审使用。运行时拓扑见 [architecture.md](architecture.md)，线协议见
 > [protocol.md](protocol.md)。
@@ -11,15 +11,15 @@
 ## 1. 这一版落地了什么
 
 ```text
-POST /guild-remote/v1/quests
+POST /guild-remote/v1/commissions
   TraceIdWebFilter
   → SignatureWebFilter（原始字节验签；无 nonce 表）
   → GuildControlController（社区版 adapter/in/web：DTO ↔ 命令/查询 + 信封/状态码）
-  → QuestQueryOrchestrator（只排序依赖 + jsonbom 映射；无 block）
-      ├─ JdbcQuestQueryRepository（IO；Mono 入参/出参；BOM → SELECT 列）
-      ├─ QuestQueryService.assemble（纯逻辑；完整 QuestView + missing）
+  → CommissionQueryOrchestrator（只排序依赖 + jsonbom 映射；无 block）
+      ├─ JdbcCommissionQueryRepository（IO；Mono 入参/出参；BOM → SELECT 列）
+      ├─ CommissionQueryService.assemble（纯逻辑；完整 CommissionView + missing）
       └─ jsonBomMapper.map（映射工具；响应式；控制字段已并入 BOM）
-  → H2 投影表 guild_quest / guild_quest_round
+  → H2 投影表 guild_commission / guild_commission_round
 ```
 
 - 只返回调用方作为 `origin_node_id` 的委托；别人的 id 返回 `status=missing` + `code=not-found`。
@@ -32,28 +32,28 @@ POST /guild-remote/v1/quests
 |---|---|
 | Orchestrator 入参全部 `Mono`，且不用 DTO | 社区版 `application/orchestrator/*` 的命令/查询/结果；控制器负责 DTO 映射 |
 | HTTP 适配器只在 edition | `guild-api` 无 `@RestController`；社区版 `adapter/in/web/GuildControlController` |
-| 编排只排序依赖 | `QuestQueryOrchestrator`：repository Mono → service → jsonbom；不写查询规则 |
-| 纯逻辑在 service | `application/service/QuestQueryService`：普通对象入参/出参，非 Mono；完整结果、missing；无 IO、无 jsonbom |
-| IO 在 repository | `JdbcQuestQueryRepository` + `QuestBomDao`/`CamelRowMapper`；**入参和返回都是 `Mono`** |
-| Quest 拆命令/查询 | `GuildQuestCommandOrchestrator` + `GuildQuestQueryOrchestrator`；没有聚合契约 |
+| 编排只排序依赖 | `CommissionQueryOrchestrator`：repository Mono → service → jsonbom；不写查询规则 |
+| 纯逻辑在 service | `application/service/CommissionQueryService`：普通对象入参/出参，非 Mono；完整结果、missing；无 IO、无 jsonbom |
+| IO 在 repository | `JdbcCommissionQueryRepository` + `CommissionBomDao`/`CamelRowMapper`；**入参和返回都是 `Mono`** |
+| Commission 拆命令/查询 | `GuildCommissionCommandOrchestrator` + `GuildCommissionQueryOrchestrator`；没有聚合契约 |
 | 只留细粒度契约 | 六个窄接口都在社区版 `application/orchestrator`；`guild-api` 不再有 orchestrator 契约 |
-| 社区版实现 | `CommunityGuildOrchestrator` 实现五个未完成契约；`QuestQueryOrchestrator` 实现查询契约 |
+| 社区版实现 | `CommunityGuildOrchestrator` 实现五个未完成契约；`CommissionQueryOrchestrator` 实现查询契约 |
 | 编排层不碰 DTO | 社区版 `application/orchestrator` 的命令/查询/结果 |
 | jsonbom 在 orchestrator | jsonbom 是映射工具，在编排层用 `Mono.from(mapper.map(...))` 应用；不 `block` |
-| BOM 下推到 SQL | `JdbcQuestQueryRepository` 把 `Bom` 键映射成列清单，未请求的列不读库 |
-| 空 BOM 归一 | `QuestQuery` 把 null/空 `Bom` 换成 `QuestBomDefaults.allFields()`；下游不判空 |
-| 控制字段强制 | 任意 BOM 都并入 `questId/missing/code/error`，jsonbom 后无需 restoreMissing |
-| questId 即聚合 id | `guild_quest.quest_id` 主键；`guild_quest_event.aggregate_id = quest_id` |
-| 命令/查询分离 | 查询只依赖 `QuestQueryRepository`，不碰事件表 |
+| BOM 下推到 SQL | `JdbcCommissionQueryRepository` 把 `Bom` 键映射成列清单，未请求的列不读库 |
+| 空 BOM 归一 | `CommissionQuery` 把 null/空 `Bom` 换成 `CommissionBomDefaults.allFields()`；下游不判空 |
+| 控制字段强制 | 任意 BOM 都并入 `commissionId/missing/code/error`，jsonbom 后无需 restoreMissing |
+| commissionId 即聚合 id | `guild_commission.commission_id` 主键；`guild_commission_event.aggregate_id = commission_id` |
+| 命令/查询分离 | 查询只依赖 `CommissionQueryRepository`，不碰事件表 |
 | 同步投影 | 命令侧将在同一事务更新投影；查询读投影 |
-| 无 `DISPATCHED` | `guild_quest.status` 只允许 `IN_PROGRESS/COMPLETED/DECLINED` |
-| 事件表不设保留期 | `guild_quest_event` 无过期列；下行状态在同一行 |
+| 无 `DISPATCHED` | `guild_commission.status` 只允许 `IN_PROGRESS/COMPLETED/DECLINED` |
+| 事件表不设保留期 | `guild_commission_event` 无过期列；下行状态在同一行 |
 | 下行状态替代 outbox 表 | `downlink_target_node_id/downlink_state/downlink_attempts/downlink_sent_at` |
-| 聚合快照 | `guild_quest_snapshot(quest_id, version, state_json)` |
+| 聚合快照 | `guild_commission_snapshot(commission_id, version, state_json)` |
 | 无 nonce 表 | 认证纯读；写命令靠 `command_id` 幂等，resume 用 token nonce |
 | 无 Flyway | 幂等 `schema.sql` + `spring.sql.init`；没有迁移历史表 |
 | JPA 注解 + JDBC | 实体只有 `@Entity/@Table/@Column`；`JpaRowMapper` 反射映射；无 Hibernate/R2DBC |
-| 附件走拉取 | `guild-api` 已加 `GET /quests/{questId}/blobs/{digest}`；本切片未实现 |
+| 附件走拉取 | `guild-api` 已加 `GET /commissions/{commissionId}/blobs/{digest}`；本切片未实现 |
 | 文本走 SSE | 事件契约保留；本切片未实现 `/events` |
 
 ## 3. 包与类
@@ -80,21 +80,21 @@ adapter/in/security/
 application/
 ├── security/SignedRequest      验签输入（应用层类型，不依赖 adapter）
 ├── security/GuildAuthenticator 时间窗/指纹/验签；返回带 authNonce 的 principal
-├── orchestrator/QuestQueryOrchestrator  只排序：repository → service → jsonbom
-├── orchestrator/QuestBomDefaults         默认全字段 BOM + 控制字段合并
-├── service/QuestQueryService            纯逻辑：完整结果、missing；无 IO
+├── orchestrator/CommissionQueryOrchestrator  只排序：repository → service → jsonbom
+├── orchestrator/CommissionBomDefaults         默认全字段 BOM + 控制字段合并
+├── service/CommissionQueryService            纯逻辑：完整结果、missing；无 IO
 └── api/CommunityGuildOrchestrator       实现五个未完成契约；显式未实现（类，不是契约）
 
 domain/
-├── model/QuestProjection       查询读模型（不依赖 Jackson）
-└── port/out/QuestQueryRepository
+├── model/CommissionProjection       查询读模型（不依赖 Jackson）
+└── port/out/CommissionQueryRepository
 
 adapter/out/persistence/
 ├── AbstractBomDao              BOM 键 → 列（jsonbom 参考实现）
 ├── CamelRowMapper              只映射实际返回的列
-├── QuestBomDao                 quests 子树 → q.* / r.* 列
-├── entity/QuestRow             @BomMapping + @Column
-└── JdbcQuestQueryRepository    Mono 入参/出参；NamedParameterJdbcTemplate
+├── CommissionBomDao                 commissions 子树 → q.* / r.* 列
+├── entity/CommissionRow             @BomMapping + @Column
+└── JdbcCommissionQueryRepository    Mono 入参/出参；NamedParameterJdbcTemplate
 ```
 
 依赖方向：`adapter → application → domain`；`guild-api` 不出现社区版类型，
@@ -106,31 +106,31 @@ adapter/out/persistence/
 
 - `AbstractBomDao<T>`：`@BomMapping` + `@Column` 把 BOM 键映射到列，`selectList(bom)` 只拼被请求的列；
 - `CamelRowMapper<T>`：遍历 `ResultSet` 元数据，只写实际返回的列，未请求字段保持 null；
-- `QuestBomDao`：把 `quests` 子树的键映射成 `q.*` / `r.*` 限定列，并强制带上
-  `q.quest_id`、`q.round_no` 供 join 与结果定位；入参 BOM 由 `QuestQuery` 保证非空；
-- `JdbcQuestQueryRepository`：`select <requested columns> from guild_quest q left join
-  guild_quest_round r ...`，BOM 为 null 时才选全部列。
+- `CommissionBomDao`：把 `commissions` 子树的键映射成 `q.*` / `r.*` 限定列，并强制带上
+  `q.commission_id`、`q.round_no` 供 join 与结果定位；入参 BOM 由 `CommissionQuery` 保证非空；
+- `JdbcCommissionQueryRepository`：`select <requested columns> from guild_commission q left join
+  guild_commission_round r ...`，BOM 为 null 时才选全部列。
 
-因此“按需”有两层：SQL 不读未请求的列；随后 `QuestQueryOrchestrator` 再用同一个
+因此“按需”有两层：SQL 不读未请求的列；随后 `CommissionQueryOrchestrator` 再用同一个
 `Bom` 做嵌套字段裁剪（access/artifacts/files 的 JSON 列已整体读出，只裁响应字段）。
 
-列裁剪有单元测试：`QuestBomDaoTest` 断言只请求 `questId,summary` 时 SELECT 不包含
+列裁剪有单元测试：`CommissionBomDaoTest` 断言只请求 `commissionId,summary` 时 SELECT 不包含
 `artifacts_json/access_mode/title`；默认 BOM 覆盖全部映射列。
-空 BOM 归一无分支：`QuestQuery` 的构造器把 `null`/`{}` 换成默认全字段 BOM，
+空 BOM 归一无分支：`CommissionQuery` 的构造器把 `null`/`{}` 换成默认全字段 BOM，
 并把控制字段合并进任意自定义 BOM。
 
 ## 5. 查询语义
 
-- `questIds` 最多 200；空列表返回空结果。
+- `commissionIds` 最多 200；空列表返回空结果。
 - 输出顺序按请求顺序；缺失/不可读的 id 仍占一个位置，`status=missing`。
-- `summary/outcome/artifacts` 取当前轮；`round` 取 `guild_quest.round_no`。
+- `summary/outcome/artifacts` 取当前轮；`round` 取 `guild_commission.round_no`。
 - `artifacts_json` 解析失败按空数组处理，不让一条脏 JSON 拖垮整批查询。
-- `bom` 为 null/空时，`QuestQuery` 在构造期归一为默认全字段 BOM；下游统一按“有 BOM”处理。
-- 自定义 BOM 会强制并入 `questId/missing/code/error`：这些是控制器识别 `Quest.missing`
+- `bom` 为 null/空时，`CommissionQuery` 在构造期归一为默认全字段 BOM；下游统一按“有 BOM”处理。
+- 自定义 BOM 会强制并入 `commissionId/missing/code/error`：这些是控制器识别 `Commission.missing`
   所需的控制字段，不参与用户选择；因此 jsonbom 之后不需要再回填 missing。
 - jsonbom 在 orchestrator 里按该 BOM 裁剪；缺省时结果与完整结果等价
-  `QuestQueryResult`，控制器只把结果映射成 wire `Quest`。
-- `QuestView` / `QuestProjection` 带报告附件的 `FileRef`，查询结果里保留描述符。
+  `CommissionQueryResult`，控制器只把结果映射成 wire `Commission`。
+- `CommissionView` / `CommissionProjection` 带报告附件的 `FileRef`，查询结果里保留描述符。
 
 ## 6. 认证
 
@@ -145,24 +145,24 @@ adapter/out/persistence/
 
 | 表 | 用途 |
 |---|---|
-| `guild_quest_event` | 事件源；downlink 列可变，其余只追加 |
-| `guild_quest_snapshot` | 聚合重放快照 |
-| `guild_quest` / `guild_quest_round` / `guild_quest_message` | 投影 |
-| `guild_quest_attachment` | 附件访问投影（可重建） |
+| `guild_commission_event` | 事件源；downlink 列可变，其余只追加 |
+| `guild_commission_snapshot` | 聚合重放快照 |
+| `guild_commission` / `guild_commission_round` / `guild_commission_message` | 投影 |
+| `guild_commission_attachment` | 附件访问投影（可重建） |
 | `guild_blob` | 附件字节元数据（文件在数据目录） |
 | `guild_node` / `guild_workspace` / `guild_group` / `guild_group_member` | 配置镜像 |
 
 ## 8. 测试
 
-`QuestQueryIntegrationTest`（`@SpringBootTest` + H2 + 真实签名）：
+`CommissionQueryIntegrationTest`（`@SpringBootTest` + H2 + 真实签名）：
 
 1. 查询只返回 origin 自己的委托，缺失/他人委托为 `missing`；
 2. jsonbom 只填充选中的字段；
 3. 篡改签名 → 401；
 4. 过期时间戳 → 401。
 
-`QuestQueryServiceTest` 覆盖纯逻辑：完整结果、missing、空 id。
-`QuestQueryOrchestratorTest` 覆盖 jsonbom 在编排层的裁剪、默认/空 BOM、控制字段随裁剪保留。
+`CommissionQueryServiceTest` 覆盖纯逻辑：完整结果、missing、空 id。
+`CommissionQueryOrchestratorTest` 覆盖 jsonbom 在编排层的裁剪、默认/空 BOM、控制字段随裁剪保留。
 `ReactorGuidelinesGuardTest` 守住 service 无 Mono/无 IO、repository Mono 入参、orchestrator 无 block/最多一个 flatMap。
 `GuildControlControllerTest` 覆盖：DTO → 命令/查询映射、认证 principal 覆盖 client、
 201/200、missing 项、workspace 上报、下载头、SSE ready、错误信封。

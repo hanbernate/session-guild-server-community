@@ -6,7 +6,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 
 /**
- * Community guild hub.
+ * Community Guild Server.
  *
  * <p>The HTTP adapter lives in this module; {@code guild-api} contains only the
  * plugin-facing interface, DTOs and orchestration contracts. The data directory

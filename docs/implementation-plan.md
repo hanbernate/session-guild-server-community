@@ -69,7 +69,7 @@
 - 并发同 nonce 只有一个成功；
 - 管理面无 token 401/404。
 
-验收：用插件 `guild-doctor` 或 Node 脚本对 Hub 发一个签名请求，能通过认证拿到 200/404；
+验收：用插件 `guild-doctor` 或 Node 脚本对 Guild Server 发一个签名请求，能通过认证拿到 200/404；
 重放同一请求被 401 拒绝。
 
 ## 阶段 3：工作区聚合与发布转发
@@ -77,23 +77,23 @@
 交付：
 
 1. `POST /availableNodes`：按认证调用方返回其信任的在线 worker，`workspaces` 嵌套在节点里；请求带 jsonbom 树，按需返回字段。
-2. `guild_group` / `guild_group_member` + `PublishQuestRequest.group/access`：默认 750，owner rwx / group r-x / other ---；server 按端点校验 r/w/x。
-3. `POST /quests/publish`：校验、幂等、落台账、通过 worker 的 SSE 链路下发 `quest.assigned`。
-4. `POST /quests`：按 id + jsonbom 的按需查询，替代旧批量对账；也是唯一的台账视图入口。
+2. `guild_group` / `guild_group_member` + `PublishCommissionRequest.group/access`：默认 750，owner rwx / group r-x / other ---；server 按端点校验 r/w/x。
+3. `POST /commissions/publish`：校验、幂等、落台账、通过 worker 的 SSE 链路下发 `commission.assigned`。
+4. `POST /commissions`：按 id + jsonbom 的按需查询，替代旧批量对账；也是唯一的台账视图入口。
 5. 启动时对已下发但未确认的项做一次对账。
 
 测试：
 
 - 两个 fake worker 的工作区聚合与过滤；不同调用方看到不同的节点树；
-- 同 questId 同/不同 hash 的 200/409；
+- 同 commissionId 同/不同 hash 的 200/409；
 - publish 指定 `group` 和 `access`，默认 750；owner/group/other 的 r/w/x 校验；
-- quest.assigned 可重发，worker 按 questId + round 幂等；
-- server 用认证 principal 填充 `client`（原始委托人），`guild` 是 server 自身；
+- commission.assigned 可重发，worker 按 commissionId + round 幂等；
+- server 用认证 principal 填充 `client`（原始 questClient），`guild` 是 server 自身；
   不能直接信任请求体里的 `client.nodeId` / `guild.nodeId`；
-- `POST /quests` 的 jsonbom 只返回请求字段，`questIds`/`limit` 有上限。
+- `POST /commissions` 的 jsonbom 只返回请求字段，`commissionIds`/`limit` 有上限。
 
-验收：`POST /availableNodes` 能看到按调用方过滤的节点/工作区；`guild_publish_quest` 能通过 SSE 在 worker 上建会话；
-`POST /quests` 能按需返回状态；ACL 默认 750 生效。
+验收：`POST /availableNodes` 能看到按调用方过滤的节点/工作区；`guild_publish_commission` 能通过 SSE 在 worker 上建会话；
+`POST /commissions` 能按需返回状态；ACL 默认 750 生效。
 
 ## 阶段 4：节点链路与报告回传
 
@@ -102,19 +102,19 @@
 1. `NodeLinkManager` + `SseLink`：连接、ready、事件解析、退避、状态落库。
 2. `ReportRelayService`：定位台账、UPSERT round、写 event、推 origin。
 3. `GET /events`：ready、报告事件、心跳、origin 过滤、`Last-Event-ID`。
-4. `POST /quests` 的 jsonbom 查询（替代批量对账）。
+4. `POST /commissions` 的 jsonbom 查询（替代批量对账）。
 5. 慢订阅者有界队列 + 丢弃 metric。
 
 测试：
 
-- fake SSE 推 `quest.reported` → 台账/事件/SSE 三者一致；
+- fake SSE 推 `commission.reported` → 台账/事件/SSE 三者一致；
 - 重复事件只产生一条；
 - origin A 收不到 origin B 的事件；
 - 断线重连后 status 补齐；
-- Hub 重启后事件表可重放；
+- Guild Server 重启后事件表可重放；
 - 慢订阅者不阻塞写入。
 
-验收：真实插件发布 → 目标回报 → 发起端 `guild_collect` 收到摘要。
+验收：真实插件发布 → 目标回报 → questClient `guild_collect` 收到摘要。
 
 ## 阶段 5：append / resume 与对账
 
@@ -123,7 +123,7 @@
 1. 三个端点 + 轮次/会话校验 + 转发。
 2. 启动恢复、定时对账、轮次状态机。
 3. 管理面：按 origin/target/status 查委托、重试失败项。
-4. 事件/轮次/quest 的事务一致性。
+4. 事件/轮次/commission 的事务一致性。
 
 测试：
 
@@ -132,16 +132,16 @@
 - 目标归档/恢复路径；
 - 对账不重复建会话、不重复发事件。
 
-验收：插件 `guild_append`/`guild_resume` 在 Hub 链路上行为与直连一致。
+验收：插件 `guild_append`/`guild_resume` 在 Guild Server 链路上行为与直连一致。
 
 ## 阶段 6：文件中继
 
 交付：
 
 1. `POST /blobs` 流式上传、SHA-256、原子落盘、owner 隔离。
-2. 发布前 Hub → worker 推送附件；转发后按 TTL 清理。
+2. 发布前 Guild Server → worker 推送附件；转发后按 TTL 清理。
 3. 限额、TTL 清理、磁盘配额检查。
-4. 没有下载端点：Hub 不保存产物，产物按报告里的约定位置交付。
+4. 没有下载端点：Guild Server 不保存产物，产物按报告里的约定位置交付。
 
 测试：
 
@@ -157,10 +157,10 @@
 
 交付：
 
-1. 用 `dsh-session-guild` 的两个隔离 `DSH_HOME`：A 发起、B 受托，Hub 在中间。
+1. 用 `dsh-session-guild` 的两个隔离 `DSH_HOME`：A 作为 questClient、B 作为 questAgent，Guild Server 在中间。
 2. 场景：发现、发布、review 回报、unattended、append、resume、附件、断线重连、
-   Hub 重启、worker 重启。
-3. Compose 一键起 Hub；E2E 脚本/文档。
+   Guild Server 重启、worker 重启。
+3. Compose 一键起 Guild Server；E2E 脚本/文档。
 4. 镜像 tag、健康检查、SBOM/依赖扫描（可选）。
 
 验收：E2E 全绿；失败场景有明确错误码；重启后无重复会话/重复报告。
@@ -171,7 +171,7 @@
 
 1. 动态注册/心跳 + enrollment token + 撤销；
 2. `origin × target × workspace` ACL；
-3. 反向通道（节点主动连 Hub），解决双向 NAT；
+3. 反向通道（节点主动连 Guild Server），解决双向 NAT；
 4. 离线队列（明确“已接受”语义后再做）；
 5. 多实例/Postgres/HA；
 6. Web 管理台、指标面板、审计；
@@ -200,13 +200,13 @@
 
 | 风险 | 影响 | 缓解 |
 |---|---|---|
-| 插件 SSE 不发送 Last-Event-ID | 断线后依赖 status | Hub 保证 status 与事件同源；E2E 覆盖断线 |
-| 目标节点幂等行为差异 | 重试重复建会话 | 转发保留 questId；先落台账；E2E 重试验证 |
+| 插件 SSE 不发送 Last-Event-ID | 断线后依赖 status | Guild Server 保证 status 与事件同源；E2E 覆盖断线 |
+| 目标节点幂等行为差异 | 重试重复建会话 | 转发保留 commissionId；先落台账；E2E 重试验证 |
 | H2 单文件/单实例 | 不能水平扩展 | 明确非目标；企业版 Postgres |
 | 文件占用磁盘 | 磁盘满导致不可用 | 限额 + TTL + 磁盘告警 |
 | 时钟偏差 | 签名 401 | 部署 NTP；错误文案指出 timestamp |
 | 反向代理缓冲 SSE | 报告延迟 | `X-Accel-Buffering: no` + 心跳 + 运维文档 |
-| Hub 成为信任单点 | 私钥泄露影响所有节点 | 私钥 0600/卷加密；轮换流程；企业版 KMS |
+| Guild Server 成为信任单点 | 私钥泄露影响所有节点 | 私钥 0600/卷加密；轮换流程；企业版 KMS |
 
 ## 第一个 PR 的建议拆分
 

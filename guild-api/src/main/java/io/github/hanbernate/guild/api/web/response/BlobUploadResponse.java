@@ -6,8 +6,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 /**
  * Response of {@code POST /blobs}. Payload is {@link Data}.
  *
- * <p>The hub stages uploaded bytes until the quest reader pulls them through
- * {@code GET /quests/{questId}/blobs/{digest}} or the retention expires.</p>
+ * <p>The Guild Server stages uploaded bytes until the commission reader pulls them through
+ * {@code GET /commissions/{commissionId}/blobs/{digest}} or the retention expires.</p>
  */
 @Schema(description = "Uploaded file accepted for relay")
 public class BlobUploadResponse extends HttpResponse<BlobUploadResponse.Data> {

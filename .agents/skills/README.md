@@ -30,9 +30,9 @@
 - `guild-api` 只放插件交互面：`GuildControlApi`、wire DTO、共享 model、错误码、auth、OpenAPI。
   **没有 `@RestController`、没有 orchestrator/commands/queries、没有仓储。**
 - 控制器在各 edition 的 `adapter/in/web`；社区版是 `GuildControlController`。
-- 六个细粒度 orchestrator 契约在社区版 `application/orchestrator`；没有 `GuildOrchestrator`/`GuildQuestOrchestrator` 聚合接口。
+- 六个细粒度 orchestrator 契约在社区版 `application/orchestrator`；没有 `GuildOrchestrator`/`GuildCommissionOrchestrator` 聚合接口。
 - Orchestrator 只排序依赖；Service 纯逻辑（普通对象，非 Mono）；Repository 是 IO（Mono 入参/出参）。
-- 查询使用 jsonbom：空/ null BOM 归一为默认全字段，任意 BOM 并入 `questId/missing/code/error` 控制字段；
+- 查询使用 jsonbom：空/ null BOM 归一为默认全字段，任意 BOM 并入 `commissionId/missing/code/error` 控制字段；
   SQL 只读请求列；jsonbom 映射在 Orchestrator；无 `restoreMissing`。
 - 无 nonce 表、无 Flyway、无 `guild_delivery`；schema 用幂等 `schema.sql`。
 

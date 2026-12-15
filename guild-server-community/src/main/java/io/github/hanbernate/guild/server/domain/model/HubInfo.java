@@ -2,7 +2,7 @@ package io.github.hanbernate.guild.server.domain.model;
 
 import io.github.hanbernate.guild.api.GuildIds;
 
-/** Hub identity as the orchestrator sees it; never supplied by a caller. */
+/** Guild Server identity as the orchestrator sees it; never supplied by a caller. */
 public record HubInfo(String nodeId, String nodeName, String description) {
 
     public HubInfo {

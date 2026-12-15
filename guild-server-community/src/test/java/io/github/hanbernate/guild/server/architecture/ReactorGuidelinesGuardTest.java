@@ -20,7 +20,7 @@ class ReactorGuidelinesGuardTest {
 
     @Test
     void serviceHasNoIoNoMonoNoMapping() throws IOException {
-        String service = read("application/service/QuestQueryService.java");
+        String service = read("application/service/CommissionQueryService.java");
 
         assertFalse(service.contains(".flatMap("), service);
         assertFalse(service.contains(".block("), service);
@@ -31,16 +31,16 @@ class ReactorGuidelinesGuardTest {
 
     @Test
     void repositoryTakesAndReturnsMono() throws IOException {
-        String port = read("domain/port/out/QuestQueryRepository.java");
+        String port = read("domain/port/out/CommissionQueryRepository.java");
         assertTrue(port.contains("Mono<String> originNodeId"), port);
-        assertTrue(port.contains("Mono<List<String>> questIds"), port);
+        assertTrue(port.contains("Mono<List<String>> commissionIds"), port);
         assertTrue(port.contains("Mono<Bom> bom"), port);
-        assertTrue(port.contains("Mono<List<QuestProjection>>"), port);
+        assertTrue(port.contains("Mono<List<CommissionProjection>>"), port);
     }
 
     @Test
     void jdbcRepositoryUsesMapNotFlatMap() throws IOException {
-        String repository = read("adapter/out/persistence/JdbcQuestQueryRepository.java");
+        String repository = read("adapter/out/persistence/JdbcCommissionQueryRepository.java");
 
         assertFalse(repository.contains(".flatMap("), repository);
         assertTrue(repository.contains(".map("), repository);
@@ -48,7 +48,7 @@ class ReactorGuidelinesGuardTest {
 
     @Test
     void orchestratorDoesNotBlockAndAvoidsFlatMapForMapping() throws IOException {
-        String orchestrator = read("application/orchestrator/QuestQueryOrchestrator.java");
+        String orchestrator = read("application/orchestrator/CommissionQueryOrchestrator.java");
 
         assertFalse(orchestrator.contains(".block("), orchestrator);
         assertTrue(orchestrator.contains("jsonBomMapper.map"), orchestrator);

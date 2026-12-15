@@ -16,15 +16,15 @@ public final class GuildProtocol {
     public static final String CONTROL_PATH = "/guild-remote/v1";
 
     public static final String WORKSPACES_PATH = CONTROL_PATH + "/workspaces";
-    public static final String QUESTS_PATH = CONTROL_PATH + "/quests";
-    public static final String QUEST_STATUS_BATCH_PATH = QUESTS_PATH + "/status";
+    public static final String COMMISSIONS_PATH = CONTROL_PATH + "/commissions";
+    public static final String COMMISSION_STATUS_BATCH_PATH = COMMISSIONS_PATH + "/status";
     public static final String EVENTS_PATH = CONTROL_PATH + "/events";
     public static final String BLOBS_PATH = CONTROL_PATH + "/blobs";
 
     public static final int MAX_BATCH_STATUS = 200;
 
     public static final long DEFAULT_MAX_BODY_BYTES = 2L * 1024 * 1024;
-    public static final long DEFAULT_MAX_QUEST_BYTES = 1024 * 1024;
+    public static final long DEFAULT_MAX_COMMISSION_BYTES = 1024 * 1024;
     public static final long DEFAULT_MAX_FILE_BYTES = 64L * 1024 * 1024;
     public static final int DEFAULT_MAX_FILES_PER_SET = 100;
     public static final long DEFAULT_MAX_FILE_SET_BYTES = 256L * 1024 * 1024;
@@ -39,21 +39,21 @@ public final class GuildProtocol {
     private GuildProtocol() {
     }
 
-    /** Path of one quest, with the id validated as a safe path segment. */
-    public static String questPath(String questId) {
-        return QUESTS_PATH + "/" + GuildIds.requireQuestId(questId);
+    /** Path of one commission, with the id validated as a safe path segment. */
+    public static String commissionPath(String commissionId) {
+        return COMMISSIONS_PATH + "/" + GuildIds.requireCommissionId(commissionId);
     }
 
-    public static String appendPath(String questId) {
-        return questPath(questId) + "/append";
+    public static String appendPath(String commissionId) {
+        return commissionPath(commissionId) + "/append";
     }
 
-    public static String resumePath(String questId) {
-        return questPath(questId) + "/resume";
+    public static String resumePath(String commissionId) {
+        return commissionPath(commissionId) + "/resume";
     }
 
-    /** Download one attachment the quest references. */
-    public static String questBlobPath(String questId, String digest) {
-        return questPath(questId) + "/blobs/" + GuildIds.requireDigest(digest);
+    /** Download one attachment the commission references. */
+    public static String commissionBlobPath(String commissionId, String digest) {
+        return commissionPath(commissionId) + "/blobs/" + GuildIds.requireDigest(digest);
     }
 }

@@ -16,7 +16,7 @@ import java.util.Optional;
  *
  * <p>The community edition reads the directory from configuration for this
  * slice; the production loader hot-reloads a file and mirrors it into the
- * database. Authentication intentionally reads memory: the hub never calls a
+ * database. Authentication intentionally reads memory: the Guild Server never calls a
  * node back, and a per-request database hit buys nothing.</p>
  */
 @Component

@@ -27,7 +27,7 @@
 |---|---|---|
 | `GUILD_DATA_DIR` | `/var/lib/guild` | 数据根目录 |
 | `GUILD_HTTP_PORT` | `8080` | 监听端口 |
-| `GUILD_NODE_ID` | `guild-hub` | Hub 节点 id，写入签名头 |
+| `GUILD_NODE_ID` | `guild-hub` | Guild Server 节点 id，写入签名头 |
 | `GUILD_NODE_NAME` | `公会服务` | 展示名 |
 | `GUILD_BLOB_DIR` | `${GUILD_DATA_DIR}/blobs` | 附件中继暂存目录（不是产物仓库） |
 | `GUILD_ADMIN_TOKEN` | 空 | 非空才启用管理面；空 = 关闭 |
@@ -70,19 +70,19 @@ guild:
       name: 渲染机
       url: http://192.168.0.16:3080
       public-key: MCowBQYDK2VwAyEA…   # 节点 node-key.pub 的内容
-      origin: true               # 允许发布到 Hub
-      worker: true               # 允许被 Hub 转发
+      origin: true               # 允许发布到 Guild Server
+      worker: true               # 允许被 Guild Server 转发
       enabled: true
 ```
 
-- `url` 为空表示只入站（纯发起节点）。
+- `url` 为空表示只入站（纯 questClient 节点）。
 - 公钥也可以从文件读（后续配置项 `public-key-file`）；当前示例只支持内联。
 - id、URL、公钥变化需要重启或调用管理面（管理面未实现前只能重启）。
 - 从配置里删掉一个节点只会把它标为 `DISABLED`，不会删除历史委托；需要清理时走管理面/
   数据归档。
 - 校验规则：id 匹配 `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`（**不能含冒号或斜杠**，
   blob 命名空间只接受这个字符集）；URL 只允许 `http/https`；不允许把 URL
-  指向 Hub 自己。
+  指向 Guild Server 自己。
 - workspace 的 remoteId 需匹配 `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`；DSH 的 UUID
   满足，含 `/` 的工作区会被过滤。
 
@@ -168,13 +168,13 @@ docker compose start
 ### 5.1 服务端身份
 
 服务端不持有自己的协议私钥，也不签发 `/identity`：它只验证插件公钥。TLS 由外层
-nginx/反代终止。因此没有“Hub 私钥轮换”这一步；需要轮换的是插件注册时上报的公钥。
+nginx/反代终止。因此没有“Guild Server 私钥轮换”这一步；需要轮换的是插件注册时上报的公钥。
 
 ### 5.2 节点密钥
 
 1. 在节点上生成/轮换 `node-key.pem`；
-2. 把新的 `node-key.pub` 写进 Hub 的 `guild.nodes[].public-key`；
-3. 重启 Hub（或管理面更新）；
+2. 把新的 `node-key.pub` 写进 Guild Server 的 `guild.nodes[].public-key`；
+3. 重启 Guild Server（或管理面更新）；
 4. 节点重新建立 SSE 链路。
 
 失败表现：插件请求 server 返回 401 `key fingerprint does not match` 时，插件需要更新注册公钥后重连 SSE；server 不主动重试。
@@ -221,8 +221,8 @@ curl -s http://127.0.0.1:8080/actuator/health | jq
 |---|---|
 | 插件调用 server 返回 401 | `X-Guild-Node` 是否已注册；公钥是否与插件 `node-key.pub` 一致；时钟是否 ±5 分钟；nonce 是否重复 |
 | server → 插件 SSE 任务 | server 不反向调用插件；任务通过插件主动建立的 SSE 下发 |
-| publish 返回 502 | 目标 `url` 是否可达；目标 `control.enabled`；防火墙；Hub 到目标的签名是否被接受 |
-| publish 返回 409 conflict | 同 questId 内容变了；换 questId 或清理旧台账 |
+| publish 返回 502 | 目标 `url` 是否可达；目标 `control.enabled`；防火墙；Guild Server 到目标的签名是否被接受 |
+| publish 返回 409 conflict | 同 commissionId 内容变了；换 commissionId 或清理旧台账 |
 | 工作区列表为空 | 目标节点是否在线；`role_worker` 是否为 true；目标 `allowedWorkspaces` 是否暴露 |
 | SSE 频繁断 | 反向代理读超时/缓冲；`X-Accel-Buffering: no`；心跳是否被代理吞掉 |
 | H2 `Database may be already in use` | 是否有第二个进程/容器挂同一数据目录；不要双实例 |
@@ -232,12 +232,12 @@ curl -s http://127.0.0.1:8080/actuator/health | jq
 
 ## 9. 安全清单
 
-- [ ] 公网入口有 TLS；Hub 只监听内网/回环。
-- [ ] 防火墙只放行反向代理到 Hub，以及 Hub 到节点控制端口。
+- [ ] 公网入口有 TLS；Guild Server 只监听内网/回环。
+- [ ] 防火墙只放行反向代理到 Guild Server，以及 Guild Server 到节点控制端口。
 - [ ] `GUILD_ADMIN_TOKEN` 强随机；管理面不暴露公网。
 - [ ] 数据卷加密（LUKS/云盘加密），备份加密。
 - [ ] 插件私钥 0600；服务端不持有协议私钥；不要把插件密钥打进镜像。
-- [ ] 日志不包含 quest 正文、summary、token、签名。
+- [ ] 日志不包含 commission 正文、summary、token、签名。
 - [ ] 限制 `guild.nodes[]` 的修改权限；节点 URL 是受信配置，不是用户输入。
 - [ ] 定期轮换节点密钥；撤销离开的节点（`enabled=false`，再删）。
 - [ ] 监控 401/403 突增、SSE 重连、磁盘和 H2 文件大小。

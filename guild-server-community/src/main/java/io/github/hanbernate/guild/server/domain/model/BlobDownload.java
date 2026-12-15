@@ -11,7 +11,7 @@ import reactor.core.publisher.Flux;
  * The body is streamed, never accumulated in memory by the API module.</p>
  *
  * @param fileName original file name reported by the uploader
- * @param digest   {@code sha256:<hex>} computed by the hub
+ * @param digest   {@code sha256:<hex>} computed by the Guild Server
  * @param byteSize stored byte length
  * @param body     file bytes
  */

@@ -3,19 +3,20 @@ package io.github.hanbernate.guild.api.web;
 import io.github.hanbernate.guild.api.GuildHeaders;
 import io.github.hanbernate.guild.api.GuildProtocol;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
-import io.github.hanbernate.guild.api.web.request.AppendQuestRequest;
+import io.github.hanbernate.guild.api.web.request.AppendCommissionRequest;
 import io.github.hanbernate.guild.api.web.request.AvailableNodesRequest;
-import io.github.hanbernate.guild.api.web.request.PublishQuestRequest;
-import io.github.hanbernate.guild.api.web.request.QuestsQueryRequest;
-import io.github.hanbernate.guild.api.web.request.ReportQuestRequest;
-import io.github.hanbernate.guild.api.web.request.ResumeQuestRequest;
+import io.github.hanbernate.guild.api.web.request.PublishCommissionRequest;
+import io.github.hanbernate.guild.api.web.request.CommissionsQueryRequest;
+import io.github.hanbernate.guild.api.web.request.ReportCommissionRequest;
+import io.github.hanbernate.guild.api.web.request.ResumeCommissionRequest;
 import io.github.hanbernate.guild.api.web.request.WorkspaceRegistrationRequest;
 import io.github.hanbernate.guild.api.web.response.AvailableNodesResponse;
+import io.github.hanbernate.guild.api.web.response.CommissionResponse;
 import io.github.hanbernate.guild.api.web.response.HttpResponse;
 import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
-import io.github.hanbernate.guild.api.web.response.PublishQuestResponse;
-import io.github.hanbernate.guild.api.web.response.QuestsQueryResponse;
-import io.github.hanbernate.guild.api.web.response.ResumeQuestResponse;
+import io.github.hanbernate.guild.api.web.response.PublishCommissionResponse;
+import io.github.hanbernate.guild.api.web.response.CommissionsQueryResponse;
+import io.github.hanbernate.guild.api.web.response.ResumeCommissionResponse;
 import io.github.hanbernate.guild.api.web.response.WorkspaceRegistrationResponse;
 import io.github.hanbernate.guild.api.web.response.event.GuildEvent;
 import io.swagger.v3.oas.annotations.Operation;
@@ -36,6 +37,7 @@ import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -53,7 +55,7 @@ import java.util.Map;
  * metadata and the request-attribute contract live here so both editions
  * expose exactly the same surface.</p>
  */
-@Tag(name = "Guild Control v1", description = "DSH Session Guild control route: workspaces, quests, events and blobs")
+@Tag(name = "Guild Control v1", description = "DSH Session Guild control route: workspaces, commissions, events and blobs")
 @SecurityScheme(
         name = GuildControlApi.SECURITY_SCHEME,
         type = SecuritySchemeType.APIKEY,
@@ -87,7 +89,7 @@ public interface GuildControlApi {
     @Operation(
             operationId = "registerWorkspaces",
             summary = "Replace the workspaces this node exposes",
-            description = "A worker pushes the workspaces it accepts quests for. The list is authoritative: "
+            description = "A worker pushes the workspaces it accepts commissions for. The list is authoritative: "
                     + "a workspace missing from it disappears from discovery. Sending an empty list exposes nothing."
     )
     @PostMapping(value = "/workspaces", consumes = MediaType.APPLICATION_JSON_VALUE,
@@ -100,14 +102,14 @@ public interface GuildControlApi {
     );
 
     @Operation(
-            operationId = "publishQuest",
-            summary = "Publish a quest",
-            description = "Stores an idempotent ledger row and queues the quest for the target node. "
-                    + "A 201 means the quest reached the hub, not that the target created a session yet."
+            operationId = "publishCommission",
+            summary = "Publish a commission",
+            description = "Stores an idempotent ledger row and queues the commission for the target node. "
+                    + "A 201 means the commission reached the Guild Server, not that the target created a session yet."
     )
     @ApiResponses({
-            @ApiResponse(responseCode = "201", description = "Accepted by the hub and queued",
-                    content = @Content(schema = @Schema(implementation = PublishQuestResponse.class))),
+            @ApiResponse(responseCode = "201", description = "Accepted by the Guild Server and queued",
+                    content = @Content(schema = @Schema(implementation = PublishCommissionResponse.class))),
             @ApiResponse(responseCode = "200", description = "Idempotent duplicate"),
             @ApiResponse(responseCode = "400", description = "Malformed request"),
             @ApiResponse(responseCode = "401", description = "Signature rejected"),
@@ -115,70 +117,89 @@ public interface GuildControlApi {
             @ApiResponse(responseCode = "409", description = "Idempotency conflict or missing blob"),
             @ApiResponse(responseCode = "413", description = "Body or files too large")
     })
-    @PostMapping(value = "/quests/publish", consumes = MediaType.APPLICATION_JSON_VALUE,
+    @PostMapping(value = "/commissions/publish", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
-    Mono<ResponseEntity<PublishQuestResponse>> publishQuest(
-            @RequestBody PublishQuestRequest request,
+    Mono<ResponseEntity<PublishCommissionResponse>> publishCommission(
+            @RequestBody PublishCommissionRequest request,
             @Parameter(hidden = true)
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
     );
 
     @Operation(
-            operationId = "queryQuests",
-            summary = "Query quests on demand",
-            description = "Reads quests by id. The request is the id list plus a jsonbom tree that selects "
+            operationId = "queryCommissions",
+            summary = "Query commissions on demand",
+            description = "Reads commissions by id. The request is the id list plus a jsonbom tree that selects "
                     + "which response fields are populated."
     )
-    @PostMapping(value = "/quests", consumes = MediaType.APPLICATION_JSON_VALUE,
+    @PostMapping(value = "/commissions", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
-    Mono<QuestsQueryResponse> queryQuests(
-            @RequestBody QuestsQueryRequest request,
+    Mono<CommissionsQueryResponse> queryCommissions(
+            @RequestBody CommissionsQueryRequest request,
             @Parameter(hidden = true)
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
     );
 
     @Operation(
-            operationId = "appendQuest",
+            operationId = "getCommission",
+            summary = "Read one commission",
+            description = "Single-id read returning the shared Commission shape. An unknown or not-readable id "
+                    + "answers 404 not-found; the batch query reports the same id as an item-level "
+                    + "status=\"missing\" row instead. The optional commissionSessionId query parameter exists "
+                    + "for wire parity with the direct peer dialect; the Guild Server does not track agent commission "
+                    + "sessions and ignores it."
+    )
+    @GetMapping(value = "/commissions/{commissionId}", produces = MediaType.APPLICATION_JSON_VALUE)
+    @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
+    Mono<CommissionResponse> getCommission(
+            @PathVariable("commissionId") String commissionId,
+            @Parameter(description = "Optional agent commissionSession id; accepted for wire parity, ignored by the Guild Server")
+            @RequestParam(name = "commissionSessionId", required = false) String commissionSessionId,
+            @Parameter(hidden = true)
+            @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
+    );
+
+    @Operation(
+            operationId = "appendCommission",
             summary = "Append or open the next round",
             description = "Returns the shared envelope with an empty data object: the request already carries "
                     + "what the caller knows, and the receiver resolves session and round itself."
     )
-    @PostMapping(value = "/quests/{questId}/append", consumes = MediaType.APPLICATION_JSON_VALUE,
+    @PostMapping(value = "/commissions/{commissionId}/append", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
-    Mono<HttpResponse<Map<String, Object>>> appendQuest(
-            @PathVariable("questId") String questId,
-            @RequestBody AppendQuestRequest request,
+    Mono<HttpResponse<Map<String, Object>>> appendCommission(
+            @PathVariable("commissionId") String commissionId,
+            @RequestBody AppendCommissionRequest request,
             @Parameter(hidden = true)
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
     );
 
-    @Operation(operationId = "resumeQuest", summary = "Wake or restore the contractor session")
-    @PostMapping(value = "/quests/{questId}/resume", consumes = MediaType.APPLICATION_JSON_VALUE,
+    @Operation(operationId = "resumeCommission", summary = "Wake or restore the agent session")
+    @PostMapping(value = "/commissions/{commissionId}/resume", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
-    Mono<ResumeQuestResponse> resumeQuest(
-            @PathVariable("questId") String questId,
-            @RequestBody ResumeQuestRequest request,
+    Mono<ResumeCommissionResponse> resumeCommission(
+            @PathVariable("commissionId") String commissionId,
+            @RequestBody ResumeCommissionRequest request,
             @Parameter(hidden = true)
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
     );
 
     @Operation(
-            operationId = "reportQuest",
+            operationId = "reportCommission",
             summary = "Report one round from the receiving node",
-            description = "The uplink half of the receiver side. The hub records the round, settles the "
-                    + "quest and emits quest.reported to the initiating node. Returns the shared envelope "
+            description = "The uplink half of the receiver side. The Guild Server records the round, settles the "
+                    + "commission and emits commission.reported to the initiating node. Returns the shared envelope "
                     + "with an empty data object."
     )
-    @PostMapping(value = "/quests/{questId}/report", consumes = MediaType.APPLICATION_JSON_VALUE,
+    @PostMapping(value = "/commissions/{commissionId}/report", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
-    Mono<HttpResponse<Map<String, Object>>> reportQuest(
-            @PathVariable("questId") String questId,
-            @RequestBody ReportQuestRequest request,
+    Mono<HttpResponse<Map<String, Object>>> reportCommission(
+            @PathVariable("commissionId") String commissionId,
+            @RequestBody ReportCommissionRequest request,
             @Parameter(hidden = true)
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
     );
@@ -216,15 +237,15 @@ public interface GuildControlApi {
 
     @Operation(
             operationId = "downloadBlob",
-            summary = "Download one attachment a quest references",
-            description = "The caller must be able to read the quest (owner, target, or an ACL reader). "
+            summary = "Download one attachment a commission references",
+            description = "The caller must be able to read the commission (owner, target, or an ACL reader). "
                     + "Signature covers the empty body. The response is streamed octet-stream with "
                     + "X-Guild-Digest and X-Guild-File-Name headers."
     )
-    @GetMapping(value = "/quests/{questId}/blobs/{digest}", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    @GetMapping(value = "/commissions/{commissionId}/blobs/{digest}", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
     Mono<ResponseEntity<Flux<DataBuffer>>> downloadBlob(
-            @PathVariable("questId") String questId,
+            @PathVariable("commissionId") String commissionId,
             @PathVariable("digest") String digest,
             @Parameter(hidden = true)
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller

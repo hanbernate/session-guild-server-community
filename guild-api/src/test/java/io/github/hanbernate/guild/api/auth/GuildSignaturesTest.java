@@ -19,20 +19,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GuildSignaturesTest {
 
-    private static final byte[] BODY = "{\"quest\":\"render\"}".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] BODY = "{\"commission\":\"render\"}".getBytes(StandardCharsets.UTF_8);
 
     @Test
     void canonicalTextMatchesThePlugin() {
         GuildCanonicalRequest request = GuildCanonicalRequest.of(
                 "post",
-                "/guild-remote/v1/quests?x=1",
+                "/guild-remote/v1/commissions?x=1",
                 1_760_000_000L,
                 "nonce-1",
                 BODY
         );
 
         assertEquals(
-                "v1\nPOST\n/guild-remote/v1/quests?x=1\n1760000000\nnonce-1\n"
+                "v1\nPOST\n/guild-remote/v1/commissions?x=1\n1760000000\nnonce-1\n"
                         + GuildSignatures.bodyHash(BODY),
                 request.text()
         );
@@ -106,10 +106,10 @@ class GuildSignaturesTest {
         String signature = GuildSignatures.sign(pair.getPrivate(), request);
         GuildCanonicalRequest other = GuildCanonicalRequest.of(
                 "POST",
-                "/guild-remote/v1/quests",
+                "/guild-remote/v1/commissions",
                 1_760_000_000L,
                 "nonce-1",
-                "{\"quest\":\"other\"}".getBytes(StandardCharsets.UTF_8)
+                "{\"commission\":\"other\"}".getBytes(StandardCharsets.UTF_8)
         );
 
         assertFalse(GuildSignatures.verify(pair.getPublic(), other, signature));
@@ -184,7 +184,7 @@ class GuildSignaturesTest {
                 pair.getPrivate(),
                 fingerprint,
                 "POST",
-                "/guild-remote/v1/quests",
+                "/guild-remote/v1/commissions",
                 BODY,
                 1_760_000_000L,
                 "nonce-1"
@@ -195,7 +195,7 @@ class GuildSignaturesTest {
                 fingerprint,
                 token.encode(),
                 "POST",
-                "/guild-remote/v1/quests",
+                "/guild-remote/v1/commissions",
                 BODY,
                 300,
                 1_760_000_010L
@@ -205,7 +205,7 @@ class GuildSignaturesTest {
                 fingerprint,
                 token.encode(),
                 "POST",
-                "/guild-remote/v1/quests",
+                "/guild-remote/v1/commissions",
                 "other".getBytes(StandardCharsets.UTF_8),
                 300,
                 1_760_000_010L
@@ -215,7 +215,7 @@ class GuildSignaturesTest {
                 fingerprint,
                 token.encode(),
                 "POST",
-                "/guild-remote/v1/quests",
+                "/guild-remote/v1/commissions",
                 BODY,
                 300,
                 1_760_000_301L
@@ -248,25 +248,25 @@ class GuildSignaturesTest {
         KeyPair pair = rsaKeyPair();
         String fingerprint = GuildSignatures.fingerprint(pair.getPublic());
         GuildAuthToken token = GuildSignatures.issueToken(
-                pair.getPrivate(), fingerprint, "POST", "/guild-remote/v1/quests", BODY,
+                pair.getPrivate(), fingerprint, "POST", "/guild-remote/v1/commissions", BODY,
                 1_760_000_000L, "nonce-1"
         );
 
         assertEquals(5, token.encode().split("\\.").length);
         assertTrue(GuildSignatures.verifyToken(
                 pair.getPublic(), fingerprint, token.encode(),
-                "POST", "/guild-remote/v1/quests", BODY, 300, 1_760_000_010L
+                "POST", "/guild-remote/v1/commissions", BODY, 300, 1_760_000_010L
         ));
         assertFalse(GuildSignatures.verifyToken(
                 pair.getPublic(), fingerprint, token.encode(),
-                "POST", "/guild-remote/v1/quests", BODY, 300, 1_760_000_301L
+                "POST", "/guild-remote/v1/commissions", BODY, 300, 1_760_000_301L
         ));
     }
 
     private static GuildCanonicalRequest request() {
         return GuildCanonicalRequest.of(
                 "POST",
-                "/guild-remote/v1/quests",
+                "/guild-remote/v1/commissions",
                 1_760_000_000L,
                 "nonce-1",
                 BODY

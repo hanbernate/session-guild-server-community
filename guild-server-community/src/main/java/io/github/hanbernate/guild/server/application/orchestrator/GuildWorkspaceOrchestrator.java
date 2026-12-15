@@ -4,7 +4,7 @@ import io.github.hanbernate.guild.api.model.GuildPrincipal;
 import reactor.core.publisher.Mono;
 
 /**
- * Workspace registration from a node to the hub; command in, result out.
+ * Workspace registration from a node to the Guild Server; command in, result out.
  */
 public interface GuildWorkspaceOrchestrator {
 

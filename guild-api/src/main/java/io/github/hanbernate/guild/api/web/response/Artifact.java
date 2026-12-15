@@ -5,12 +5,12 @@ import io.github.hanbernate.jsonbom.api.BomMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * A path produced on the contractor machine. Artifacts are metadata only.
+ * A path produced on the agent machine. Artifacts are metadata only.
  */
 @Schema(description = "A reported artifact path")
 public class Artifact {
 
-    @Schema(description = "Absolute path on the contractor machine", example = "/work/out/frame.exr")
+    @Schema(description = "Absolute path on the agent machine", example = "/work/out/frame.exr")
     @BomMapping("path")
     private String path;
 

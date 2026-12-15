@@ -7,10 +7,10 @@ import io.github.hanbernate.guild.server.domain.model.BlobDownload;
 import io.github.hanbernate.guild.server.domain.model.BlobRef;
 import io.github.hanbernate.guild.server.domain.model.FileRef;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
-import io.github.hanbernate.guild.server.domain.model.QuestAcl;
-import io.github.hanbernate.guild.api.model.QuestStatus;
+import io.github.hanbernate.guild.server.domain.model.CommissionAcl;
+import io.github.hanbernate.guild.api.model.CommissionStatus;
 import io.github.hanbernate.guild.api.model.WorkspaceKey;
-import io.github.hanbernate.guild.server.application.orchestrator.AppendQuestCommand;
+import io.github.hanbernate.guild.server.application.orchestrator.AppendCommissionCommand;
 import io.github.hanbernate.guild.server.application.orchestrator.AvailableNodesQuery;
 import io.github.hanbernate.guild.server.application.orchestrator.AvailableNodesResult;
 import io.github.hanbernate.guild.server.application.orchestrator.BlobDownloadQuery;
@@ -19,21 +19,21 @@ import io.github.hanbernate.guild.server.application.orchestrator.EventStreamQue
 import io.github.hanbernate.guild.server.application.orchestrator.GuildBlobOrchestrator;
 import io.github.hanbernate.guild.server.application.orchestrator.GuildEventOrchestrator;
 import io.github.hanbernate.guild.server.application.orchestrator.GuildNodeOrchestrator;
-import io.github.hanbernate.guild.server.application.orchestrator.GuildQuestCommandOrchestrator;
-import io.github.hanbernate.guild.server.application.orchestrator.GuildQuestQueryOrchestrator;
+import io.github.hanbernate.guild.server.application.orchestrator.GuildCommissionCommandOrchestrator;
+import io.github.hanbernate.guild.server.application.orchestrator.GuildCommissionQueryOrchestrator;
 import io.github.hanbernate.guild.server.application.orchestrator.GuildWorkspaceOrchestrator;
 import io.github.hanbernate.guild.server.application.orchestrator.NodeView;
-import io.github.hanbernate.guild.server.application.orchestrator.PublishQuestCommand;
-import io.github.hanbernate.guild.server.application.orchestrator.PublishQuestResult;
-import io.github.hanbernate.guild.server.application.orchestrator.QuestAclView;
-import io.github.hanbernate.guild.server.application.orchestrator.QuestArtifactView;
-import io.github.hanbernate.guild.server.application.orchestrator.QuestQuery;
-import io.github.hanbernate.guild.server.application.orchestrator.QuestQueryResult;
-import io.github.hanbernate.guild.server.application.orchestrator.QuestView;
+import io.github.hanbernate.guild.server.application.orchestrator.PublishCommissionCommand;
+import io.github.hanbernate.guild.server.application.orchestrator.PublishCommissionResult;
+import io.github.hanbernate.guild.server.application.orchestrator.CommissionAclView;
+import io.github.hanbernate.guild.server.application.orchestrator.CommissionArtifactView;
+import io.github.hanbernate.guild.server.application.orchestrator.CommissionQuery;
+import io.github.hanbernate.guild.server.application.orchestrator.CommissionQueryResult;
+import io.github.hanbernate.guild.server.application.orchestrator.CommissionView;
 import io.github.hanbernate.guild.server.application.orchestrator.RegisterWorkspacesCommand;
-import io.github.hanbernate.guild.server.application.orchestrator.ReportQuestCommand;
-import io.github.hanbernate.guild.server.application.orchestrator.ResumeQuestCommand;
-import io.github.hanbernate.guild.server.application.orchestrator.ResumeQuestResult;
+import io.github.hanbernate.guild.server.application.orchestrator.ReportCommissionCommand;
+import io.github.hanbernate.guild.server.application.orchestrator.ResumeCommissionCommand;
+import io.github.hanbernate.guild.server.application.orchestrator.ResumeCommissionResult;
 import io.github.hanbernate.guild.server.application.orchestrator.WorkspaceRegistrationResult;
 import io.github.hanbernate.guild.server.application.orchestrator.WorkspaceView;
 import io.github.hanbernate.guild.server.application.orchestrator.event.GuildStreamEvent;
@@ -80,11 +80,11 @@ class GuildControlControllerTest {
         FakeOrchestrator orchestrator = new FakeOrchestrator();
 
         client(orchestrator).post()
-                .uri("/guild-remote/v1/quests/publish")
+                .uri("/guild-remote/v1/commissions/publish")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
-                        {"workspace":"winbox/abc","title":"Render","quest":"do it",
-                         "questValue":5,"group":"render-team",
+                        {"workspace":"winbox/abc","title":"Render","commission":"do it",
+                         "commissionValue":5,"group":"render-team",
                          "access":{"owner":"rwx","group":"r-x","other":"---"},
                          "client":{"nodeId":"spoofed","nodeName":"Spoof","sessionId":"s1","title":"Client"},
                          "files":[{"digest":"sha256:%s","name":"a.bin","bytes":3}]}
@@ -92,16 +92,16 @@ class GuildControlControllerTest {
                 .exchange()
                 .expectStatus().isCreated()
                 .expectBody()
-                .jsonPath("$.data.questId").isEqualTo("q-1")
+                .jsonPath("$.data.commissionId").isEqualTo("q-1")
                 .jsonPath("$.data.duplicate").isEqualTo(false)
                 .jsonPath("$.data.relay.originNodeId").isEqualTo("hub-dev");
 
-        PublishQuestCommand command = orchestrator.publish.get();
+        PublishCommissionCommand command = orchestrator.publish.get();
         assertNotNull(command);
         assertEquals("winbox", command.workspace().nodeId());
         assertEquals("abc", command.workspace().remoteId());
-        assertEquals("do it", command.quest());
-        assertEquals(5, command.questValue());
+        assertEquals("do it", command.commission());
+        assertEquals(5, command.commissionValue());
         assertEquals("render-team", command.groupId());
         assertEquals("rwxr-x---", command.access().symbolic());
         assertEquals("hub-dev", command.client().nodeId());
@@ -116,10 +116,10 @@ class GuildControlControllerTest {
         orchestrator.duplicate = true;
 
         client(orchestrator).post()
-                .uri("/guild-remote/v1/quests/publish")
+                .uri("/guild-remote/v1/commissions/publish")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
-                        {"workspace":"winbox/abc","quest":"do it"}
+                        {"workspace":"winbox/abc","commission":"do it"}
                         """)
                 .exchange()
                 .expectStatus().isOk()
@@ -132,23 +132,23 @@ class GuildControlControllerTest {
         FakeOrchestrator orchestrator = new FakeOrchestrator();
 
         client(orchestrator).post()
-                .uri("/guild-remote/v1/quests")
+                .uri("/guild-remote/v1/commissions")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
-                        {"questIds":["q-1","q-missing"]}
+                        {"commissionIds":["q-1","q-missing"]}
                         """)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
-                .jsonPath("$.data.quests[0].questId").isEqualTo("q-1")
-                .jsonPath("$.data.quests[0].status").isEqualTo("in_progress")
-                .jsonPath("$.data.quests[0].summary").isEqualTo("working")
-                .jsonPath("$.data.quests[0].artifacts[0].path").isEqualTo("/tmp/out.bin")
-                .jsonPath("$.data.quests[1].status").isEqualTo("missing")
-                .jsonPath("$.data.quests[1].code").isEqualTo("not-found");
+                .jsonPath("$.data.commissions[0].commissionId").isEqualTo("q-1")
+                .jsonPath("$.data.commissions[0].status").isEqualTo("in_progress")
+                .jsonPath("$.data.commissions[0].summary").isEqualTo("working")
+                .jsonPath("$.data.commissions[0].artifacts[0].path").isEqualTo("/tmp/out.bin")
+                .jsonPath("$.data.commissions[1].status").isEqualTo("missing")
+                .jsonPath("$.data.commissions[1].code").isEqualTo("not-found");
 
-        QuestQuery query = orchestrator.query.get();
-        assertEquals(List.of("q-1", "q-missing"), query.questIds());
+        CommissionQuery query = orchestrator.query.get();
+        assertEquals(List.of("q-1", "q-missing"), query.commissionIds());
     }
 
     @Test
@@ -175,7 +175,7 @@ class GuildControlControllerTest {
         FakeOrchestrator orchestrator = new FakeOrchestrator();
 
         client(orchestrator).get()
-                .uri("/guild-remote/v1/quests/q-1/blobs/" + DIGEST)
+                .uri("/guild-remote/v1/commissions/q-1/blobs/" + DIGEST)
                 .exchange()
                 .expectStatus().isOk()
                 .expectHeader().contentType(MediaType.APPLICATION_OCTET_STREAM)
@@ -185,14 +185,14 @@ class GuildControlControllerTest {
                 .isEqualTo("abc".getBytes(StandardCharsets.UTF_8));
 
         BlobDownloadQuery query = orchestrator.download.get();
-        assertEquals("q-1", query.questId());
+        assertEquals("q-1", query.commissionId());
         assertEquals(DIGEST, query.digest());
     }
 
     @Test
     void malformedDownloadDigestIsFourHundred() {
         client(new FakeOrchestrator()).get()
-                .uri("/guild-remote/v1/quests/q-1/blobs/not-a-digest")
+                .uri("/guild-remote/v1/commissions/q-1/blobs/not-a-digest")
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()
@@ -219,8 +219,8 @@ class GuildControlControllerTest {
             @Override
             public Flux<GuildStreamEvent> events(
                     Mono<EventStreamQuery> query, Mono<GuildPrincipal> caller) {
-                return Flux.just(new GuildStreamEvent.QuestReported(
-                        "q-1", 1, io.github.hanbernate.guild.api.model.QuestOutcome.COMPLETED, "done",
+                return Flux.just(new GuildStreamEvent.CommissionReported(
+                        "q-1", 1, io.github.hanbernate.guild.api.model.CommissionOutcome.COMPLETED, "done",
                         List.of(), List.of(new FileRef(DIGEST, "out.bin", 3)), 1L, false));
             }
         };
@@ -232,7 +232,7 @@ class GuildControlControllerTest {
                 .expectBody(String.class)
                 .consumeWith(result -> {
                     String body = result.getResponseBody();
-                    assertTrue(body.contains("event:quest.reported"), body);
+                    assertTrue(body.contains("event:commission.reported"), body);
                     assertTrue(body.contains("\"files\""), body);
                     assertTrue(body.contains("\"name\":\"out.bin\""), body);
                 });
@@ -242,17 +242,17 @@ class GuildControlControllerTest {
     void orchestratorFailureBecomesOneWireErrorShape() {
         FakeOrchestrator failing = new FakeOrchestrator() {
             @Override
-            public Mono<QuestQueryResult> query(
-                    Mono<QuestQuery> query, Mono<GuildPrincipal> caller) {
+            public Mono<CommissionQueryResult> query(
+                    Mono<CommissionQuery> query, Mono<GuildPrincipal> caller) {
                 return Mono.error(new GuildException(GuildErrorCode.CONFLICT, "already exists"));
             }
         };
 
         client(failing).post()
-                .uri("/guild-remote/v1/quests")
+                .uri("/guild-remote/v1/commissions")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
-                        {"questIds":["q-1"]}
+                        {"commissionIds":["q-1"]}
                         """)
                 .exchange()
                 .expectStatus().isEqualTo(409)
@@ -263,15 +263,15 @@ class GuildControlControllerTest {
 
     private static class FakeOrchestrator implements
             GuildNodeOrchestrator,
-            GuildQuestCommandOrchestrator,
-            GuildQuestQueryOrchestrator,
+            GuildCommissionCommandOrchestrator,
+            GuildCommissionQueryOrchestrator,
             GuildWorkspaceOrchestrator,
             GuildBlobOrchestrator,
             GuildEventOrchestrator {
 
         boolean duplicate;
-        final AtomicReference<PublishQuestCommand> publish = new AtomicReference<>();
-        final AtomicReference<QuestQuery> query = new AtomicReference<>();
+        final AtomicReference<PublishCommissionCommand> publish = new AtomicReference<>();
+        final AtomicReference<CommissionQuery> query = new AtomicReference<>();
         final AtomicReference<RegisterWorkspacesCommand> register = new AtomicReference<>();
         final AtomicReference<BlobDownloadQuery> download = new AtomicReference<>();
 
@@ -291,56 +291,56 @@ class GuildControlControllerTest {
         }
 
         @Override
-        public Mono<PublishQuestResult> publish(
-                Mono<PublishQuestCommand> command, Mono<GuildPrincipal> caller) {
+        public Mono<PublishCommissionResult> publish(
+                Mono<PublishCommissionCommand> command, Mono<GuildPrincipal> caller) {
             return command.doOnNext(publish::set)
-                    .map(value -> new PublishQuestResult(
+                    .map(value -> new PublishCommissionResult(
                             "q-1", duplicate, List.of("queued"), "hub-dev", "winbox"));
         }
 
         @Override
-        public Mono<QuestQueryResult> query(
-                Mono<QuestQuery> request, Mono<GuildPrincipal> caller) {
+        public Mono<CommissionQueryResult> query(
+                Mono<CommissionQuery> request, Mono<GuildPrincipal> caller) {
             return request.doOnNext(query::set).map(value -> {
-                QuestView found = new QuestView();
-                found.setQuestId("q-1");
-                found.setStatus(QuestStatus.IN_PROGRESS);
+                CommissionView found = new CommissionView();
+                found.setCommissionId("q-1");
+                found.setStatus(CommissionStatus.IN_PROGRESS);
                 found.setRound(1);
                 found.setSummary("working");
-                found.setArtifacts(List.of(QuestArtifactView.from(
+                found.setArtifacts(List.of(CommissionArtifactView.from(
                         new ArtifactRef("/tmp/out.bin", "out", true, 3L, false))));
                 found.setFiles(List.of());
                 found.setTitle("Render");
                 found.setGroupId("render-team");
-                found.setAccess(new QuestAclView("rwx", "r-x", "---"));
+                found.setAccess(new CommissionAclView("rwx", "r-x", "---"));
                 found.setCheckedAt(1L);
                 found.setMissing(false);
 
-                List<QuestView> views = value.questIds().stream()
+                List<CommissionView> views = value.commissionIds().stream()
                         .map(id -> id.equals("q-1")
                                 ? found
-                                : QuestView.missing(id, "not-found", "gone"))
+                                : CommissionView.missing(id, "not-found", "gone"))
                         .toList();
-                return new QuestQueryResult(views);
+                return new CommissionQueryResult(views);
             });
         }
 
         @Override
         public Mono<Void> report(
-                Mono<ReportQuestCommand> command, Mono<GuildPrincipal> caller) {
+                Mono<ReportCommissionCommand> command, Mono<GuildPrincipal> caller) {
             return Mono.empty();
         }
 
         @Override
         public Mono<Void> append(
-                Mono<AppendQuestCommand> command, Mono<GuildPrincipal> caller) {
+                Mono<AppendCommissionCommand> command, Mono<GuildPrincipal> caller) {
             return Mono.empty();
         }
 
         @Override
-        public Mono<ResumeQuestResult> resume(
-                Mono<ResumeQuestCommand> command, Mono<GuildPrincipal> caller) {
-            return Mono.just(new ResumeQuestResult(true, true));
+        public Mono<ResumeCommissionResult> resume(
+                Mono<ResumeCommissionCommand> command, Mono<GuildPrincipal> caller) {
+            return Mono.just(new ResumeCommissionResult(true, true));
         }
 
         @Override

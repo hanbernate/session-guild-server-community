@@ -4,21 +4,21 @@ import io.github.hanbernate.guild.api.GuildIds;
 import io.github.hanbernate.guild.server.domain.model.ArtifactRef;
 import io.github.hanbernate.guild.server.domain.model.FileRef;
 import io.github.hanbernate.guild.server.domain.model.HubInfo;
-import io.github.hanbernate.guild.server.domain.model.QuestAcl;
-import io.github.hanbernate.guild.server.domain.model.QuestClient;
+import io.github.hanbernate.guild.server.domain.model.CommissionAcl;
+import io.github.hanbernate.guild.server.domain.model.CommissionClient;
 import io.github.hanbernate.guild.server.application.orchestrator.event.GuildStreamEvent;
 import io.github.hanbernate.guild.api.web.FileDescriptor;
-import io.github.hanbernate.guild.api.web.QuestAccess;
+import io.github.hanbernate.guild.api.web.CommissionAccess;
 import io.github.hanbernate.guild.api.web.request.Client;
 import io.github.hanbernate.guild.api.web.request.GuildInfo;
 import io.github.hanbernate.guild.api.web.response.Artifact;
 import io.github.hanbernate.guild.api.web.response.NodeRef;
 import io.github.hanbernate.guild.api.web.response.event.BlobUploadedEvent;
 import io.github.hanbernate.guild.api.web.response.event.GuildEvent;
-import io.github.hanbernate.guild.api.web.response.event.QuestAppendedEvent;
-import io.github.hanbernate.guild.api.web.response.event.QuestAssignedEvent;
-import io.github.hanbernate.guild.api.web.response.event.QuestReportedEvent;
-import io.github.hanbernate.guild.api.web.response.event.QuestResumedEvent;
+import io.github.hanbernate.guild.api.web.response.event.CommissionAppendedEvent;
+import io.github.hanbernate.guild.api.web.response.event.CommissionAssignedEvent;
+import io.github.hanbernate.guild.api.web.response.event.CommissionReportedEvent;
+import io.github.hanbernate.guild.api.web.response.event.CommissionResumedEvent;
 import io.github.hanbernate.guild.api.web.response.event.ReadyEvent;
 import org.springframework.stereotype.Component;
 
@@ -31,11 +31,11 @@ public class EventWireMapper {
     public GuildEvent toWire(GuildStreamEvent event) {
         return switch (event) {
             case GuildStreamEvent.Ready ready -> ready(ready);
-            case GuildStreamEvent.QuestAssigned assigned -> assigned(assigned);
-            case GuildStreamEvent.QuestAppended appended -> appended(appended);
-            case GuildStreamEvent.QuestResumed resumed -> resumed(resumed);
+            case GuildStreamEvent.CommissionAssigned assigned -> assigned(assigned);
+            case GuildStreamEvent.CommissionAppended appended -> appended(appended);
+            case GuildStreamEvent.CommissionResumed resumed -> resumed(resumed);
             case GuildStreamEvent.BlobUploaded uploaded -> uploaded(uploaded);
-            case GuildStreamEvent.QuestReported reported -> reported(reported);
+            case GuildStreamEvent.CommissionReported reported -> reported(reported);
         };
     }
 
@@ -49,14 +49,14 @@ public class EventWireMapper {
         return ready;
     }
 
-    private GuildEvent assigned(GuildStreamEvent.QuestAssigned event) {
-        QuestAssignedEvent assigned = new QuestAssignedEvent();
-        assigned.setQuestId(event.questId());
+    private GuildEvent assigned(GuildStreamEvent.CommissionAssigned event) {
+        CommissionAssignedEvent assigned = new CommissionAssignedEvent();
+        assigned.setCommissionId(event.commissionId());
         assigned.setWorkspace(GuildIds.workspaceId(
                 event.workspace().nodeId(), event.workspace().remoteId()));
         assigned.setTitle(event.title());
-        assigned.setQuest(event.quest());
-        assigned.setQuestValue(event.questValue());
+        assigned.setCommission(event.commission());
+        assigned.setCommissionValue(event.commissionValue());
         assigned.setGroup(event.groupId());
         assigned.setAccess(toAccess(event.access()));
         assigned.setSandboxPermission(event.sandboxPermission());
@@ -66,18 +66,18 @@ public class EventWireMapper {
         return assigned;
     }
 
-    private GuildEvent appended(GuildStreamEvent.QuestAppended event) {
-        QuestAppendedEvent appended = new QuestAppendedEvent();
-        appended.setQuestId(event.questId());
+    private GuildEvent appended(GuildStreamEvent.CommissionAppended event) {
+        CommissionAppendedEvent appended = new CommissionAppendedEvent();
+        appended.setCommissionId(event.commissionId());
         appended.setMessage(event.message());
         appended.setRound(event.round());
         appended.setFiles(toDescriptors(event.files()));
         return appended;
     }
 
-    private GuildEvent resumed(GuildStreamEvent.QuestResumed event) {
-        QuestResumedEvent resumed = new QuestResumedEvent();
-        resumed.setQuestId(event.questId());
+    private GuildEvent resumed(GuildStreamEvent.CommissionResumed event) {
+        CommissionResumedEvent resumed = new CommissionResumedEvent();
+        resumed.setCommissionId(event.commissionId());
         return resumed;
     }
 
@@ -89,9 +89,9 @@ public class EventWireMapper {
         return uploaded;
     }
 
-    private GuildEvent reported(GuildStreamEvent.QuestReported event) {
-        QuestReportedEvent reported = new QuestReportedEvent();
-        reported.setQuestId(event.questId());
+    private GuildEvent reported(GuildStreamEvent.CommissionReported event) {
+        CommissionReportedEvent reported = new CommissionReportedEvent();
+        reported.setCommissionId(event.commissionId());
         reported.setRound(event.round());
         reported.setStatus(event.outcome().wireValue());
         reported.setOutcome(event.outcome().wireValue());
@@ -103,18 +103,18 @@ public class EventWireMapper {
         return reported;
     }
 
-    public QuestAccess toAccess(QuestAcl acl) {
+    public CommissionAccess toAccess(CommissionAcl acl) {
         if (acl == null) {
-            return QuestAccess.default750();
+            return CommissionAccess.default750();
         }
-        QuestAccess access = new QuestAccess();
+        CommissionAccess access = new CommissionAccess();
         access.setOwner(acl.owner());
         access.setGroup(acl.group());
         access.setOther(acl.other());
         return access;
     }
 
-    public Client toClient(QuestClient client) {
+    public Client toClient(CommissionClient client) {
         Client wire = new Client();
         wire.setNodeId(client.nodeId());
         wire.setNodeName(client.nodeName());

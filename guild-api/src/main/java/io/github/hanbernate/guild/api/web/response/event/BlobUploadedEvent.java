@@ -9,8 +9,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * the receiving node.
  *
  * <p>This is a notification, not a fetch instruction: the receiver pulls the
- * bytes from the hub by digest. The event names the file so the receiver can
- * match it to the quest it belongs to.</p>
+ * bytes from the Guild Server by digest. The event names the file so the receiver can
+ * match it to the commission it belongs to.</p>
  */
 @Schema(description = "SSE blob.uploaded frame")
 public class BlobUploadedEvent implements GuildEvent {
