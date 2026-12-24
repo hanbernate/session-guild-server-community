@@ -73,7 +73,9 @@ docker compose start
 - 控制面 `guild.control.path`（默认 `/guild-remote/v1`）由 `SignatureWebFilter` 校验 `X-Guild-Node` + `X-Guild-Auth`；无 nonce 表，`guild.control.timestamp-skew=5m` 是唯一的重放时间边界，写命令靠 `command_id` 唯一约束幂等。
 - Guild Server 和所有节点都必须运行 NTP/chrony；偏差超过 5 分钟会直接 401（`timestamp outside the allowed skew`）。把时钟偏移纳入监控和部署检查。
 - TLS 由反向代理终止，Guild Server 只监听回环/内网；签名保证完整性和节点身份，不保证机密性，公网链路必须 TLS。
-- 日志不记录请求体、commission 正文、summary、token、签名、私钥；只记录 traceId、nodeId、commissionId、状态码和耗时。
+- 日志不记录完整请求体、commission 正文、summary、token、签名、私钥；只记录 traceId、nodeId、commissionId、状态码和耗时。
+  字段使用/共现分析所需的 BOM 是例外：只记录归一前的客户端原始 BOM 字段树与规格值（脱敏、按字段白名单）、
+  接口/模块标识；不因记录 BOM 而记录 BOM 之外的请求内容或委托正文。
 
 ## 7. 验证命令
 

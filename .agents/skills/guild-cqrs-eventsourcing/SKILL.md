@@ -82,7 +82,7 @@ GuildControlController
     requestedPermission、client、guild、requestHash、files[]；
   - `CommissionAppended`：commissionId、roundNo、message、files[]、steering；
   - `CommissionResumed`：commissionId、roundNo、requestedAt；
-  - `CommissionReported`：commissionId、roundNo、outcome、summary、artifacts[]、files[]、truncated。
+  - `CommissionReported`：commissionId、roundNo、outcome、summary、artifacts[]（`{file, description?}`，`file` 指向同一报告 `files` 下标）、files[]、truncated。
   `metadata_json` 只放 traceId/actor 等辅助信息，不承载业务判定输入。
 - `version`：每个聚合从 1 开始、连续递增；追加时用当前聚合 version + 1。
   `(aggregate_id, version)` 唯一——**它就是乐观并发锁**，不要再用 `lock_version` 列。

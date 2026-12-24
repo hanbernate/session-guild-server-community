@@ -25,7 +25,7 @@ description: guild-api 插件契约边界、wire 兼容、OpenAPI/测试同步�
 | `@RestController`、信封构造、201/200 选择、SSE 帧、下载头、错误映射 | 各 edition 的 `adapter/in/web`；社区版是 `guild-server-community/src/main/java/io/github/hanbernate/guild/server/adapter/in/web/GuildControlController.java` |
 | orchestrator、命令/查询/结果对象 | 各 edition 的 `application/orchestrator`；社区版同名包 |
 | 仓储、JDBC、schema、迁移、relay、配额计算 | `adapter/out/persistence`、`config`、`domain`；api 模块没有业务实现 |
-| jsonbom 裁剪、业务规则、ACL 判定 | 查询/命令 orchestrator；控制器只做 DTO ↔ 命令/查询 |
+| `JsonBomMapper`/响应裁剪逻辑、业务规则、ACL 判定 | 查询/命令 orchestrator；控制器只做 DTO ↔ 命令/查询。`Bom`/`@BomMapping` 是 wire 契约类型/声明，可以放在 api |
 
 判定口诀：**插件能看到的东西放 api，edition 怎么实现的东西不放 api。**
 
@@ -83,8 +83,8 @@ SSE 事件名与关键字段（名字只能加，不能替换）：
   publish/append/report 的 `files:[{digest,name,bytes}]` 里引用；字节由有读权限的一方
   `GET /commissions/{commissionId}/blobs/{digest}` 拉取，响应带 `X-Guild-Digest`、`X-Guild-File-Name`、
   `Content-Disposition`、`Content-Length`。
-- report 的 `files` 是附件描述符，不是产物路径；`artifacts` 只给 `path/description/exists/bytes/isDirectory`。
-  文本、摘要、产物位置走 SSE，附件字节永远不走 SSE。
+- report 的 `files` 是文件传输层描述符；`artifacts` 只保存 `{ file, description? }`，`file` 是指向同一报告 `files` 的 0 起始下标。
+  文本、摘要、产物引用走 SSE，文件字节永远不走 SSE。
 - 没有 cancel 端点；委托只以 `completed` / `declined` 结束。
 
 **只增不改**：v1 内只能加可选字段、加端点、加事件；改字段类型、删字段、改语义、改枚举含义
@@ -106,8 +106,9 @@ SSE 事件名与关键字段（名字只能加，不能替换）：
    的 wire code 与 HTTP 状态、`GuildProtocol` 的路径常量是否要同步。
 7. 确认 wire 变更是 additive：不删字段、不改类型、不改已有 `status`/`outcome` 的取值；
    新事件/新错误码只追加，并明确旧客户端忽略未知值的策略。
-8. 确认适配点没被放进 api：控制器、orchestrator、命令/查询、结果对象、jsonbom 裁剪仍属于
-   edition；企业版只需实现同一个 `GuildControlApi` 和自己的 orchestrator。
+8. 确认适配点没被放进 api：控制器、orchestrator、命令/查询、结果对象、`JsonBomMapper`/响应裁剪仍属于
+   edition；`Bom`/`@BomMapping` 作为 wire 请求/响应契约保留在 api。企业版只需实现同一个
+   `GuildControlApi` 和自己的 orchestrator。
 9. 跑第 7 节验证命令；若插件行为需要跟着改，按第 4 节发委托。
 
 ## 4. 改完 API 后向插件发委托（重点）
@@ -146,7 +147,7 @@ SSE 事件名与关键字段（名字只能加，不能替换）：
 - 附件字节只走 `GET /commissions/{commissionId}/blobs/{digest}`；`blob.uploaded` 只是通知，不是下载指令。
   401/403/404/410 不重试，5xx/超时按退避重试。
 - 工作区上报是 `ready` 后的全量快照（上限 500）；旧 Guild Server 返回 404 时插件告警并继续对账。
-- `files` 与 `artifacts` 不能混：`files` 是可拉取的附件描述符，`artifacts` 是产出机器上的位置。
+- `files` 与 `artifacts` 不能混：`files` 是可拉取的文件描述符，`artifacts` 只保存指向同一报告 `files` 的 `{file, description?}`。
 - 插件按 HTTP 状态分类，未知 `code` 按 `request`；未知事件/字段必须能忽略。
 - wire 上没有 commissionSession `sessionId`：`commissionId` 是唯一标识，`client.sessionId` 只是 questClient 展示信息。
 - 没有 cancel：不要新增取消端点，也不要让插件依赖取消语义。

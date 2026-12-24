@@ -8,7 +8,7 @@
 | Skill | 何时加载 | 约束范围 |
 |---|---|---|
 | `reactor-guidelines` | 改任何 Mono/Flux 代码 | cache、flatMap、Mono 参数跨层、测试替身、映射工具 |
-| `guild-query-pipeline` | 改查询端点/投影读取/BOM | Controller/Orchestrator/Service/Repository 分层、BOM 下推 SQL、jsonbom、默认/控制字段 |
+| `guild-query-pipeline` | 改查询端点/投影读取/BOM | Controller/Orchestrator/Service/Repository 分层、BOM 契约/日志、BOM 下推 SQL、jsonbom、默认/控制字段 |
 | `guild-api-contract` | 改 `guild-api`、OpenAPI、wire DTO 或发插件委托 | 插件契约边界、只增不改、OpenAPI/测试同步、委托流程 |
 | `guild-cqrs-eventsourcing` | 做命令侧、事件表、投影、downlink、快照 | aggregate、事件、downlink、同步投影、幂等、重建 |
 | `guild-schema-ops` | 改 schema/数据目录/部署/控制台 | `schema.sql`、H2/JDBC、保留策略、无鉴权控制台、Docker |
@@ -32,12 +32,18 @@
 - 控制器在各 edition 的 `adapter/in/web`；社区版是 `GuildControlController`。
 - 六个细粒度 orchestrator 契约在社区版 `application/orchestrator`；没有 `GuildOrchestrator`/`GuildCommissionOrchestrator` 聚合接口。
 - Orchestrator 只排序依赖；Service 纯逻辑（普通对象，非 Mono）；Repository 是 IO（Mono 入参/出参）。
-- 查询使用 jsonbom：空/ null BOM 归一为默认全字段，任意 BOM 并入 `commissionId/missing/code/error` 控制字段；
-  SQL 只读请求列；jsonbom 映射在 Orchestrator；无 `restoreMissing`。
+- JsonBom 是客户端字段契约：BOM 键是响应字段名，`@BomMapping.value` 是源模型路径；请求入口记录**归一前**的
+  客户端原始 BOM（字段树 + 规格，脱敏）用于字段使用/共现分析；有嵌套路径/派生字段时用 `transformBom`
+  生成上游 BOM，`map` 仍用原始请求 BOM。当前扁平查询共用 `selection` 是特例。
+- 查询使用 jsonbom：空/ null BOM 归一为默认全字段（本仓库协议，不是库语义），任意 BOM **强制**并入
+  `commissionId/missing/code/error` 控制字段；SQL 只读请求列；`JsonBomMapper` 映射在 Orchestrator；
+  无 `restoreMissing`；Repository 可以接收 `Bom`，禁止 `JsonBomMapper`。
 - 无 nonce 表、无 Flyway、无 `guild_delivery`；schema 用幂等 `schema.sql`。
 
 ## 文档一致性规则
 
+- JsonBom 的权威规则在 `guild-query-pipeline` §5；`reactor-guidelines`/`post-change-self-check` 里的示例摘要是同步副本，
+  改动时三处一起改，避免各自漂移。
 - 不用单元测试或 Gradle `build`/`test` 断言文档内容；需要校验时写独立脚本，按需运行。
 - 行为/代码不变量仍必须有测试；判断标准是“断言失败时该改代码还是改文档”。
 - 新增 skill 必须：frontmatter 的 `name`/`description` 完整、规则可执行、引用真实类名/路径、给出反模式。
