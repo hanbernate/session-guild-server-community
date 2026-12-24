@@ -33,7 +33,7 @@ POST /guild-remote/v1/commissions
 | Orchestrator 入参全部 `Mono`，且不用 DTO | 社区版 `application/orchestrator/*` 的命令/查询/结果；控制器负责 DTO 映射 |
 | HTTP 适配器只在 edition | `guild-api` 无 `@RestController`；社区版 `adapter/in/web/GuildControlController` |
 | 编排只排序依赖 | `CommissionQueryOrchestrator`：repository Mono → service → jsonbom；不写查询规则 |
-| 纯逻辑在 service | `application/service/CommissionQueryService`：普通对象入参/出参，非 Mono；完整结果、missing；无 IO、无 jsonbom |
+| 纯逻辑在 service | `application/service/CommissionQueryService`：普通对象入参/出参，非 Mono；完整结果、missing；无 IO、无 `JsonBomMapper` 响应裁剪 |
 | IO 在 repository | `JdbcCommissionQueryRepository` + `CommissionBomDao`/`CamelRowMapper`；**入参和返回都是 `Mono`** |
 | Commission 拆命令/查询 | `GuildCommissionCommandOrchestrator` + `GuildCommissionQueryOrchestrator`；没有聚合契约 |
 | 只留细粒度契约 | 六个窄接口都在社区版 `application/orchestrator`；`guild-api` 不再有 orchestrator 契约 |
@@ -105,6 +105,7 @@ adapter/out/persistence/
 参考 jsonbom 的 `example/queryDbOnDemand`：
 
 - `AbstractBomDao<T>`：`@BomMapping` + `@Column` 把 BOM 键映射到列，`selectList(bom)` 只拼被请求的列；
+  这里的 `@BomMapping.value` 是 DAO 的本地 BOM 键约定；JsonBom 响应映射里它是源模型路径，BOM 键是响应字段名；
 - `CamelRowMapper<T>`：遍历 `ResultSet` 元数据，只写实际返回的列，未请求字段保持 null；
 - `CommissionBomDao`：把 `commissions` 子树的键映射成 `q.*` / `r.*` 限定列，并强制带上
   `q.commission_id`、`q.round_no` 供 join 与结果定位；入参 BOM 由 `CommissionQuery` 保证非空；
@@ -124,12 +125,16 @@ adapter/out/persistence/
 - `commissionIds` 最多 200；空列表返回空结果。
 - 输出顺序按请求顺序；缺失/不可读的 id 仍占一个位置，`status=missing`。
 - `summary/outcome/artifacts` 取当前轮；`round` 取 `guild_commission.round_no`。
-- `artifacts_json` 解析失败按空数组处理，不让一条脏 JSON 拖垮整批查询。
+- `artifacts` 元素为 `{file, description?}`，`file` 必须是非负整数并指向同一报告 `files` 的下标；查询投影不因未选 `files` 而丢弃引用。
+- `artifacts_json`/`files_json` 解析失败按空数组处理，不让一条脏 JSON 拖垮整批查询；缺少有效非负 `file` 的产物条目会被跳过。
 - `bom` 为 null/空时，`CommissionQuery` 在构造期归一为默认全字段 BOM；下游统一按“有 BOM”处理。
 - 自定义 BOM 会强制并入 `commissionId/missing/code/error`：这些是控制器识别 `Commission.missing`
-  所需的控制字段，不参与用户选择；因此 jsonbom 之后不需要再回填 missing。
+  所需的控制字段，不参与用户选择；因此 jsonbom 之后不需要再回填 missing。控制字段在 clone 后强制写为
+  叶子，不允许客户端用嵌套 BOM 覆盖。
 - jsonbom 在 orchestrator 里按该 BOM 裁剪；缺省时结果与完整结果等价
   `CommissionQueryResult`，控制器只把结果映射成 wire `Commission`。
+- 当前 wire `Commission`/内部 `CommissionView` 的 `artifacts`/`files` 以空列表初始化，未请求时响应仍可能出现
+  `[]`；这是 wire 默认值，不是 BOM 选中结果。若未来承诺未请求不出现，需要同时改 wire DTO 与控制器。
 - `CommissionView` / `CommissionProjection` 带报告附件的 `FileRef`，查询结果里保留描述符。
 
 ## 6. 认证
@@ -162,8 +167,9 @@ adapter/out/persistence/
 4. 过期时间戳 → 401。
 
 `CommissionQueryServiceTest` 覆盖纯逻辑：完整结果、missing、空 id。
-`CommissionQueryOrchestratorTest` 覆盖 jsonbom 在编排层的裁剪、默认/空 BOM、控制字段随裁剪保留。
-`ReactorGuidelinesGuardTest` 守住 service 无 Mono/无 IO、repository Mono 入参、orchestrator 无 block/最多一个 flatMap。
+`CommissionQueryOrchestratorTest` 覆盖 jsonbom 在编排层的裁剪、默认/空 BOM、控制字段随裁剪保留，
+并用与生产相同的 Jackson 反序列化器验证 BOM 字段名（含 `group`）。
+`ReactorGuidelinesGuardTest` 守住 service 无 Mono/无 IO、repository Mono 入参、orchestrator 无 block/无 flatMap。
 `GuildControlControllerTest` 覆盖：DTO → 命令/查询映射、认证 principal 覆盖 client、
 201/200、missing 项、workspace 上报、下载头、SSE ready、错误信封。
 `GuildControlContractTest` 覆盖：接口注解、命令/结果校验、Mono 契约。
@@ -174,6 +180,7 @@ adapter/out/persistence/
 - `/events` SSE、workspace 上报、blob 上传/下载；
 - 目录文件热加载、投影重建、控制台 API；
 - 接入真实插件 E2E。
+- BOM 原始请求日志、字段使用统计与字段共现分析（skill 已约定归一前原始 BOM 的日志口径，运行侧采集/聚合尚未接入）。
 
 这些端点在共享 HTTP 接口里已注册，但实现返回 `server` + “not implemented in the query slice”，
 避免占位行为被误认为可用。

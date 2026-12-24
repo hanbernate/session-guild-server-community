@@ -377,7 +377,7 @@ Swagger，但共享不了信封构造、状态码选择和错误映射——这�
   之后按 TTL 清理。
 - Guild Server 不保存任何委托产物。委托有二进制产出时，由 questAgent 在报告里给出双方约定的位置
   （通常是绝对路径），Guild Server 只原样透传该字符串。
-- 报告与查询里的产物形状统一为 `artifacts`（位置），不再有 `files`（digest 描述符）。
+- 报告与查询里的产物形状统一为 `artifacts`（`{file, description?}`），`file` 指向同一报告 `files` 的下标；不再携带 `path`/`exists`/`bytes`/`isDirectory`。
 
 **Consequences**
 

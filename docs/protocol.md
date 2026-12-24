@@ -206,8 +206,8 @@ nonce 或密钥内容。可能的 `error` 文案：
       "status": "",
       "summary": "",
       "artifacts": {
-        "path": "",
-        "exists": ""
+        "file": "",
+        "description": ""
       }
     }
   }
@@ -344,14 +344,15 @@ questAgent 节点回报一轮，是接收方的**上行**半边：
   "round": 1,
   "status": "completed",
   "summary": "……",
-  "artifacts": [{ "path": "/work/out/frame.exr", "exists": true, "bytes": 1048576 }],
+  "artifacts": [{ "file": 0, "description": "主画面输出" }],
+  "files": [{ "digest": "sha256:…", "name": "frame.exr", "bytes": 1048576 }],
   "truncated": false
 }
 ```
 
 - `status` 只能是 `completed` / `declined`，与插件的两种回报一致。
 - 不带 `sessionId`：questAgent 就是会话持有者，Guild Server 用 `commissionId` 定位。
-- 产物只给位置（`artifacts`），Guild Server 不存、不代理取回。
+- 产物用 `artifacts` 引用同一报告的 `files`：每条只保存 `{ file, description? }`，`file` 是指向 `files` 数组的 0 起始下标；Guild Server 不存产物本体。
 - 响应是统一信封，`data` 为空对象。
 - Guild Server 收到后落轮次、结算委托，并向 questClient 发 `commission.reported`。
 
@@ -365,7 +366,7 @@ data: {"node":{"id":"guild-hub","name":"社区公会"},"description":"Community 
 
 id: 42
 event: commission.reported
-data: {"type":"commission.reported","commissionId":"q-1a2b3c4d","round":1,"status":"completed","outcome":"completed","summary":"……","artifacts":[...],"reportedAt":1797060000000}
+data: {"type":"commission.reported","commissionId":"q-1a2b3c4d","round":1,"status":"completed","outcome":"completed","summary":"……","artifacts":[{"file":0,"description":"……"}],"files":[...],"reportedAt":1797060000000}
 
 : ping
 ```

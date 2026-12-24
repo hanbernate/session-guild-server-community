@@ -161,8 +161,8 @@ ACL 受众组。组本身不含执行节点池语义；`guild_commission.group_i
 | `state` | `OPEN` / `COMPLETED` / `DECLINED` |
 | `outcome` | wire 的 `completed` / `declined`，未报告时为空 |
 | `summary` | 报告摘要，原样保存 |
-| `artifacts_json` | 产物路径数组，保留原始顺序 |
-| `files_json` | 报告里透传的产物位置（不落盘，Guild Server 不保存产物） |
+| `artifacts_json` | 产物引用数组 `{file, description?}`，保留原始顺序；`file` 指向同一报告 `files_json` 的下标 |
+| `files_json` | 同一报告的文件描述符数组（`digest`/`name`/`bytes`），不落盘，Guild Server 不保存文件本体 |
 | `opened_at` / `closed_at` / `reported_at` | 时间线 |
 
 约束：同一 `(origin, commission, round)` 只有一行；`round_no > 0`；`outcome` 只在
