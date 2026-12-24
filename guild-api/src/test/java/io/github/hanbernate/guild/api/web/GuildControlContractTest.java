@@ -11,7 +11,9 @@ import io.github.hanbernate.guild.api.web.response.event.CommissionAppendedEvent
 import io.github.hanbernate.guild.api.web.response.event.CommissionAssignedEvent;
 import io.github.hanbernate.guild.api.web.response.event.CommissionResumedEvent;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
+import io.github.hanbernate.guild.api.model.Acceptance;
 import io.github.hanbernate.guild.api.model.CommissionStatus;
+import io.github.hanbernate.guild.api.model.ReportOutcome;
 import io.github.hanbernate.guild.api.model.WorkspaceKey;
 import io.github.hanbernate.guild.api.web.request.AppendCommissionRequest;
 import io.github.hanbernate.guild.api.web.request.AvailableNodesRequest;
@@ -21,6 +23,7 @@ import io.github.hanbernate.guild.api.web.request.ReportCommissionRequest;
 import io.github.hanbernate.guild.api.web.request.ResumeCommissionRequest;
 import io.github.hanbernate.guild.api.web.request.WorkspaceDescriptor;
 import io.github.hanbernate.guild.api.web.request.WorkspaceRegistrationRequest;
+import io.github.hanbernate.guild.api.web.response.Artifact;
 import io.github.hanbernate.guild.api.web.response.AvailableNode;
 import io.github.hanbernate.guild.api.web.response.AvailableNodesResponse;
 import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
@@ -28,6 +31,9 @@ import io.github.hanbernate.guild.api.web.response.HttpResponse;
 import io.github.hanbernate.guild.api.web.response.NodeRef;
 import io.github.hanbernate.guild.api.web.response.PublishCommissionResponse;
 import io.github.hanbernate.guild.api.web.response.Commission;
+import io.github.hanbernate.guild.api.web.response.CommissionReport;
+import io.github.hanbernate.guild.api.web.response.CommissionRound;
+import io.github.hanbernate.guild.api.web.response.CommissionRuntime;
 import io.github.hanbernate.guild.api.web.response.CommissionsQueryResponse;
 import io.github.hanbernate.guild.api.web.response.ResumeCommissionResponse;
 import io.github.hanbernate.guild.api.web.response.WorkspaceRegistrationResponse;
@@ -55,7 +61,8 @@ class GuildControlContractTest {
     @Test
     void publishRequestAppliesDefaults() {
         PublishCommissionRequest request = new PublishCommissionRequest();
-        request.setWorkspace("winbox/6b0e6f0e");
+        request.setNode("winbox");
+        request.setWorkspace("6b0e6f0e");
         request.setCommission("render the third shot");
 
         assertEquals(0L, request.getCommissionValue());
@@ -76,7 +83,9 @@ class GuildControlContractTest {
         PublishCommissionRequest request = new PublishCommissionRequest();
 
         assertThrows(IllegalArgumentException.class, () -> request.setCommission(" "));
+        assertThrows(IllegalArgumentException.class, () -> request.setNode("bad node"));
         assertThrows(IllegalArgumentException.class, () -> request.setWorkspace(" "));
+        assertThrows(IllegalArgumentException.class, () -> request.setWorkspace("winbox/6b0e6f0e"));
         assertThrows(IllegalArgumentException.class, () -> request.setGroup("bad group"));
         assertThrows(IllegalArgumentException.class, () -> request.setCommissionValue(-1L));
 
@@ -114,19 +123,28 @@ class GuildControlContractTest {
 
         assertEquals("not-found", missing.getCode());
         assertEquals("gone", missing.getError());
-        assertEquals("missing", missing.getStatus());
-        assertNull(missing.statusValue());
+        assertEquals(CommissionStatus.MISSING, missing.getStatus());
+        assertEquals(CommissionStatus.MISSING, missing.statusValue());
 
         Commission completed = new Commission();
         completed.setCommissionId("q-2");
-        completed.setStatus("completed");
-        completed.setRound(2);
-        completed.setSummary("done");
-        completed.setOutcome("completed");
+        completed.setStatus(CommissionStatus.COMPLETED);
+        CommissionRound round = new CommissionRound();
+        round.setRound(2);
+        round.setAcceptance(Acceptance.ACCEPTED);
+        CommissionReport report = new CommissionReport();
+        report.setOutcome(ReportOutcome.COMPLETED);
+        report.setSummary("done");
+        round.setLatestReport(report);
+        completed.setCurrentRound(round);
         completed.setTitle("title");
-        completed.setCheckedAt(1_760_000_000_000L);
+        CommissionRuntime runtime = new CommissionRuntime();
+        runtime.setCheckedAt(1_760_000_000_000L);
+        completed.setRuntime(runtime);
 
         assertEquals(CommissionStatus.COMPLETED, completed.statusValue());
+        assertEquals("done", completed.getCurrentRound().getLatestReport().getSummary());
+        assertEquals(Acceptance.ACCEPTED, completed.getCurrentRound().getAcceptance());
     }
 
     @Test
@@ -188,9 +206,13 @@ class GuildControlContractTest {
 
         CommissionReportedEvent reported = new CommissionReportedEvent();
         reported.setCommissionId("q-1");
-        reported.setRound(1);
-        reported.setStatus("completed");
-        reported.setSummary("done");
+        CommissionRound reportedRound = new CommissionRound();
+        reportedRound.setRound(1);
+        CommissionReport reportedReport = new CommissionReport();
+        reportedReport.setOutcome(ReportOutcome.COMPLETED);
+        reportedReport.setSummary("done");
+        reportedRound.setLatestReport(reportedReport);
+        reported.setCurrentRound(reportedRound);
 
         CommissionAssignedEvent assigned = new CommissionAssignedEvent();
         assigned.setCommissionId("q-1");
@@ -220,13 +242,27 @@ class GuildControlContractTest {
     }
 
     @Test
+    void artifactIsANonNegativeIndexIntoTheSameReportFiles() {
+        Artifact artifact = new Artifact();
+        artifact.setFile(0);
+        artifact.setDescription("main output");
+
+        assertEquals(0, artifact.getFile());
+        assertEquals("main output", artifact.getDescription());
+        assertThrows(IllegalArgumentException.class, () -> artifact.setFile(-1));
+    }
+
+    @Test
     void reportRequestAcceptsOnlyReportedOutcomes() {
         ReportCommissionRequest request = new ReportCommissionRequest();
         request.setRound(2);
-        request.setStatus("declined");
+        CommissionReport report = new CommissionReport();
+        report.setOutcome(ReportOutcome.DECLINED);
+        report.setSummary("no");
+        request.setReport(report);
         assertEquals(2, request.getRound());
 
-        assertThrows(IllegalArgumentException.class, () -> request.setStatus("cancelled"));
+        assertThrows(IllegalArgumentException.class, () -> ReportOutcome.fromWire("cancelled"));
         assertThrows(IllegalArgumentException.class, () -> request.setRound(0));
     }
 
@@ -257,9 +293,13 @@ class GuildControlContractTest {
     void workspaceRegistrationIsBoundedAndUnique() {
         WorkspaceRegistrationRequest request = new WorkspaceRegistrationRequest();
         request.setWorkspaces(List.of(
-                new WorkspaceDescriptor("abc", "Render"),
+                new WorkspaceDescriptor("abc", "Render", "渲染工作区",
+                        "2026-12-20T00:00:00.000Z"),
                 new WorkspaceDescriptor("def", " ")));
         assertEquals(2, request.getWorkspaces().size());
+        assertEquals("渲染工作区", request.getWorkspaces().get(0).getDescription());
+        assertEquals("2026-12-20T00:00:00.000Z",
+                request.getWorkspaces().get(0).getDescriptionUpdatedAt());
         assertNull(request.getWorkspaces().get(1).getTitle());
 
         assertThrows(IllegalArgumentException.class, () -> request.setWorkspaces(List.of(

@@ -24,13 +24,10 @@ public abstract class CommissionBomDao extends AbstractBomDao<CommissionRow> {
     private static final Set<String> ROUND_COLUMNS =
             Set.of("summary", "outcome", "artifacts_json", "files_json");
 
-    /** The child BOM under {@code commissions}, or a flat BOM as a fallback. */
+    /** The child BOM under {@code commissions}; the root is normalized before repository IO. */
     protected static Bom commissionBom(Bom root) {
         if (root == null) {
             return null;
-        }
-        if (!root.containsKey("commissions")) {
-            return root;
         }
         BomOrValue child = root.get("commissions");
         return child == null ? null : child.bom();

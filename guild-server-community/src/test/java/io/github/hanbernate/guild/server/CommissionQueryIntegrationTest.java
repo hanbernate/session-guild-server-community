@@ -12,7 +12,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.web.util.UriComponentsBuilder;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -103,11 +105,16 @@ class CommissionQueryIntegrationTest {
                 .jsonPath("$.data.commissions.length()").isEqualTo(3)
                 .jsonPath("$.data.commissions[0].commissionId").isEqualTo("q-1")
                 .jsonPath("$.data.commissions[0].status").isEqualTo("in_progress")
-                .jsonPath("$.data.commissions[0].round").isEqualTo(1)
-                .jsonPath("$.data.commissions[0].summary").isEqualTo("working")
+                .jsonPath("$.data.commissions[0].currentRound.round").isEqualTo(1)
+                .jsonPath("$.data.commissions[0].currentRound.latestReport.summary").isEqualTo("working")
                 .jsonPath("$.data.commissions[0].title").isEqualTo("Render")
-                .jsonPath("$.data.commissions[0].artifacts[0].path").isEqualTo("/tmp/out.bin")
-                .jsonPath("$.data.commissions[0].files[0].name").isEqualTo("out.bin")
+                .jsonPath("$.data.commissions[0].group").isEqualTo("group-1")
+                .jsonPath("$.data.commissions[0].currentRound.latestReport.artifacts[0].file")
+                .isEqualTo(0)
+                .jsonPath("$.data.commissions[0].currentRound.latestReport.artifacts[0].description")
+                .isEqualTo("out")
+                .jsonPath("$.data.commissions[0].currentRound.latestReport.files[0].name")
+                .isEqualTo("out.bin")
                 .jsonPath("$.data.commissions[1].commissionId").isEqualTo("q-missing")
                 .jsonPath("$.data.commissions[1].status").isEqualTo("missing")
                 .jsonPath("$.data.commissions[1].code").isEqualTo("not-found")
@@ -138,7 +145,7 @@ class CommissionQueryIntegrationTest {
                 {"commissionIds":["q-1"],"bom":{"commissions":{
                   "commissionId":"",
                   "access":{"owner":"","group":"","other":""},
-                  "artifacts":{"path":""},
+                  "artifacts":{"file":"","description":""},
                   "files":{"digest":""}
                 }}}
                 """;
@@ -149,8 +156,46 @@ class CommissionQueryIntegrationTest {
                 .expectBody()
                 .jsonPath("$.data.commissions[0].commissionId").isEqualTo("q-1")
                 .jsonPath("$.data.commissions[0].access.owner").isEqualTo("rwx")
-                .jsonPath("$.data.commissions[0].artifacts[0].path").isEqualTo("/tmp/out.bin")
-                .jsonPath("$.data.commissions[0].files[0].digest").isEqualTo("sha256:" + "a".repeat(64));
+                .jsonPath("$.data.commissions[0].currentRound.latestReport.artifacts[0].file")
+                .isEqualTo(0)
+                .jsonPath("$.data.commissions[0].currentRound.latestReport.artifacts[0].description")
+                .isEqualTo("out")
+                .jsonPath("$.data.commissions[0].currentRound.latestReport.files[0].digest")
+                .isEqualTo("sha256:" + "a".repeat(64));
+    }
+
+    @Test
+    void singleCommissionReadSupportsBomQueryParameter() throws Exception {
+        String bom = """
+                {"commissions":{"commissionId":"","status":""}}
+                """.trim();
+        URI uri = UriComponentsBuilder.fromUriString("http://127.0.0.1:" + port)
+                .path(PATH + "/q-1")
+                .queryParam("bom", bom)
+                .build()
+                .encode()
+                .toUri();
+        String pathWithQuery = uri.getRawPath() + "?" + uri.getRawQuery();
+        GuildAuthToken token = GuildSignatures.issueToken(
+                HUB_KEY.getPrivate(),
+                GuildSignatures.fingerprint(HUB_KEY.getPublic()),
+                "GET",
+                pathWithQuery,
+                new byte[0],
+                Instant.now().getEpochSecond(),
+                GuildSignatures.newNonce());
+
+        String response = client.get().uri(uri)
+                .header("X-Guild-Node", "hub-dev")
+                .header("X-Guild-Auth", token.encode())
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody();
+        assertTrue(response.contains("\"commissionId\":\"q-1\""), response);
+        assertTrue(response.contains("\"status\":\"in_progress\""), response);
+        assertFalse(response.contains("\"summary\":\"working\""), response);
     }
 
     @Test
@@ -267,7 +312,7 @@ class CommissionQueryIntegrationTest {
                 1,
                 "OPEN",
                 summary,
-                "[{\"path\":\"/tmp/out.bin\",\"exists\":true,\"bytes\":3}]",
+                "[{\"file\":0,\"description\":\"out\"}]",
                 "[{\"digest\":\"sha256:" + "a".repeat(64) + "\",\"name\":\"out.bin\",\"bytes\":3}]",
                 now);
     }

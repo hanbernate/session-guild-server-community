@@ -35,6 +35,8 @@ class CommissionQueryServiceTest {
         assertEquals(1, result.getCommissions().size());
         assertEquals("working", result.getCommissions().get(0).getSummary());
         assertEquals("Render", result.getCommissions().get(0).getTitle());
+        assertEquals(0, result.getCommissions().get(0).getArtifacts().get(0).getFile());
+        assertEquals("out", result.getCommissions().get(0).getArtifacts().get(0).getDescription());
         assertEquals(1767225600000L, result.getCommissions().get(0).getCheckedAt());
     }
 
@@ -65,7 +67,7 @@ class CommissionQueryServiceTest {
                 1,
                 "working",
                 CommissionOutcome.COMPLETED,
-                List.of(new ArtifactRef("/tmp/out.bin", "out", true, 3L, false)),
+                List.of(new ArtifactRef(0, "out")),
                 List.of(new FileRef(DIGEST, "out.bin", 3)),
                 "Render",
                 "render-team",

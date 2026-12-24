@@ -25,6 +25,8 @@ class JsonBomQueryTest {
         Bom workspaces = new Bom();
         workspaces.put("id", BomOrValue.EMPTY);
         workspaces.put("title", BomOrValue.EMPTY);
+        workspaces.put("description", BomOrValue.EMPTY);
+        workspaces.put("descriptionUpdatedAt", BomOrValue.EMPTY);
 
         Bom nodes = new Bom();
         nodes.put("id", BomOrValue.EMPTY);
@@ -41,7 +43,8 @@ class JsonBomQueryTest {
         node.setDescription("not requested");
         node.setGroups(List.of("render-team", "ops"));
         node.setWorkspaces(List.of(Workspace.of(
-                "winbox", "abc", "Render workspace"
+                "winbox", "abc", "Render workspace", "Render description",
+                "2026-12-20T00:00:00.000Z"
         )));
 
         Map<String, Publisher<?>> models = Map.of("nodes", Flux.just(node));
@@ -61,6 +64,10 @@ class JsonBomQueryTest {
         assertEquals(1, data.getNodes().get(0).getWorkspaces().size());
         assertEquals("Render workspace",
                 data.getNodes().get(0).getWorkspaces().get(0).getTitle());
+        assertEquals("Render description",
+                data.getNodes().get(0).getWorkspaces().get(0).getDescription());
+        assertEquals("2026-12-20T00:00:00.000Z",
+                data.getNodes().get(0).getWorkspaces().get(0).getDescriptionUpdatedAt());
         assertEquals("winbox/abc", data.getNodes().get(0).getWorkspaces().get(0).getId());
     }
 }

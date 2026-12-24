@@ -1,44 +1,35 @@
 package io.github.hanbernate.guild.api.web.response;
 
-import io.github.hanbernate.guild.api.GuildIds;
 import io.github.hanbernate.jsonbom.api.BomMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * A path produced on the agent machine. Artifacts are metadata only.
+ * A reference to one file in the same report. Artifacts are metadata only.
  */
-@Schema(description = "A reported artifact path")
+@Schema(description = "A reported artifact reference")
 public class Artifact {
 
-    @Schema(description = "Absolute path on the agent machine", example = "/work/out/frame.exr")
-    @BomMapping("path")
-    private String path;
+    @Schema(description = "Zero-based index into the same report's files array", minimum = "0",
+            requiredMode = Schema.RequiredMode.REQUIRED, example = "0")
+    @BomMapping("file")
+    private Integer file;
 
-    @Schema(description = "Optional description")
+    @Schema(description = "Optional description", example = "主画面输出")
     @BomMapping("description")
     private String description;
-
-    @Schema(description = "Whether the path exists at report time")
-    @BomMapping("exists")
-    private Boolean exists;
-
-    @Schema(description = "Size in bytes, if known")
-    @BomMapping("bytes")
-    private Long bytes;
-
-    @Schema(description = "Whether the path is a directory")
-    @BomMapping("isDirectory")
-    private Boolean isDirectory;
 
     public Artifact() {
     }
 
-    public String getPath() {
-        return path;
+    public Integer getFile() {
+        return file;
     }
 
-    public void setPath(String path) {
-        this.path = GuildIds.requireNonBlank(path, "artifact path");
+    public void setFile(Integer file) {
+        if (file != null && file < 0) {
+            throw new IllegalArgumentException("artifact file must not be negative");
+        }
+        this.file = file;
     }
 
     public String getDescription() {
@@ -47,32 +38,5 @@ public class Artifact {
 
     public void setDescription(String description) {
         this.description = description;
-    }
-
-    public Boolean getExists() {
-        return exists;
-    }
-
-    public void setExists(Boolean exists) {
-        this.exists = exists;
-    }
-
-    public Long getBytes() {
-        return bytes;
-    }
-
-    public void setBytes(Long bytes) {
-        if (bytes != null && bytes < 0) {
-            throw new IllegalArgumentException("artifact bytes must not be negative");
-        }
-        this.bytes = bytes;
-    }
-
-    public Boolean getIsDirectory() {
-        return isDirectory;
-    }
-
-    public void setIsDirectory(Boolean isDirectory) {
-        this.isDirectory = isDirectory;
     }
 }

@@ -128,9 +128,9 @@ paths:
 
         The forwarded `guild.nodeId` is the Guild Server, not the original origin, so the
         target knows which node relayed the commission. The Guild Server stores no commission
-        artifacts: report outputs are delivered at a location agreed in the
-        report, never fetched through the Guild Server. The original delegator travels in
-        `client` and in the Guild Server ledger.
+        artifacts: report outputs are references into the report's `files` array, and file
+        bytes travel through the blob endpoints, never through the publish response. The
+        original delegator travels in `client` and in the Guild Server ledger.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
         - $ref: "#/components/parameters/GuildAuth"
@@ -225,6 +225,13 @@ paths:
           schema:
             type: string
           description: Optional agent commissionSession id; accepted for wire parity, ignored by the Guild Server.
+        - name: bom
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Optional URL-encoded jsonbom tree (JSON object) selecting response fields; same root shape as `POST /commissions.bom`.
+          example: '{"commissions":{"commissionId":"","status":""}}'
       responses:
         "200":
           description: The commission is readable by the caller
@@ -658,6 +665,15 @@ components:
           examples: ["winbox/6b0e6f0e-3a62-4a54-b8aa-1c0d4c0f0a11"]
         title:
           type: string
+        description:
+          type: string
+          description: Workspace description; empty string when not configured.
+          example: Video rendering workspace
+        descriptionUpdatedAt:
+          type: string
+          format: date-time
+          description: UTC ISO-8601 timestamp when the description was last changed.
+          example: "2026-12-20T00:00:00.000Z"
 
     AvailableNodesRequest:
       type: object
@@ -674,6 +690,17 @@ components:
           type: object
           additionalProperties: true
           description: jsonbom tree; only keys present here are populated in the response.
+          example:
+            nodes:
+              id: ""
+              name: ""
+              description: ""
+              groups: []
+              workspaces:
+                id: ""
+                title: ""
+                description: ""
+                descriptionUpdatedAt: ""
 
     AvailableNodesResponse:
       allOf:
@@ -703,6 +730,15 @@ components:
         title:
           type: string
           description: Display title; omitted means the node did not name it.
+        description:
+          type: string
+          description: Workspace description; empty string when not configured.
+          example: 视频渲染工作区
+        descriptionUpdatedAt:
+          type: string
+          format: date-time
+          description: UTC ISO-8601 timestamp when the description was last changed.
+          example: "2026-12-20T00:00:00.000Z"
 
     WorkspaceRegistrationRequest:
       type: object
@@ -804,28 +840,40 @@ components:
 
     Artifact:
       type: object
-      required: [path]
+      required: [file]
+      description: A reference to one file in the same report.
       properties:
-        path:
-          type: string
+        file:
+          type: integer
+          minimum: 0
+          description: Zero-based index into the same report's files array.
         description:
           type: string
-        exists:
-          type: boolean
-        bytes:
-          type: integer
-          format: int64
-          minimum: 0
-        isDirectory:
-          type: boolean
+
+    RoutingInfo:
+      type: object
+      required: [reason, source]
+      description: Why a remote target was selected and how.
+      properties:
+        reason:
+          type: string
+          description: Why this target workspace or node was selected.
+        source:
+          type: string
+          enum: [user_selected, model_inferred]
 
     PublishCommissionRequest:
       type: object
-      required: [workspace, commission]
+      required: [node, workspace, commission, routing]
       properties:
+        node:
+          type: string
+          description: Target worker node id.
+          example: winbox
         workspace:
           type: string
-          description: Workspace id returned by `POST /availableNodes`, or a unique title.
+          description: Workspace id inside the target node; not the `nodeId/remoteId` routing key.
+          example: 6b0e6f0e-3a62-4a54-b8aa-1c0d4c0f0a11
         title:
           type: string
           maxLength: 500
@@ -850,6 +898,8 @@ components:
           description: Requested preset hint. The target node's policy decides the grant.
         client:
           $ref: "#/components/schemas/Client"
+        routing:
+          $ref: "#/components/schemas/RoutingInfo"
         files:
           type: array
           maxItems: 1000
@@ -871,8 +921,8 @@ components:
         Never repeats what the caller sent. Title, workspace, files, group,
         access and sandboxPermission are request inputs; what remains is issued by the
         server (commission id, agent session) or is information the caller could
-        not know (duplicate flag, notes, relay). Effective group and ACL are
-        readable from `POST /commissions`.
+        not know (duplicate flag, notes). Effective group and ACL are readable
+        from `POST /commissions`.
       properties:
         commissionId:
           type: string
@@ -884,18 +934,9 @@ components:
           type: array
           items:
             type: string
-        relay:
-          type: object
-          description: Guild Server extension, ignored by the plugin.
-          properties:
-            originNodeId:
-              type: string
-            targetNodeId:
-              type: string
-
-    CommissionOutcome:
+    ReportOutcome:
       type: string
-      enum: [completed, declined]
+      enum: [ask, accepted, declined, completed]
 
     CommissionAccess:
       type: object
@@ -920,12 +961,12 @@ components:
 
     Commission:
       type: object
-      required: [commissionId, status, round]
+      required: [commissionId, status]
       description: |
         One commission, shared by every read path: `GET /commissions/{commissionId}` returns it as
         `data`, and `POST /commissions` returns a list of it. Also used for a failed
         batch item, where `status` is `missing` and `code`/`error` are set while
-        the envelope stays successful.
+        the envelope stays successful. Only the current round is exposed.
       properties:
         commissionId:
           type: string
@@ -933,22 +974,8 @@ components:
           type: string
           enum: [in_progress, completed, declined, missing]
           description: A value of missing marks a failed batch item.
-        round:
-          type: integer
-          minimum: 1
-        summary:
-          type: string
-        outcome:
-          $ref: "#/components/schemas/CommissionOutcome"
-        artifacts:
-          type: array
-          items:
-            $ref: "#/components/schemas/Artifact"
-        files:
-          type: array
-          description: Report attachments; the reader pulls the bytes by digest.
-          items:
-            $ref: "#/components/schemas/FileDescriptor"
+        currentRound:
+          $ref: "#/components/schemas/CommissionRound"
         title:
           type: string
         group:
@@ -956,6 +983,74 @@ components:
           description: Effective ACL group.
         access:
           $ref: "#/components/schemas/CommissionAccess"
+        runtime:
+          $ref: "#/components/schemas/CommissionRuntime"
+        code:
+          type: string
+          description: Error code for a failed batch item.
+        error:
+          type: string
+          description: Error text for a failed batch item.
+
+    CommissionRound:
+      type: object
+      required: [round]
+      description: Current round exposed on a commission.
+      properties:
+        round:
+          type: integer
+          minimum: 1
+        acceptance:
+          type: string
+          enum: [pending, accepted]
+        question:
+          $ref: "#/components/schemas/CommissionQuestion"
+        latestReport:
+          $ref: "#/components/schemas/CommissionReport"
+
+    CommissionQuestion:
+      type: object
+      description: Current pending question.
+      required: [text, askedAt]
+      properties:
+        text:
+          type: string
+        askedAt:
+          type: integer
+          format: int64
+          description: Unix epoch milliseconds.
+
+    CommissionReport:
+      type: object
+      required: [seq, outcome, summary]
+      description: Report event or latest report of a round.
+      properties:
+        seq:
+          type: integer
+          minimum: 1
+        outcome:
+          $ref: "#/components/schemas/ReportOutcome"
+        summary:
+          type: string
+        text:
+          type: string
+          description: Complete report text for display, stored by the server as supplied.
+        artifacts:
+          type: array
+          description: Artifact references into this report's files array.
+          items:
+            $ref: "#/components/schemas/Artifact"
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/FileDescriptor"
+        truncated:
+          type: boolean
+
+    CommissionRuntime:
+      type: object
+      description: Latest observed runtime state.
+      properties:
         archived:
           type: boolean
         running:
@@ -966,20 +1061,6 @@ components:
           type: integer
           format: int64
           description: Unix epoch milliseconds.
-        relay:
-          type: object
-          description: Guild Server extension, ignored by the plugin.
-          properties:
-            originNodeId:
-              type: string
-            targetNodeId:
-              type: string
-        code:
-          type: string
-          description: Error code for a failed batch item.
-        error:
-          type: string
-          description: Error text for a failed batch item.
 
     CommissionsQueryRequest:
       type: object
@@ -999,6 +1080,22 @@ components:
           type: object
           additionalProperties: true
           description: jsonbom tree; only keys present here are populated in the response.
+          example:
+            commissions:
+              commissionId: ""
+              status: ""
+              outcome: ""
+              summary: ""
+              round: ""
+              title: ""
+              group: ""
+              access: ""
+              artifacts:
+                file: ""
+                description: ""
+              checkedAt: ""
+              code: ""
+              error: ""
 
     CommissionsQueryResponse:
       allOf:
@@ -1027,34 +1124,16 @@ components:
 
     ReportCommissionRequest:
       type: object
-      required: [round, status]
+      required: [round, report]
       description: |
-        The uplink half of the receiver side. No session id: the receiver owns
-        the session and the Guild Server addresses it by `commissionId`.
+        The uplink half of the receiver side. The path parameter identifies the
+        commission; the request carries the round and one report event.
       properties:
-        commissionId:
-          type: string
-          description: Optional; the path parameter is authoritative.
         round:
           type: integer
           minimum: 1
-        status:
-          type: string
-          enum: [completed, declined]
-        summary:
-          type: string
-        artifacts:
-          type: array
-          items:
-            $ref: "#/components/schemas/Artifact"
-        files:
-          type: array
-          description: Attachments already uploaded to the Guild Server; readers pull them by digest.
-          items:
-            $ref: "#/components/schemas/FileDescriptor"
-        truncated:
-          type: boolean
-          description: Whether the receiver truncated the summary at its own limit.
+        report:
+          $ref: "#/components/schemas/CommissionReport"
 
     AppendCommissionRequest:
       type: object
@@ -1139,7 +1218,7 @@ components:
 
     CommissionAssignedEvent:
       type: object
-      required: [type, commissionId, workspace, commission]
+      required: [type, commissionId, workspace, commission, routing]
       description: |
         `commission.assigned`: a commission was published to this receiving node. This is the
         publish payload as the receiver sees it — the Guild Server has already generated
@@ -1172,6 +1251,8 @@ components:
           description: Requested preset hint; the receiver decides the grant.
         client:
           $ref: "#/components/schemas/Client"
+        routing:
+          $ref: "#/components/schemas/RoutingInfo"
         guild:
           $ref: "#/components/schemas/GuildInfo"
         files:
@@ -1238,37 +1319,18 @@ components:
 
     CommissionReportedEvent:
       type: object
-      required: [type, commissionId, round, status, outcome, summary, reportedAt]
+      required: [type, commissionId, currentRound]
+      description: |
+        `commission.reported`: the current round snapshot, including acceptance,
+        current question and the latest report.
       properties:
         type:
           type: string
           const: commission.reported
         commissionId:
           type: string
-        round:
-          type: integer
-          minimum: 1
-        status:
-          $ref: "#/components/schemas/CommissionOutcome"
-        outcome:
-          $ref: "#/components/schemas/CommissionOutcome"
-        summary:
-          type: string
-        truncated:
-          type: boolean
-          description: Guild Server extension; the stored summary or payload was truncated at the 1 MiB limit.
-        artifacts:
-          type: array
-          items:
-            $ref: "#/components/schemas/Artifact"
-        files:
-          type: array
-          description: Report attachments; the reader pulls the bytes by digest.
-          items:
-            $ref: "#/components/schemas/FileDescriptor"
-        reportedAt:
-          type: integer
-          format: int64
+        currentRound:
+          $ref: "#/components/schemas/CommissionRound"
 
     ErrorResponse:
       allOf:

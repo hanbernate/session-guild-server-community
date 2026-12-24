@@ -1,16 +1,20 @@
 package io.github.hanbernate.guild.api.model;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonValue;
+
 /**
- * The only three status values the existing plugin understands.
+ * Commission status.
  *
  * <p>The Guild Server's internal ledger has more states; they are mapped before this
- * value reaches the wire. Batch-status error items use the literal
- * {@code missing}, which deliberately is not a member here.</p>
+ * value reaches the wire. {@code MISSING} is used only for an unreadable item in a
+ * batch query; it is not a business state.</p>
  */
 public enum CommissionStatus {
     IN_PROGRESS("in_progress"),
     COMPLETED("completed"),
-    DECLINED("declined");
+    DECLINED("declined"),
+    MISSING("missing");
 
     private final String wireValue;
 
@@ -18,6 +22,7 @@ public enum CommissionStatus {
         this.wireValue = wireValue;
     }
 
+    @JsonValue
     public String wireValue() {
         return wireValue;
     }
@@ -26,10 +31,12 @@ public enum CommissionStatus {
         return fromWireOrNull(value) != null;
     }
 
+    @JsonCreator
     public static CommissionStatus fromWire(String value) {
         CommissionStatus status = fromWireOrNull(value);
         if (status == null) {
-            throw new IllegalArgumentException("status must be in_progress, completed or declined: " + value);
+            throw new IllegalArgumentException(
+                    "status must be in_progress, completed, declined or missing: " + value);
         }
         return status;
     }

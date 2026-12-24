@@ -3,8 +3,6 @@ package io.github.hanbernate.guild.server.application.orchestrator;
 import io.github.hanbernate.jsonbom.api.Bom;
 import io.github.hanbernate.jsonbom.api.BomOrValue;
 
-import java.util.Map;
-
 /**
  * The request BOM's default tree: every field the query result can expose.
  *
@@ -29,15 +27,14 @@ public final class CommissionBomDefaults {
         if (child == null || child.bom() == null) {
             return allFields();
         }
-        Bom copy = new Bom();
-        for (Map.Entry<String, BomOrValue> entry : bom.entrySet()) {
-            copy.put(entry.getKey(), entry.getValue().clone());
-        }
+        Bom copy = bom.clone();
         Bom commissions = copy.get("commissions").bom();
-        commissions.putIfAbsent("commissionId", BomOrValue.EMPTY);
-        commissions.putIfAbsent("missing", BomOrValue.EMPTY);
-        commissions.putIfAbsent("code", BomOrValue.EMPTY);
-        commissions.putIfAbsent("error", BomOrValue.EMPTY);
+        // Control fields are not user-selectable. Force them to leaf markers so a
+        // client cannot replace one with a nested BOM and change response semantics.
+        commissions.put("commissionId", BomOrValue.EMPTY);
+        commissions.put("missing", BomOrValue.EMPTY);
+        commissions.put("code", BomOrValue.EMPTY);
+        commissions.put("error", BomOrValue.EMPTY);
         return copy;
     }
 
@@ -49,7 +46,7 @@ public final class CommissionBomDefaults {
         commissions.put("summary", BomOrValue.EMPTY);
         commissions.put("outcome", BomOrValue.EMPTY);
         commissions.put("artifacts", new BomOrValue(null, fields(
-                "path", "description", "exists", "bytes", "isDirectory")));
+                "file", "description")));
         commissions.put("files", new BomOrValue(null, fields("digest", "name", "bytes")));
         commissions.put("title", BomOrValue.EMPTY);
         commissions.put("group", BomOrValue.EMPTY);

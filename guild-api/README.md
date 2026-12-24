@@ -9,8 +9,8 @@
 | `web/GuildControlApi` | Spring WebFlux HTTP 端点接口：`@RequestMapping`、`@GetMapping`、`@PostMapping`、`@RequestAttribute`，全部带 Swagger 注解 |
 | `web/request/*` | 请求 POJO（普通 JavaBean，不用 record）；查询请求带 jsonbom 的 `Bom` 树 |
 | `web/response/*` | 返回 POJO 与 SSE payload（普通 JavaBean，不用 record）；查询响应字段带 `@BomMapping` |
-| `web/FileDescriptor` | 请求和返回共用的 web DTO |
-| `model` | `GuildPrincipal`、`CommissionStatus`、`CommissionOutcome`、`GuildEventType`、`WorkspaceKey` |
+| `web/FileDescriptor`、`web/RoutingInfo` | 请求和返回共用的 web DTO |
+| `model` | `GuildPrincipal`、`CommissionStatus`、`ReportOutcome`、`Acceptance`、`RoutingSource`、`GuildEventType`、`WorkspaceKey`（`CommissionOutcome` 为 legacy） |
 | `error` | `GuildErrorCode`、`GuildException` |
 | `auth` | `GuildAuthToken`、`GuildCanonicalRequest`、`GuildSignatures`（JDK Ed25519；两个鉴权头） |
 | `resources/openapi/guild-control-v1.yaml` | 审阅用静态契约；运行时文档由 Swagger 注解生成 |

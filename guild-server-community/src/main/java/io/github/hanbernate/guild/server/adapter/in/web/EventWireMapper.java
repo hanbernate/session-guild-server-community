@@ -12,7 +12,10 @@ import io.github.hanbernate.guild.api.web.CommissionAccess;
 import io.github.hanbernate.guild.api.web.request.Client;
 import io.github.hanbernate.guild.api.web.request.GuildInfo;
 import io.github.hanbernate.guild.api.web.response.Artifact;
+import io.github.hanbernate.guild.api.web.response.CommissionReport;
+import io.github.hanbernate.guild.api.web.response.CommissionRound;
 import io.github.hanbernate.guild.api.web.response.NodeRef;
+import io.github.hanbernate.guild.api.model.ReportOutcome;
 import io.github.hanbernate.guild.api.web.response.event.BlobUploadedEvent;
 import io.github.hanbernate.guild.api.web.response.event.GuildEvent;
 import io.github.hanbernate.guild.api.web.response.event.CommissionAppendedEvent;
@@ -90,16 +93,20 @@ public class EventWireMapper {
     }
 
     private GuildEvent reported(GuildStreamEvent.CommissionReported event) {
+        CommissionReport report = new CommissionReport();
+        report.setOutcome(ReportOutcome.fromWire(event.outcome().wireValue()));
+        report.setSummary(event.summary());
+        report.setArtifacts(toArtifacts(event.artifacts()));
+        report.setFiles(toDescriptors(event.files()));
+        report.setTruncated(event.truncated());
+
+        CommissionRound currentRound = new CommissionRound();
+        currentRound.setRound(event.round());
+        currentRound.setLatestReport(report);
+
         CommissionReportedEvent reported = new CommissionReportedEvent();
         reported.setCommissionId(event.commissionId());
-        reported.setRound(event.round());
-        reported.setStatus(event.outcome().wireValue());
-        reported.setOutcome(event.outcome().wireValue());
-        reported.setSummary(event.summary());
-        reported.setArtifacts(toArtifacts(event.artifacts()));
-        reported.setFiles(toDescriptors(event.files()));
-        reported.setReportedAt(event.reportedAt());
-        reported.setTruncated(event.truncated());
+        reported.setCurrentRound(currentRound);
         return reported;
     }
 
@@ -145,11 +152,8 @@ public class EventWireMapper {
     public List<Artifact> toArtifacts(List<ArtifactRef> artifacts) {
         return artifacts.stream().map(artifact -> {
             Artifact wire = new Artifact();
-            wire.setPath(artifact.path());
+            wire.setFile(artifact.file());
             wire.setDescription(artifact.description());
-            wire.setExists(artifact.exists());
-            wire.setBytes(artifact.bytes());
-            wire.setIsDirectory(artifact.directory());
             return wire;
         }).toList();
     }

@@ -1,20 +1,14 @@
 package io.github.hanbernate.guild.server.domain.model;
 
-import io.github.hanbernate.guild.api.GuildIds;
-
-/** One artifact location in an orchestration result or command. */
+/** One artifact reference in an orchestration result or command. */
 public record ArtifactRef(
-        String path,
-        String description,
-        Boolean exists,
-        Long bytes,
-        Boolean directory
+        int file,
+        String description
 ) {
 
     public ArtifactRef {
-        path = GuildIds.requireNonBlank(path, "artifact path");
-        if (bytes != null && bytes < 0) {
-            throw new IllegalArgumentException("artifact bytes must not be negative");
+        if (file < 0) {
+            throw new IllegalArgumentException("artifact file must not be negative");
         }
     }
 }

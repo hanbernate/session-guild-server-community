@@ -15,7 +15,7 @@ public class WorkspaceRegistrationResponse extends HttpResponse<WorkspaceRegistr
         super(data);
     }
 
-    @Schema(description = "Registration result")
+    @Schema(name = "WorkspaceRegistrationData", description = "Registration result")
     public static class Data {
 
         @Schema(description = "Number of workspaces now exposed by the caller", example = "2")

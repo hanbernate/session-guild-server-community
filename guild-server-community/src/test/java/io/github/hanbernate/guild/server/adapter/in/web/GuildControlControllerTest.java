@@ -83,7 +83,7 @@ class GuildControlControllerTest {
                 .uri("/guild-remote/v1/commissions/publish")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
-                        {"workspace":"winbox/abc","title":"Render","commission":"do it",
+                        {"node":"winbox","workspace":"abc","title":"Render","commission":"do it",
                          "commissionValue":5,"group":"render-team",
                          "access":{"owner":"rwx","group":"r-x","other":"---"},
                          "client":{"nodeId":"spoofed","nodeName":"Spoof","sessionId":"s1","title":"Client"},
@@ -93,8 +93,7 @@ class GuildControlControllerTest {
                 .expectStatus().isCreated()
                 .expectBody()
                 .jsonPath("$.data.commissionId").isEqualTo("q-1")
-                .jsonPath("$.data.duplicate").isEqualTo(false)
-                .jsonPath("$.data.relay.originNodeId").isEqualTo("hub-dev");
+                .jsonPath("$.data.duplicate").isEqualTo(false);
 
         PublishCommissionCommand command = orchestrator.publish.get();
         assertNotNull(command);
@@ -119,7 +118,7 @@ class GuildControlControllerTest {
                 .uri("/guild-remote/v1/commissions/publish")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
-                        {"workspace":"winbox/abc","commission":"do it"}
+                        {"node":"winbox","workspace":"abc","commission":"do it"}
                         """)
                 .exchange()
                 .expectStatus().isOk()
@@ -142,8 +141,11 @@ class GuildControlControllerTest {
                 .expectBody()
                 .jsonPath("$.data.commissions[0].commissionId").isEqualTo("q-1")
                 .jsonPath("$.data.commissions[0].status").isEqualTo("in_progress")
-                .jsonPath("$.data.commissions[0].summary").isEqualTo("working")
-                .jsonPath("$.data.commissions[0].artifacts[0].path").isEqualTo("/tmp/out.bin")
+                .jsonPath("$.data.commissions[0].currentRound.latestReport.summary").isEqualTo("working")
+                .jsonPath("$.data.commissions[0].currentRound.latestReport.artifacts[0].file")
+                .isEqualTo(0)
+                .jsonPath("$.data.commissions[0].currentRound.latestReport.artifacts[0].description")
+                .isEqualTo("out")
                 .jsonPath("$.data.commissions[1].status").isEqualTo("missing")
                 .jsonPath("$.data.commissions[1].code").isEqualTo("not-found");
 
@@ -221,7 +223,8 @@ class GuildControlControllerTest {
                     Mono<EventStreamQuery> query, Mono<GuildPrincipal> caller) {
                 return Flux.just(new GuildStreamEvent.CommissionReported(
                         "q-1", 1, io.github.hanbernate.guild.api.model.CommissionOutcome.COMPLETED, "done",
-                        List.of(), List.of(new FileRef(DIGEST, "out.bin", 3)), 1L, false));
+                        List.of(new ArtifactRef(0, "out")),
+                        List.of(new FileRef(DIGEST, "out.bin", 3)), 1L, false));
             }
         };
 
@@ -233,9 +236,76 @@ class GuildControlControllerTest {
                 .consumeWith(result -> {
                     String body = result.getResponseBody();
                     assertTrue(body.contains("event:commission.reported"), body);
+                    assertTrue(body.contains("\"artifacts\""), body);
+                    assertTrue(body.contains("\"file\":0"), body);
+                    assertTrue(body.contains("\"description\":\"out\""), body);
                     assertTrue(body.contains("\"files\""), body);
                     assertTrue(body.contains("\"name\":\"out.bin\""), body);
                 });
+    }
+
+    @Test
+    void reportMapsArtifactsAsFileIndexAndDescription() {
+        FakeOrchestrator orchestrator = new FakeOrchestrator();
+
+        client(orchestrator).post()
+                .uri("/guild-remote/v1/commissions/q-1/report")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"round":1,"report":{
+                          "outcome":"completed","summary":"done",
+                          "artifacts":[{"file":0,"description":"out"}],
+                          "files":[{"digest":"sha256:%s","name":"out.bin","bytes":3}]
+                        }}
+                        """.formatted("a".repeat(64)))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.data").isMap();
+
+        ReportCommissionCommand command = orchestrator.report.get();
+        assertNotNull(command);
+        assertEquals(1, command.artifacts().size());
+        assertEquals(0, command.artifacts().get(0).file());
+        assertEquals("out", command.artifacts().get(0).description());
+        assertEquals(1, command.files().size());
+        assertEquals(DIGEST, command.files().get(0).digest());
+    }
+
+    @Test
+    void reportRejectsArtifactIndexOutsideFiles() {
+        client(new FakeOrchestrator()).post()
+                .uri("/guild-remote/v1/commissions/q-1/report")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"round":1,"report":{
+                          "outcome":"completed","summary":"done",
+                          "artifacts":[{"file":1}],
+                          "files":[{"digest":"sha256:%s","name":"out.bin","bytes":3}]
+                        }}
+                        """.formatted("a".repeat(64)))
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.code").isEqualTo("request");
+    }
+
+    @Test
+    void reportRejectsArtifactsOnANonCompletedReport() {
+        client(new FakeOrchestrator()).post()
+                .uri("/guild-remote/v1/commissions/q-1/report")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"round":1,"report":{
+                          "outcome":"ask","summary":"question",
+                          "artifacts":[{"file":0}],
+                          "files":[{"digest":"sha256:%s","name":"out.bin","bytes":3}]
+                        }}
+                        """.formatted("a".repeat(64)))
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.code").isEqualTo("request");
     }
 
     @Test
@@ -271,6 +341,7 @@ class GuildControlControllerTest {
 
         boolean duplicate;
         final AtomicReference<PublishCommissionCommand> publish = new AtomicReference<>();
+        final AtomicReference<ReportCommissionCommand> report = new AtomicReference<>();
         final AtomicReference<CommissionQuery> query = new AtomicReference<>();
         final AtomicReference<RegisterWorkspacesCommand> register = new AtomicReference<>();
         final AtomicReference<BlobDownloadQuery> download = new AtomicReference<>();
@@ -308,10 +379,10 @@ class GuildControlControllerTest {
                 found.setRound(1);
                 found.setSummary("working");
                 found.setArtifacts(List.of(CommissionArtifactView.from(
-                        new ArtifactRef("/tmp/out.bin", "out", true, 3L, false))));
+                        new ArtifactRef(0, "out"))));
                 found.setFiles(List.of());
                 found.setTitle("Render");
-                found.setGroupId("render-team");
+                found.setGroup("render-team");
                 found.setAccess(new CommissionAclView("rwx", "r-x", "---"));
                 found.setCheckedAt(1L);
                 found.setMissing(false);
@@ -328,7 +399,7 @@ class GuildControlControllerTest {
         @Override
         public Mono<Void> report(
                 Mono<ReportCommissionCommand> command, Mono<GuildPrincipal> caller) {
-            return Mono.empty();
+            return command.doOnNext(report::set).then();
         }
 
         @Override

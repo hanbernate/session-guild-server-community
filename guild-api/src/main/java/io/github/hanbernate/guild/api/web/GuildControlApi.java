@@ -156,6 +156,10 @@ public interface GuildControlApi {
             @PathVariable("commissionId") String commissionId,
             @Parameter(description = "Optional agent commissionSession id; accepted for wire parity, ignored by the Guild Server")
             @RequestParam(name = "commissionSessionId", required = false) String commissionSessionId,
+            @Parameter(description = "Optional URL-encoded jsonbom tree (JSON object) selecting response fields; "
+                    + "same root shape as POST /commissions.bom",
+                    example = "{\"commissions\":{\"commissionId\":\"\",\"status\":\"\"}}")
+            @RequestParam(name = "bom", required = false) String bom,
             @Parameter(hidden = true)
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
     );
@@ -211,6 +215,9 @@ public interface GuildControlApi {
     )
     @GetMapping(value = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
+    @ApiResponse(responseCode = "200", description = "SSE stream; data payload is one of the GuildEvent variants",
+            content = @Content(mediaType = MediaType.TEXT_EVENT_STREAM_VALUE,
+                    schema = @Schema(implementation = GuildEvent.class)))
     Flux<ServerSentEvent<GuildEvent>> subscribeEvents(
             @Parameter(hidden = true)
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller,

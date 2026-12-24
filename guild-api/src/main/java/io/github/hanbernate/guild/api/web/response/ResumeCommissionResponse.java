@@ -19,7 +19,7 @@ public class ResumeCommissionResponse extends HttpResponse<ResumeCommissionRespo
         super(data);
     }
 
-    @Schema(description = "Resume result payload")
+    @Schema(name = "ResumeCommissionData", description = "Resume result payload")
     public static class Data {
 
         @Schema(description = "Whether an archived session was unarchived")

@@ -20,7 +20,7 @@ public class CommissionsQueryResponse extends HttpResponse<CommissionsQueryRespo
         super(data);
     }
 
-    @Schema(description = "Commission query payload")
+    @Schema(name = "CommissionsQueryData", description = "Commission query payload")
     public static class Data {
 
         @BomMapping("commissions")

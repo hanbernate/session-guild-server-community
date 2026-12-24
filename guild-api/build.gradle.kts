@@ -18,6 +18,7 @@ dependencies {
     api("org.springframework:spring-webflux")
     api(libs.swagger.annotations)
     api(libs.jsonbom)
+    api("com.fasterxml.jackson.core:jackson-annotations")
 
     testImplementation(libs.junit.jupiter)
     testImplementation("org.springframework:spring-test")

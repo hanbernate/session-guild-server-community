@@ -22,7 +22,7 @@ public class AvailableNodesResponse extends HttpResponse<AvailableNodesResponse.
         super(data);
     }
 
-    @Schema(description = "Available nodes payload")
+    @Schema(name = "AvailableNodesData", description = "Available nodes payload")
     public static class Data {
 
         @BomMapping("nodes")

@@ -4,10 +4,14 @@ import io.github.hanbernate.guild.api.GuildHeaders;
 import io.github.hanbernate.guild.api.GuildIds;
 import io.github.hanbernate.guild.api.error.GuildErrorCode;
 import io.github.hanbernate.guild.api.error.GuildException;
+import io.github.hanbernate.guild.server.domain.model.ArtifactRef;
 import io.github.hanbernate.guild.server.domain.model.BlobDownload;
 import io.github.hanbernate.guild.server.domain.model.BlobRef;
 import io.github.hanbernate.guild.server.domain.model.FileRef;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
+import io.github.hanbernate.guild.api.model.CommissionStatus;
+import io.github.hanbernate.guild.api.model.ReportOutcome;
+import io.github.hanbernate.guild.api.model.WorkspaceKey;
 import io.github.hanbernate.guild.server.domain.model.CommissionAcl;
 import io.github.hanbernate.guild.server.domain.model.CommissionClient;
 import io.github.hanbernate.guild.api.model.CommissionOutcome;
@@ -40,6 +44,8 @@ import io.github.hanbernate.guild.server.application.orchestrator.WorkspaceRegis
 import io.github.hanbernate.guild.server.application.orchestrator.WorkspaceRegistrationResult;
 import io.github.hanbernate.guild.server.application.orchestrator.WorkspaceView;
 import io.github.hanbernate.guild.server.application.orchestrator.event.GuildStreamEvent;
+import io.github.hanbernate.jsonbom.api.Bom;
+import io.github.hanbernate.jsonbom.jackson.Jackson3Deserializer;
 import io.github.hanbernate.guild.api.web.FileDescriptor;
 import io.github.hanbernate.guild.api.web.GuildControlApi;
 import io.github.hanbernate.guild.api.web.CommissionAccess;
@@ -55,12 +61,14 @@ import io.github.hanbernate.guild.api.web.response.AvailableNode;
 import io.github.hanbernate.guild.api.web.response.AvailableNodesResponse;
 import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
 import io.github.hanbernate.guild.api.web.response.CommissionResponse;
+import io.github.hanbernate.guild.api.web.response.CommissionReport;
+import io.github.hanbernate.guild.api.web.response.CommissionRound;
+import io.github.hanbernate.guild.api.web.response.CommissionRuntime;
 import io.github.hanbernate.guild.api.web.response.ErrorResponse;
 import io.github.hanbernate.guild.api.web.response.HttpResponse;
 import io.github.hanbernate.guild.api.web.response.PublishCommissionResponse;
 import io.github.hanbernate.guild.api.web.response.Commission;
 import io.github.hanbernate.guild.api.web.response.CommissionsQueryResponse;
-import io.github.hanbernate.guild.api.web.response.RelayInfo;
 import io.github.hanbernate.guild.api.web.response.ResumeCommissionResponse;
 import io.github.hanbernate.guild.api.web.response.Workspace;
 import io.github.hanbernate.guild.api.web.response.WorkspaceRegistrationResponse;
@@ -74,6 +82,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
@@ -94,6 +104,10 @@ import java.util.Map;
  */
 @RestController
 public class GuildControlController implements GuildControlApi {
+
+    private static final JsonMapper BOM_MAPPER = JsonMapper.builder()
+            .addModule(new SimpleModule().addDeserializer(Bom.class, new Jackson3Deserializer()))
+            .build();
 
     private final GuildNodeOrchestrator nodes;
     private final GuildCommissionCommandOrchestrator commissionCommands;
@@ -166,12 +180,12 @@ public class GuildControlController implements GuildControlApi {
 
     @Override
     public Mono<CommissionResponse> getCommission(
-            String commissionId, String commissionSessionId, GuildPrincipal caller) {
+            String commissionId, String commissionSessionId, String bom, GuildPrincipal caller) {
         GuildIds.requireCommissionId(commissionId);
         if (commissionSessionId != null && !commissionSessionId.isBlank()) {
             GuildIds.requireNonBlank(commissionSessionId, "commissionSessionId");
         }
-        CommissionQuery query = new CommissionQuery(List.of(commissionId), null);
+        CommissionQuery query = new CommissionQuery(List.of(commissionId), parseBom(bom));
         return commissionQueries.query(Mono.just(query), Mono.just(caller))
                 .map(result -> {
                     List<Commission> items = result.getCommissions().stream()
@@ -181,7 +195,7 @@ public class GuildControlController implements GuildControlApi {
                             ? Commission.missing(commissionId, GuildErrorCode.NOT_FOUND.wireCode(),
                                     "commission " + commissionId + " is not known on this Guild Server")
                             : items.get(0);
-                    if ("missing".equals(item.getStatus())) {
+                    if (item.getStatus() == CommissionStatus.MISSING) {
                         throw new GuildException(GuildErrorCode.NOT_FOUND,
                                 item.getError() == null
                                         ? "commission " + commissionId + " is not readable by this caller"
@@ -190,6 +204,19 @@ public class GuildControlController implements GuildControlApi {
                     return new CommissionResponse(item);
                 })
                 .subscribeOn(Schedulers.boundedElastic());
+    }
+
+    private static Bom parseBom(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return BOM_MAPPER.readValue(raw, Bom.class);
+        } catch (Exception failure) {
+            throw new GuildException(
+                    GuildErrorCode.REQUEST,
+                    "bom must be a valid jsonbom JSON object: " + failure.getMessage());
+        }
     }
 
     @Override
@@ -216,14 +243,17 @@ public class GuildControlController implements GuildControlApi {
     @Override
     public Mono<HttpResponse<Map<String, Object>>> reportCommission(
             String commissionId, ReportCommissionRequest request, GuildPrincipal caller) {
-        ReportCommissionCommand command = request == null ? null : new ReportCommissionCommand(
+        CommissionReport report = request == null ? null : request.getReport();
+        ReportCommissionCommand command = request == null || report == null ? null : new ReportCommissionCommand(
                 commissionId,
                 round(request.getRound()),
-                CommissionOutcome.fromWire(request.getStatus()),
-                request.getSummary(),
-                toArtifactRefs(request.getArtifacts()),
-                toFileRefs(request.getFiles()),
-                Boolean.TRUE.equals(request.getTruncated()));
+                report.getOutcome() == null
+                        ? null
+                        : CommissionOutcome.fromWire(report.getOutcome().wireValue()),
+                report.getSummary(),
+                toArtifactRefs(report.getArtifacts()),
+                toFileRefs(report.getFiles()),
+                Boolean.TRUE.equals(report.getTruncated()));
         return commissionCommands.report(Mono.justOrEmpty(command), Mono.just(caller))
                 .thenReturn(HttpResponse.of(Map.of()));
     }
@@ -303,7 +333,12 @@ public class GuildControlController implements GuildControlApi {
     }
 
     private Workspace toWorkspace(WorkspaceView view) {
-        return Workspace.of(view.key().nodeId(), view.key().remoteId(), view.title());
+        return Workspace.of(
+                view.key().nodeId(),
+                view.key().remoteId(),
+                view.title(),
+                view.description(),
+                view.descriptionUpdatedAt());
     }
 
     private Commission toCommission(CommissionView view) {
@@ -313,23 +348,32 @@ public class GuildControlController implements GuildControlApi {
         Commission commission = new Commission();
         commission.setCommissionId(view.getCommissionId());
         if (view.getStatus() != null) {
-            commission.setStatus(view.getStatus().wireValue());
+            commission.setStatus(view.getStatus());
         }
+        CommissionRound currentRound = new CommissionRound();
         if (view.getRound() != null) {
-            commission.setRound(view.getRound());
+            currentRound.setRound(view.getRound());
         }
-        commission.setSummary(view.getSummary());
-        if (view.getOutcome() != null) {
-            commission.setOutcome(view.getOutcome().wireValue());
+        if (view.getSummary() != null
+                || view.getOutcome() != null
+                || (view.getArtifacts() != null && !view.getArtifacts().isEmpty())
+                || (view.getFiles() != null && !view.getFiles().isEmpty())) {
+            CommissionReport report = new CommissionReport();
+            report.setSummary(view.getSummary());
+            if (view.getOutcome() != null) {
+                report.setOutcome(ReportOutcome.fromWire(view.getOutcome().wireValue()));
+            }
+            report.setArtifacts(view.getArtifacts() == null
+                    ? List.of()
+                    : view.getArtifacts().stream().map(this::toArtifact).toList());
+            report.setFiles(view.getFiles() == null
+                    ? List.of()
+                    : view.getFiles().stream().map(this::toDescriptor).toList());
+            currentRound.setLatestReport(report);
         }
-        commission.setArtifacts(view.getArtifacts() == null
-                ? List.of()
-                : view.getArtifacts().stream().map(this::toArtifact).toList());
-        commission.setFiles(view.getFiles() == null
-                ? List.of()
-                : view.getFiles().stream().map(this::toDescriptor).toList());
+        commission.setCurrentRound(currentRound);
         commission.setTitle(view.getTitle());
-        commission.setGroup(view.getGroupId());
+        commission.setGroup(view.getGroup());
         if (view.getAccess() != null
                 && view.getAccess().getOwner() != null
                 && view.getAccess().getGroup() != null
@@ -339,19 +383,16 @@ public class GuildControlController implements GuildControlApi {
             // the unselected bits.
             commission.setAccess(toAccess(view.getAccess()));
         }
-        commission.setCheckedAt(view.getCheckedAt());
+        CommissionRuntime runtime = new CommissionRuntime();
+        runtime.setCheckedAt(view.getCheckedAt());
+        commission.setRuntime(runtime);
         return commission;
     }
 
     private Artifact toArtifact(CommissionArtifactView view) {
         Artifact artifact = new Artifact();
-        if (view.getPath() != null) {
-            artifact.setPath(view.getPath());
-        }
+        artifact.setFile(view.getFile());
         artifact.setDescription(view.getDescription());
-        artifact.setExists(view.getExists());
-        artifact.setBytes(view.getBytes());
-        artifact.setIsDirectory(view.getIsDirectory());
         return artifact;
     }
 
@@ -372,10 +413,6 @@ public class GuildControlController implements GuildControlApi {
         data.setCommissionId(result.commissionId());
         data.setDuplicate(result.duplicate());
         data.setNotes(result.notes());
-        RelayInfo relay = new RelayInfo();
-        relay.setOriginNodeId(result.originNodeId());
-        relay.setTargetNodeId(result.targetNodeId());
-        data.setRelay(relay);
         return data;
     }
 
@@ -399,14 +436,20 @@ public class GuildControlController implements GuildControlApi {
 
     private RegisterWorkspacesCommand toCommand(WorkspaceRegistrationRequest request) {
         List<WorkspaceRegistration> entries = request.getWorkspaces().stream()
-                .map(entry -> new WorkspaceRegistration(entry.getId(), entry.getTitle()))
+                .map(entry -> new WorkspaceRegistration(
+                        entry.getId(),
+                        entry.getTitle(),
+                        entry.getDescription(),
+                        entry.getDescriptionUpdatedAt()))
                 .toList();
         return new RegisterWorkspacesCommand(entries);
     }
 
     private PublishCommissionCommand toCommand(PublishCommissionRequest request, GuildPrincipal caller) {
         return new PublishCommissionCommand(
-                GuildIds.parseWorkspaceId(request.getWorkspace()),
+                new WorkspaceKey(
+                        GuildIds.requireNodeId(request.getNode()),
+                        GuildIds.requireWorkspaceRemoteId(request.getWorkspace())),
                 request.getTitle(),
                 request.getCommission(),
                 request.getCommissionValue() == null ? 0 : request.getCommissionValue(),
@@ -455,18 +498,18 @@ public class GuildControlController implements GuildControlApi {
                 .toList();
     }
 
-    private static List<io.github.hanbernate.guild.server.domain.model.ArtifactRef> toArtifactRefs(
-            List<Artifact> artifacts) {
+    private static List<ArtifactRef> toArtifactRefs(List<Artifact> artifacts) {
         if (artifacts == null) {
             return List.of();
         }
         return artifacts.stream()
-                .map(artifact -> new io.github.hanbernate.guild.server.domain.model.ArtifactRef(
-                        artifact.getPath(),
-                        artifact.getDescription(),
-                        artifact.getExists(),
-                        artifact.getBytes(),
-                        artifact.getIsDirectory()))
+                .map(artifact -> {
+                    Integer file = artifact.getFile();
+                    if (file == null) {
+                        throw new IllegalArgumentException("artifact file is required");
+                    }
+                    return new ArtifactRef(file, artifact.getDescription());
+                })
                 .toList();
     }
 

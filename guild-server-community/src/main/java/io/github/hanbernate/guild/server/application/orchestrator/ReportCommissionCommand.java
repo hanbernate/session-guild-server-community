@@ -29,5 +29,15 @@ public record ReportCommissionCommand(
         summary = summary == null ? "" : summary;
         artifacts = artifacts == null ? List.of() : List.copyOf(artifacts);
         files = files == null ? List.of() : List.copyOf(files);
+        if (outcome != CommissionOutcome.COMPLETED && !artifacts.isEmpty()) {
+            throw new IllegalArgumentException("artifacts are only supported on completed reports");
+        }
+        for (ArtifactRef artifact : artifacts) {
+            if (artifact.file() >= files.size()) {
+                throw new IllegalArgumentException(
+                        "artifact file index " + artifact.file() + " is out of range for "
+                                + files.size() + " files");
+            }
+        }
     }
 }

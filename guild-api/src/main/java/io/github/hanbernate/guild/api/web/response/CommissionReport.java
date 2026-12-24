@@ -1,0 +1,108 @@
+package io.github.hanbernate.guild.api.web.response;
+
+import io.github.hanbernate.guild.api.model.ReportOutcome;
+import io.github.hanbernate.guild.api.web.FileDescriptor;
+import io.github.hanbernate.jsonbom.api.BomMapping;
+import io.swagger.v3.oas.annotations.media.Schema;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** One report event (including ask/accepted in-round events). */
+@Schema(description = "Report event or latest report of a round")
+public class CommissionReport {
+
+    @Schema(description = "Report sequence within the round", requiredMode = Schema.RequiredMode.REQUIRED,
+            example = "5")
+    @BomMapping("seq")
+    private Integer seq;
+
+    @Schema(description = "Report outcome", requiredMode = Schema.RequiredMode.REQUIRED,
+            example = "completed")
+    @BomMapping("outcome")
+    private ReportOutcome outcome;
+
+    @Schema(description = "Report summary (fallback text)", requiredMode = Schema.RequiredMode.REQUIRED,
+            example = "渲染完成")
+    @BomMapping("summary")
+    private String summary;
+
+    @Schema(description = "Complete report text for display, stored by the server as supplied",
+            example = "完整报告正文")
+    @BomMapping("text")
+    private String text;
+
+    @Schema(description = "Artifact locations")
+    @BomMapping("artifacts")
+    private List<Artifact> artifacts = new ArrayList<>();
+
+    @Schema(description = "Attachment descriptors")
+    @BomMapping("files")
+    private List<FileDescriptor> files = new ArrayList<>();
+
+    @Schema(description = "Whether the summary or text was truncated", example = "false")
+    @BomMapping("truncated")
+    private Boolean truncated;
+
+    public CommissionReport() {
+    }
+
+    public Integer getSeq() {
+        return seq;
+    }
+
+    public void setSeq(Integer seq) {
+        if (seq != null && seq < 1) {
+            throw new IllegalArgumentException("report seq must be positive");
+        }
+        this.seq = seq;
+    }
+
+    public ReportOutcome getOutcome() {
+        return outcome;
+    }
+
+    public void setOutcome(ReportOutcome outcome) {
+        this.outcome = outcome;
+    }
+
+    public String getSummary() {
+        return summary;
+    }
+
+    public void setSummary(String summary) {
+        this.summary = summary == null ? "" : summary;
+    }
+
+    public String getText() {
+        return text;
+    }
+
+    public void setText(String text) {
+        this.text = text;
+    }
+
+    public List<Artifact> getArtifacts() {
+        return artifacts;
+    }
+
+    public void setArtifacts(List<Artifact> artifacts) {
+        this.artifacts = artifacts == null ? new ArrayList<>() : new ArrayList<>(artifacts);
+    }
+
+    public List<FileDescriptor> getFiles() {
+        return files;
+    }
+
+    public void setFiles(List<FileDescriptor> files) {
+        this.files = files == null ? new ArrayList<>() : new ArrayList<>(files);
+    }
+
+    public Boolean getTruncated() {
+        return truncated;
+    }
+
+    public void setTruncated(Boolean truncated) {
+        this.truncated = truncated;
+    }
+}

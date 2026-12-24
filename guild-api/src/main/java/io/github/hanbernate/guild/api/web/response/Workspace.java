@@ -25,6 +25,15 @@ public class Workspace {
     @BomMapping("title")
     private String title;
 
+    @Schema(description = "Workspace description", example = "Video rendering workspace")
+    @BomMapping("description")
+    private String description;
+
+    @Schema(description = "UTC ISO-8601 timestamp when the description was last changed",
+            example = "2026-12-20T00:00:00.000Z")
+    @BomMapping("descriptionUpdatedAt")
+    private String descriptionUpdatedAt;
+
     public Workspace() {
     }
 
@@ -44,15 +53,52 @@ public class Workspace {
         this.title = title == null ? "" : title;
     }
 
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description == null ? "" : description;
+    }
+
+    public String getDescriptionUpdatedAt() {
+        return descriptionUpdatedAt;
+    }
+
+    public void setDescriptionUpdatedAt(String descriptionUpdatedAt) {
+        this.descriptionUpdatedAt = GuildIds.blankToNull(descriptionUpdatedAt);
+    }
+
     public static Workspace of(String nodeId, String remoteId, String title) {
+        return of(nodeId, remoteId, title, "", null);
+    }
+
+    public static Workspace of(
+            String nodeId,
+            String remoteId,
+            String title,
+            String description,
+            String descriptionUpdatedAt
+    ) {
         Workspace workspace = new Workspace();
         workspace.setId(GuildIds.workspaceId(nodeId, remoteId));
         workspace.setTitle(title);
+        workspace.setDescription(description);
+        workspace.setDescriptionUpdatedAt(descriptionUpdatedAt);
         return workspace;
     }
 
     public static Workspace fromKey(WorkspaceKey key, String title) {
-        return of(key.nodeId(), key.remoteId(), title);
+        return fromKey(key, title, "", null);
+    }
+
+    public static Workspace fromKey(
+            WorkspaceKey key,
+            String title,
+            String description,
+            String descriptionUpdatedAt
+    ) {
+        return of(key.nodeId(), key.remoteId(), title, description, descriptionUpdatedAt);
     }
 
     public WorkspaceKey key() {

@@ -60,7 +60,7 @@ public class CommissionQueryService {
         view.setArtifacts(row.artifacts().stream().map(CommissionArtifactView::from).toList());
         view.setFiles(row.files().stream().map(CommissionFileView::from).toList());
         view.setTitle(row.title());
-        view.setGroupId(row.groupId());
+        view.setGroup(row.groupId());
         if (row.accessMode() != null) {
             CommissionAcl acl = CommissionAcl.fromSymbolic(row.accessMode());
             view.setAccess(new CommissionAclView(acl.owner(), acl.group(), acl.other()));

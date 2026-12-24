@@ -21,7 +21,23 @@ public class AvailableNodesRequest {
             example = "render-team")
     private String group;
 
-    @Schema(description = "jsonbom field selection tree")
+    @Schema(description = "jsonbom field selection tree; keys are response field names",
+            example = """
+                    {
+                      "nodes": {
+                        "id": "",
+                        "name": "",
+                        "description": "",
+                        "groups": [],
+                        "workspaces": {
+                          "id": "",
+                          "title": "",
+                          "description": "",
+                          "descriptionUpdatedAt": ""
+                        }
+                      }
+                    }
+                    """)
     private Bom bom;
 
     public AvailableNodesRequest() {

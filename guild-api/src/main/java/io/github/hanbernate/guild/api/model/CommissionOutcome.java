@@ -1,9 +1,11 @@
 package io.github.hanbernate.guild.api.model;
 
 /**
- * Outcome of one reported round.
+ * Legacy terminal outcome enum kept for internal re-exports.
  */
 public enum CommissionOutcome {
+    ASK("ask"),
+    ACCEPTED("accepted"),
     COMPLETED("completed"),
     DECLINED("declined");
 
@@ -24,7 +26,8 @@ public enum CommissionOutcome {
     public static CommissionOutcome fromWire(String value) {
         CommissionOutcome outcome = fromWireOrNull(value);
         if (outcome == null) {
-            throw new IllegalArgumentException("outcome must be completed or declined: " + value);
+            throw new IllegalArgumentException(
+                    "outcome must be ask, accepted, completed or declined: " + value);
         }
         return outcome;
     }

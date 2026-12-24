@@ -19,7 +19,7 @@ public class BlobUploadResponse extends HttpResponse<BlobUploadResponse.Data> {
         super(data);
     }
 
-    @Schema(description = "Blob upload payload")
+    @Schema(name = "BlobUploadData", description = "Blob upload payload")
     public static class Data {
 
         @Schema(description = "Computed digest",

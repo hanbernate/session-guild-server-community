@@ -21,7 +21,28 @@ public class CommissionsQueryRequest {
     @Schema(description = "Commission ids to read; at most 200 entries, an empty list matches nothing")
     private List<String> commissionIds = new ArrayList<>();
 
-    @Schema(description = "jsonbom field selection tree")
+    @Schema(description = "jsonbom field selection tree; keys are response field names",
+            example = """
+                    {
+                      "commissions": {
+                        "commissionId": "",
+                        "status": "",
+                        "outcome": "",
+                        "summary": "",
+                        "round": "",
+                        "title": "",
+                        "group": "",
+                        "access": "",
+                        "artifacts": {
+                          "file": "",
+                          "description": ""
+                        },
+                        "checkedAt": "",
+                        "code": "",
+                        "error": ""
+                      }
+                    }
+                    """)
     private Bom bom;
 
     public CommissionsQueryRequest() {

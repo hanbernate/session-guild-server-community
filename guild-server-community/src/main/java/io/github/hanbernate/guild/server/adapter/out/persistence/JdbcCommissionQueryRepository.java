@@ -120,16 +120,14 @@ public class JdbcCommissionQueryRepository extends CommissionBomDao implements C
             }
             List<ArtifactRef> artifacts = new ArrayList<>();
             for (JsonNode item : root) {
-                String path = item.path("path").asString("");
-                if (path.isBlank()) {
+                JsonNode file = item.path("file");
+                if (!file.isIntegralNumber() || file.asInt() < 0) {
                     continue;
                 }
-                artifacts.add(new ArtifactRef(
-                        path,
-                        item.has("description") ? item.path("description").asString("") : null,
-                        item.has("exists") ? item.path("exists").asBoolean() : null,
-                        item.has("bytes") ? item.path("bytes").asLong() : null,
-                        item.has("isDirectory") ? item.path("isDirectory").asBoolean() : null));
+                String description = item.hasNonNull("description")
+                        ? item.path("description").asString("")
+                        : null;
+                artifacts.add(new ArtifactRef(file.asInt(), description));
             }
             return artifacts;
         } catch (RuntimeException failure) {

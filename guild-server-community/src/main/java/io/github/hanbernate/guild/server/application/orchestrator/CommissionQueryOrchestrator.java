@@ -62,7 +62,9 @@ public class CommissionQueryOrchestrator implements GuildCommissionQueryOrchestr
                 Map.of("commissions", full.flatMapMany(result -> Flux.fromIterable(result.getCommissions())))));
 
         // commissionId/missing/code/error are merged into every selection, so no
-        // post-mapping restoration is needed; only an empty mapper falls back.
-        return selected.switchIfEmpty(full);
+        // post-mapping restoration is needed. The mapper always emits one result
+        // for a non-empty BOM; an empty mapper would mean the BOM stream itself
+        // was empty, so there is no "fall back to the full result" branch here.
+        return selected;
     }
 }

@@ -29,7 +29,8 @@ public class HttpResponse<T> {
     @Schema(description = "Model-facing explanation; only set on failure")
     private String error;
 
-    @Schema(description = "Correlation id, also written to the request log")
+    @Schema(description = "Correlation id, also written to the request log",
+            example = "8c3ab67550ba44d6bacf43b22656bf93")
     private String traceId;
 
     @Schema(description = "Business payload: an object or an array, per endpoint")

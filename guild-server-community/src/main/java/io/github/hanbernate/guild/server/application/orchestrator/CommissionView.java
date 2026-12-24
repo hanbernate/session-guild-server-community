@@ -43,7 +43,7 @@ public class CommissionView {
     private String title;
 
     @BomMapping("group")
-    private String groupId;
+    private String group;
 
     @BomMapping("access")
     private CommissionAclView access;
@@ -136,12 +136,12 @@ public class CommissionView {
         this.title = title;
     }
 
-    public String getGroupId() {
-        return groupId;
+    public String getGroup() {
+        return group;
     }
 
-    public void setGroupId(String groupId) {
-        this.groupId = groupId;
+    public void setGroup(String group) {
+        this.group = group;
     }
 
     public CommissionAclView getAccess() {

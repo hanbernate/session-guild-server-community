@@ -1,56 +1,27 @@
 package io.github.hanbernate.guild.api.web.request;
 
-import io.github.hanbernate.guild.api.GuildIds;
-import io.github.hanbernate.guild.api.model.CommissionOutcome;
-import io.github.hanbernate.guild.api.web.FileDescriptor;
-import io.github.hanbernate.guild.api.web.response.Artifact;
+import io.github.hanbernate.guild.api.web.response.CommissionReport;
 import io.swagger.v3.oas.annotations.media.Schema;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Request of {@code POST /commissions/{commissionId}/report}: the receiving node reports
- * one round over HTTP.
+ * one report event over HTTP.
  *
- * <p>This is the uplink half of the receiver side; the downlink half is the
- * {@code task.*} / {@code blob.uploaded} events. Carries no session id: the
- * receiver is the one that owns the session, and the Guild Server addresses it by
- * {@code commissionId}.</p>
+ * <p>The path parameter is authoritative for the commission id; the request carries
+ * the round and the report event. {@code question} and {@code acceptance} are server
+ * state and are not accepted here.</p>
  */
-@Schema(description = "Report one commission round from the receiving node")
+@Schema(description = "Report one report event from the receiving node")
 public class ReportCommissionRequest {
 
-    @Schema(description = "Commission id; the path parameter is authoritative")
-    private String commissionId;
-
-    @Schema(description = "Round being reported", example = "1")
+    @Schema(description = "Round being reported", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
     private Integer round;
 
-    @Schema(description = "completed or declined", allowableValues = {"completed", "declined"})
-    private String status;
-
-    @Schema(description = "Report summary")
-    private String summary;
-
-    @Schema(description = "Artifact locations")
-    private List<Artifact> artifacts = new ArrayList<>();
-
-    @Schema(description = "Attachments uploaded to the Guild Server; the reader pulls the bytes by digest")
-    private List<FileDescriptor> files = new ArrayList<>();
-
-    @Schema(description = "Whether the receiver truncated the summary at its own limit")
-    private Boolean truncated;
+    @Schema(description = "Report event, including outcome, summary, optional full text and artifacts",
+            requiredMode = Schema.RequiredMode.REQUIRED)
+    private CommissionReport report;
 
     public ReportCommissionRequest() {
-    }
-
-    public String getCommissionId() {
-        return commissionId;
-    }
-
-    public void setCommissionId(String commissionId) {
-        this.commissionId = commissionId == null || commissionId.isBlank() ? null : GuildIds.requireCommissionId(commissionId);
     }
 
     public Integer getRound() {
@@ -64,46 +35,11 @@ public class ReportCommissionRequest {
         this.round = round;
     }
 
-    public String getStatus() {
-        return status;
+    public CommissionReport getReport() {
+        return report;
     }
 
-    public void setStatus(String status) {
-        if (status != null) {
-            CommissionOutcome.fromWire(status);
-        }
-        this.status = status;
-    }
-
-    public String getSummary() {
-        return summary;
-    }
-
-    public void setSummary(String summary) {
-        this.summary = summary;
-    }
-
-    public List<Artifact> getArtifacts() {
-        return artifacts;
-    }
-
-    public void setArtifacts(List<Artifact> artifacts) {
-        this.artifacts = artifacts == null ? new ArrayList<>() : new ArrayList<>(artifacts);
-    }
-
-    public List<FileDescriptor> getFiles() {
-        return files;
-    }
-
-    public void setFiles(List<FileDescriptor> files) {
-        this.files = files == null ? new ArrayList<>() : new ArrayList<>(files);
-    }
-
-    public Boolean getTruncated() {
-        return truncated;
-    }
-
-    public void setTruncated(Boolean truncated) {
-        this.truncated = truncated;
+    public void setReport(CommissionReport report) {
+        this.report = report;
     }
 }
