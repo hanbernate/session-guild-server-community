@@ -1,5 +1,6 @@
 package io.github.hanbernate.guild.api.web.response;
 
+import io.github.hanbernate.guild.api.GuildIds;
 import io.github.hanbernate.guild.api.model.ReportOutcome;
 import io.github.hanbernate.guild.api.web.FileDescriptor;
 import io.github.hanbernate.jsonbom.api.BomMapping;
@@ -12,12 +13,13 @@ import java.util.List;
 @Schema(description = "Report event or latest report of a round")
 public class CommissionReport {
 
-    @Schema(description = "Report sequence within the round", requiredMode = Schema.RequiredMode.REQUIRED,
+    @Schema(description = "Report sequence within the round (the plugin's reportSeq)",
+            requiredMode = Schema.RequiredMode.REQUIRED,
             example = "5")
     @BomMapping("seq")
     private Integer seq;
 
-    @Schema(description = "Report outcome", requiredMode = Schema.RequiredMode.REQUIRED,
+    @Schema(description = "Report outcome (the plugin's status)", requiredMode = Schema.RequiredMode.REQUIRED,
             example = "completed")
     @BomMapping("outcome")
     private ReportOutcome outcome;
@@ -27,20 +29,24 @@ public class CommissionReport {
     @BomMapping("summary")
     private String summary;
 
-    @Schema(description = "Complete report text for display, stored by the server as supplied",
-            example = "完整报告正文")
-    @BomMapping("text")
-    private String text;
+    @Schema(description = "Suggested workspace ref when the receiver declines", example = "winbox/w-audio")
+    @BomMapping("suggestedWorkspace")
+    private String suggestedWorkspace;
 
-    @Schema(description = "Artifact locations")
+    @Schema(description = "UTC ISO-8601 timestamp when the receiver updated the workspace description",
+            example = "2026-12-20T00:00:00.000Z")
+    @BomMapping("workspaceDescriptionUpdatedAt")
+    private String workspaceDescriptionUpdatedAt;
+
+    @Schema(description = "Artifact references into this report's files array")
     @BomMapping("artifacts")
     private List<Artifact> artifacts = new ArrayList<>();
 
-    @Schema(description = "Attachment descriptors")
+    @Schema(description = "File transfer descriptors")
     @BomMapping("files")
     private List<FileDescriptor> files = new ArrayList<>();
 
-    @Schema(description = "Whether the summary or text was truncated", example = "false")
+    @Schema(description = "Whether the summary was truncated", example = "false")
     @BomMapping("truncated")
     private Boolean truncated;
 
@@ -74,12 +80,20 @@ public class CommissionReport {
         this.summary = summary == null ? "" : summary;
     }
 
-    public String getText() {
-        return text;
+    public String getSuggestedWorkspace() {
+        return suggestedWorkspace;
     }
 
-    public void setText(String text) {
-        this.text = text;
+    public void setSuggestedWorkspace(String suggestedWorkspace) {
+        this.suggestedWorkspace = GuildIds.blankToNull(suggestedWorkspace);
+    }
+
+    public String getWorkspaceDescriptionUpdatedAt() {
+        return workspaceDescriptionUpdatedAt;
+    }
+
+    public void setWorkspaceDescriptionUpdatedAt(String workspaceDescriptionUpdatedAt) {
+        this.workspaceDescriptionUpdatedAt = GuildIds.blankToNull(workspaceDescriptionUpdatedAt);
     }
 
     public List<Artifact> getArtifacts() {

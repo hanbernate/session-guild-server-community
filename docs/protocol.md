@@ -353,6 +353,8 @@ questAgent 节点回报一轮，是接收方的**上行**半边：
 - `status` 只能是 `completed` / `declined`，与插件的两种回报一致。
 - 不带 `sessionId`：questAgent 就是会话持有者，Guild Server 用 `commissionId` 定位。
 - 产物用 `artifacts` 引用同一报告的 `files`：每条只保存 `{ file, description? }`，`file` 是指向 `files` 数组的 0 起始下标；Guild Server 不存产物本体。
+- `declined` 报告可带 `suggestedWorkspace`（与 publish 兼容的 workspace ref）与
+  `workspaceDescriptionUpdatedAt`（UTC ISO-8601）；查询/SSE 的 `latestReport` 使用同名字段。
 - 响应是统一信封，`data` 为空对象。
 - Guild Server 收到后落轮次、结算委托，并向 questClient 发 `commission.reported`。
 

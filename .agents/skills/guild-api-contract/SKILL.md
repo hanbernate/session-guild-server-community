@@ -85,6 +85,8 @@ SSE 事件名与关键字段（名字只能加，不能替换）：
   `Content-Disposition`、`Content-Length`。
 - report 的 `files` 是文件传输层描述符；`artifacts` 只保存 `{ file, description? }`，`file` 是指向同一报告 `files` 的 0 起始下标。
   文本、摘要、产物引用走 SSE，文件字节永远不走 SSE。
+- `declined` 报告的改投反馈字段 `suggestedWorkspace`、`workspaceDescriptionUpdatedAt` 定义在
+  `CommissionReport` 上，查询/SSE 的 `latestReport` 与上行 report 使用同名字段。
 - 没有 cancel 端点；委托只以 `completed` / `declined` 结束。
 
 **只增不改**：v1 内只能加可选字段、加端点、加事件；改字段类型、删字段、改语义、改枚举含义

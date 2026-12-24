@@ -259,8 +259,17 @@ class GuildControlContractTest {
         CommissionReport report = new CommissionReport();
         report.setOutcome(ReportOutcome.DECLINED);
         report.setSummary("no");
+        report.setSuggestedWorkspace("winbox/w-audio");
+        report.setWorkspaceDescriptionUpdatedAt("2026-12-20T00:00:00.000Z");
         request.setReport(report);
         assertEquals(2, request.getRound());
+        assertEquals("winbox/w-audio", request.getReport().getSuggestedWorkspace());
+        assertEquals("2026-12-20T00:00:00.000Z",
+                request.getReport().getWorkspaceDescriptionUpdatedAt());
+        report.setSuggestedWorkspace(" ");
+        report.setWorkspaceDescriptionUpdatedAt(" ");
+        assertNull(request.getReport().getSuggestedWorkspace());
+        assertNull(request.getReport().getWorkspaceDescriptionUpdatedAt());
 
         assertThrows(IllegalArgumentException.class, () -> ReportOutcome.fromWire("cancelled"));
         assertThrows(IllegalArgumentException.class, () -> request.setRound(0));

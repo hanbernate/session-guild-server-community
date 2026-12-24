@@ -1028,13 +1028,18 @@ components:
         seq:
           type: integer
           minimum: 1
+          description: Report sequence within the round (the plugin's reportSeq).
         outcome:
           $ref: "#/components/schemas/ReportOutcome"
+          description: Report outcome (the plugin's status).
         summary:
           type: string
-        text:
+        suggestedWorkspace:
           type: string
-          description: Complete report text for display, stored by the server as supplied.
+          description: Suggested workspace ref when the receiver declines.
+        workspaceDescriptionUpdatedAt:
+          type: string
+          description: UTC ISO-8601 timestamp when the receiver updated the workspace description.
         artifacts:
           type: array
           description: Artifact references into this report's files array.
