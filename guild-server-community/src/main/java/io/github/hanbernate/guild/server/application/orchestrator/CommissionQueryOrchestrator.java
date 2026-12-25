@@ -4,41 +4,38 @@ import io.github.hanbernate.guild.api.model.GuildPrincipal;
 import io.github.hanbernate.guild.server.application.service.CommissionQueryService;
 import io.github.hanbernate.guild.server.domain.port.out.CommissionQueryRepository;
 import io.github.hanbernate.jsonbom.api.Bom;
-import io.github.hanbernate.jsonbom.api.JsonBomMapper;
+import io.github.hanbernate.jsonbom.api.BomAdapter;
 import org.springframework.stereotype.Component;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * Query-side orchestrator. Execution order:
  *
  * <pre>
- * repository (IO, Mono) → service.assemble (pure) → jsonbom (mapping tool)
+ * repository (IO, Mono) → service.assemble (pure)
  * </pre>
  *
- * <p>jsonbom is a mapping utility, not a business rule, so it belongs to this
- * layer (see reactor-guidelines §6). It is applied reactively — no {@code block}.
- * Every selection carries commissionId/missing/code/error, so a mapped missing item
- * is already complete; no post-mapping restore step exists.</p>
+ * <p>The orchestrator transforms the interface BOM into the upstream BOM for
+ * repository column pruning. Response mapping stays in the HTTP adapter, so no
+ * jsonbom mapper runs here.</p>
  */
 @Component
 public class CommissionQueryOrchestrator implements GuildCommissionQueryOrchestrator {
 
     private final CommissionQueryRepository repository;
     private final CommissionQueryService service;
-    private final JsonBomMapper jsonBomMapper;
+    private final BomAdapter bomAdapter;
 
     public CommissionQueryOrchestrator(
             CommissionQueryRepository repository,
             CommissionQueryService service,
-            JsonBomMapper jsonBomMapper
+            BomAdapter bomAdapter
     ) {
         this.repository = repository;
         this.service = service;
-        this.jsonBomMapper = jsonBomMapper;
+        this.bomAdapter = bomAdapter;
     }
 
     @Override
@@ -49,22 +46,14 @@ public class CommissionQueryOrchestrator implements GuildCommissionQueryOrchestr
         Mono<CommissionQuery> request = query.cache();
         Mono<String> origin = caller.map(GuildPrincipal::nodeId);
         Mono<List<String>> ids = request.map(CommissionQuery::commissionIds);
-        // CommissionQuery normalises null/empty to the full-field default; no branch here.
-        Mono<Bom> selection = request.map(CommissionQuery::bom).cache();
-
-        Mono<CommissionQueryResult> full = repository.findByOriginAndCommissionIds(origin, ids, selection)
-                .zipWith(request, (projections, value) -> service.assemble(value, projections))
+        // CommissionQuery normalises null/empty to the interface default; the
+        // upstream BOM is derived from it before the repository sees it.
+        Mono<Bom> upstreamSelection = request.map(CommissionQuery::bom)
+                .map(bom -> bomAdapter.transformBom(bom, CommissionQueryResult.class))
                 .cache();
 
-        Mono<CommissionQueryResult> selected = Mono.from(jsonBomMapper.map(
-                selection,
-                CommissionQueryResult.class,
-                Map.of("commissions", full.flatMapMany(result -> Flux.fromIterable(result.getCommissions())))));
-
-        // commissionId/missing/code/error are merged into every selection, so no
-        // post-mapping restoration is needed. The mapper always emits one result
-        // for a non-empty BOM; an empty mapper would mean the BOM stream itself
-        // was empty, so there is no "fall back to the full result" branch here.
-        return selected;
+        return repository.findByOriginAndCommissionIds(origin, ids, upstreamSelection)
+                .zipWith(request, (projections, value) -> service.assemble(value, projections))
+                .cache();
     }
 }

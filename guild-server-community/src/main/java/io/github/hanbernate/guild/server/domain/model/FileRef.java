@@ -1,6 +1,8 @@
 package io.github.hanbernate.guild.server.domain.model;
 
-import io.github.hanbernate.guild.api.GuildIds;
+import io.github.hanbernate.guild.api.ValidationUtils;
+import io.github.hanbernate.guild.api.error.GuildErrorCode;
+import io.github.hanbernate.guild.api.error.GuildException;
 
 /**
  * One attachment descriptor passed between orchestration layers.
@@ -11,10 +13,11 @@ import io.github.hanbernate.guild.api.GuildIds;
 public record FileRef(String digest, String name, long bytes) {
 
     public FileRef {
-        digest = GuildIds.requireDigest(digest);
-        name = GuildIds.requireNonBlank(name, "file name");
+        digest = ValidationUtils.requireDigest(digest);
+        name = ValidationUtils.requireNonBlank(name, "file name");
         if (bytes < 0) {
-            throw new IllegalArgumentException("file bytes must not be negative: " + bytes);
+            throw new GuildException(GuildErrorCode.REQUEST,
+                    "file bytes must not be negative: " + bytes);
         }
     }
 }

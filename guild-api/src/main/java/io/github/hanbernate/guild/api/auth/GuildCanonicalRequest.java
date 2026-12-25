@@ -1,6 +1,8 @@
 package io.github.hanbernate.guild.api.auth;
 
-import io.github.hanbernate.guild.api.GuildIds;
+import io.github.hanbernate.guild.api.ValidationUtils;
+import io.github.hanbernate.guild.api.error.GuildErrorCode;
+import io.github.hanbernate.guild.api.error.GuildException;
 
 import java.util.Locale;
 
@@ -28,13 +30,14 @@ public record GuildCanonicalRequest(
 ) {
 
     public GuildCanonicalRequest {
-        method = GuildIds.requireNonBlank(method, "method").toUpperCase(Locale.ROOT);
-        pathWithQuery = GuildIds.requireNonBlank(pathWithQuery, "pathWithQuery");
+        method = ValidationUtils.requireNonBlank(method, "method").toUpperCase(Locale.ROOT);
+        pathWithQuery = ValidationUtils.requireNonBlank(pathWithQuery, "pathWithQuery");
         if (timestamp < 0) {
-            throw new IllegalArgumentException("timestamp must not be negative");
+            throw new GuildException(GuildErrorCode.REQUEST,
+                    "timestamp must not be negative");
         }
-        nonce = GuildIds.requireNonBlank(nonce, "nonce");
-        bodyHash = GuildIds.requireNonBlank(bodyHash, "bodyHash");
+        nonce = ValidationUtils.requireNonBlank(nonce, "nonce");
+        bodyHash = ValidationUtils.requireNonBlank(bodyHash, "bodyHash");
     }
 
     public static GuildCanonicalRequest of(

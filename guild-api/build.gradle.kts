@@ -19,12 +19,17 @@ dependencies {
     api(libs.swagger.annotations)
     api(libs.jsonbom)
     api("com.fasterxml.jackson.core:jackson-annotations")
+    api("jakarta.validation:jakarta.validation-api")
+    compileOnly(libs.lombok)
+    annotationProcessor(libs.lombok)
 
     testImplementation(libs.junit.jupiter)
     testImplementation("org.springframework:spring-test")
     testImplementation("org.springframework:spring-context")
     testImplementation("tools.jackson.core:jackson-databind")
     testRuntimeOnly(libs.junit.platform.launcher)
+    testCompileOnly(libs.lombok)
+    testAnnotationProcessor(libs.lombok)
 }
 
 publishing {

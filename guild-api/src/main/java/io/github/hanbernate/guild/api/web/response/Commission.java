@@ -1,23 +1,25 @@
 package io.github.hanbernate.guild.api.web.response;
 
-import io.github.hanbernate.guild.api.GuildIds;
+import lombok.Getter;
+import lombok.Setter;
+
 import io.github.hanbernate.guild.api.model.CommissionStatus;
-import io.github.hanbernate.guild.api.web.CommissionAccess;
+import io.github.hanbernate.guild.api.model.ReportOutcome;
+import io.github.hanbernate.guild.api.web.FileDescriptor;
 import io.github.hanbernate.jsonbom.api.BomMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * One commission as returned by every read path.
- *
- * <p>Only the current round is exposed: its acceptance, current pending
- * question and latest report live under {@code currentRound}. Historical
- * rounds are not part of this response.</p>
- *
- * <p>It also represents a failed batch item: {@code status="missing"} and the
- * item-level {@code code}/{@code error} are set, while the surrounding envelope
- * stays successful (the query worked).</p>
+ * One commission as returned by every read path. The shape is flat so the
+ * plugin's {@code commissions} BOM maps directly onto it; there is no
+ * server-only {@code currentRound} wrapper.
  */
-@Schema(description = "One commission, shared by single and batch reads; only the current round is exposed")
+@Schema(description = "One commission, shared by single and batch reads")
+@Getter
+@Setter
 public class Commission {
 
     @Schema(description = "Commission id", requiredMode = Schema.RequiredMode.REQUIRED,
@@ -30,25 +32,43 @@ public class Commission {
     @BomMapping("status")
     private CommissionStatus status;
 
-    @Schema(description = "Current round; null for a missing batch item")
-    @BomMapping("currentRound")
-    private CommissionRound currentRound;
+    @Schema(description = "Current round number", example = "1")
+    @BomMapping("round")
+    private Integer round;
+
+    @Schema(description = "Latest report outcome", example = "completed")
+    @BomMapping("outcome")
+    private ReportOutcome outcome;
+
+    @Schema(description = "Latest report summary", example = "渲染完成")
+    @BomMapping("summary")
+    private String summary;
+
+    @Schema(description = "Artifact references into the latest report's files")
+    @BomMapping("artifacts")
+    private List<Artifact> artifacts = new ArrayList<>();
+
+    @Schema(description = "Latest report file descriptors")
+    @BomMapping("files")
+    private List<FileDescriptor> files = new ArrayList<>();
 
     @Schema(description = "Agent session title", example = "渲染预告片")
     @BomMapping("title")
     private String title;
 
-    @Schema(description = "Receiving group", example = "render-team")
+    @Schema(description = "Effective receiving group", example = "render-team")
     @BomMapping("group")
     private String group;
 
-    @Schema(description = "Commission ACL")
+    @Schema(description = "Commission ACL: three octal digits (owner, group, other)",
+            example = "750")
     @BomMapping("access")
-    private CommissionAccess access;
+    private String access;
 
-    @Schema(description = "Latest observed runtime state")
-    @BomMapping("runtime")
-    private CommissionRuntime runtime;
+    @Schema(description = "Unix epoch milliseconds when the query observed the row",
+            example = "1766188800000")
+    @BomMapping("checkedAt")
+    private Long checkedAt;
 
     @Schema(description = "Error code for a batch failure item")
     @BomMapping("code")
@@ -59,78 +79,6 @@ public class Commission {
     private String error;
 
     public Commission() {
-    }
-
-    public String getCommissionId() {
-        return commissionId;
-    }
-
-    public void setCommissionId(String commissionId) {
-        this.commissionId = GuildIds.requireCommissionId(commissionId);
-    }
-
-    public CommissionStatus getStatus() {
-        return status;
-    }
-
-    public void setStatus(CommissionStatus status) {
-        this.status = status;
-    }
-
-    public CommissionRound getCurrentRound() {
-        return currentRound;
-    }
-
-    public void setCurrentRound(CommissionRound currentRound) {
-        this.currentRound = currentRound;
-    }
-
-    public String getTitle() {
-        return title;
-    }
-
-    public void setTitle(String title) {
-        this.title = title;
-    }
-
-    public String getGroup() {
-        return group;
-    }
-
-    public void setGroup(String group) {
-        this.group = group;
-    }
-
-    public CommissionAccess getAccess() {
-        return access;
-    }
-
-    public void setAccess(CommissionAccess access) {
-        this.access = access;
-    }
-
-    public CommissionRuntime getRuntime() {
-        return runtime;
-    }
-
-    public void setRuntime(CommissionRuntime runtime) {
-        this.runtime = runtime;
-    }
-
-    public String getCode() {
-        return code;
-    }
-
-    public void setCode(String code) {
-        this.code = GuildIds.blankToNull(code);
-    }
-
-    public String getError() {
-        return error;
-    }
-
-    public void setError(String error) {
-        this.error = GuildIds.blankToNull(error);
     }
 
     /** Typed status alias retained for callers that prefer a helper. */

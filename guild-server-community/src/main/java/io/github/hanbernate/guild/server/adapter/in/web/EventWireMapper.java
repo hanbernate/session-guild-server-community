@@ -1,16 +1,13 @@
 package io.github.hanbernate.guild.server.adapter.in.web;
 
-import io.github.hanbernate.guild.api.GuildIds;
 import io.github.hanbernate.guild.server.domain.model.ArtifactRef;
 import io.github.hanbernate.guild.server.domain.model.FileRef;
 import io.github.hanbernate.guild.server.domain.model.HubInfo;
-import io.github.hanbernate.guild.server.domain.model.CommissionAcl;
 import io.github.hanbernate.guild.server.domain.model.CommissionClient;
 import io.github.hanbernate.guild.server.application.orchestrator.event.GuildStreamEvent;
 import io.github.hanbernate.guild.api.web.FileDescriptor;
-import io.github.hanbernate.guild.api.web.CommissionAccess;
-import io.github.hanbernate.guild.api.web.request.Client;
-import io.github.hanbernate.guild.api.web.request.GuildInfo;
+import io.github.hanbernate.guild.api.web.response.Client;
+import io.github.hanbernate.guild.api.web.response.GuildInfo;
 import io.github.hanbernate.guild.api.web.response.Artifact;
 import io.github.hanbernate.guild.api.web.response.CommissionReport;
 import io.github.hanbernate.guild.api.web.response.CommissionRound;
@@ -45,7 +42,9 @@ public class EventWireMapper {
     private GuildEvent ready(GuildStreamEvent.Ready event) {
         NodeRef node = new NodeRef();
         node.setId(event.nodeId());
-        node.setName(event.nodeName());
+        node.setName(event.nodeName() == null || event.nodeName().isBlank()
+                ? event.nodeId()
+                : event.nodeName());
         ReadyEvent ready = new ReadyEvent();
         ready.setNode(node);
         ready.setDescription(event.description());
@@ -55,13 +54,13 @@ public class EventWireMapper {
     private GuildEvent assigned(GuildStreamEvent.CommissionAssigned event) {
         CommissionAssignedEvent assigned = new CommissionAssignedEvent();
         assigned.setCommissionId(event.commissionId());
-        assigned.setWorkspace(GuildIds.workspaceId(
-                event.workspace().nodeId(), event.workspace().remoteId()));
+        assigned.setNodeId(event.nodeId());
+        assigned.setWorkspaceId(event.workspaceId());
         assigned.setTitle(event.title());
         assigned.setCommission(event.commission());
         assigned.setCommissionValue(event.commissionValue());
         assigned.setGroup(event.groupId());
-        assigned.setAccess(toAccess(event.access()));
+        assigned.setAccess(event.access().mode());
         assigned.setSandboxPermission(event.sandboxPermission());
         assigned.setClient(toClient(event.client()));
         assigned.setGuild(toGuild(event.guild()));
@@ -110,17 +109,6 @@ public class EventWireMapper {
         return reported;
     }
 
-    public CommissionAccess toAccess(CommissionAcl acl) {
-        if (acl == null) {
-            return CommissionAccess.default750();
-        }
-        CommissionAccess access = new CommissionAccess();
-        access.setOwner(acl.owner());
-        access.setGroup(acl.group());
-        access.setOther(acl.other());
-        return access;
-    }
-
     public Client toClient(CommissionClient client) {
         Client wire = new Client();
         wire.setNodeId(client.nodeId());
@@ -134,7 +122,9 @@ public class EventWireMapper {
     public GuildInfo toGuild(HubInfo guild) {
         GuildInfo wire = new GuildInfo();
         wire.setNodeId(guild.nodeId());
-        wire.setNodeName(guild.nodeName());
+        wire.setNodeName(guild.nodeName() == null || guild.nodeName().isBlank()
+                ? guild.nodeId()
+                : guild.nodeName());
         wire.setDescription(guild.description());
         return wire;
     }

@@ -23,6 +23,10 @@ git diff --stat
 
 新增、修改、删除分开列；删除文件也要检查引用残留（用 `grep` 搜类名/路径/常量）。自检对象是“本次 diff 触及的全部文件”，不是“我改过的那几个”。
 
+需要把改动清单交给用户 review 时，逐项使用**可点击的仓库文件引用（绝对路径链接）**，并在旁边标
+`M/A/D`；**不得把文件清单放进 fenced code block 或缩进代码块**。删除文件单独展示 `git diff` 的删除内容；
+自检命令输出可以在代码块里，但发给用户的 review 清单必须能直接点开。
+
 ### 2. 按改动范围加载 skill
 
 | 改动范围 | 必加载 |
@@ -45,6 +49,11 @@ git diff --stat
 - [ ] 不 import 社区版类型（`io.github.hanbernate.guild.server.*`）、JDBC、`JsonBomMapper`、`CommissionQueryService`；
       可以声明 `Bom`/`@BomMapping` wire 类型（查询请求/响应的契约）。
 - [ ] 不新增聚合 `GuildOrchestrator`；Node / CommissionCommand / CommissionQuery / Workspace / Blob / Event 六个细粒度契约足够。
+- [ ] HTTP 请求体/路径/Query/Header 字段用 JSR303 注解和 `@Valid`/参数级约束；不在 setter、wire DTO
+      构造器或控制器里写重复的手写字段校验。`ValidationUtils.require*` 只保留在内部领域对象和解析器
+      的不变量中（Bean Validation 不自动作用于直接构造）。
+- [ ] response/result DTO 不带 JSR 校验注解、不做结果校验；请求和响应共享形状时拆成 request/response
+      两个类型，由 request 类型承载 JSR303。
 
 反例：
 
@@ -61,8 +70,10 @@ public interface GuildCommissionQueryOrchestrator { ... }
 
 - [ ] 只做 wire DTO ↔ 查询/命令映射、信封包装、状态码（201/200/400/401/403/409/410）、SSE 帧、下载头、错误映射。
 - [ ] 查询入口 `queryCommissions(...)` 有 `subscribeOn(Schedulers.boundedElastic())`；不要额外加 `publishOn` 装饰。
-- [ ] 不写业务判断（missing 判定、ACL、排序、默认值、字段裁剪）；这些在 service/orchestrator。
-- [ ] 不直接用 `CommissionQueryRepository`、`JdbcTemplate`、`JsonBomMapper`；不 `block()`。
+- [ ] 查询结果用 `JsonBomMapper` + 请求/归一后的 BOM 映射到 wire `Data`（`AvailableNodesResponse.Data` / `CommissionsQueryResponse.Data`）；不要手写字段模板转换。
+- [ ] 不写业务判断（missing 判定、ACL、排序、默认值）；这些在 service/orchestrator；missing 结果到 HTTP 404 的转换属于适配器。
+- [ ] 生产代码不直接抛 `IllegalArgumentException`/`IllegalStateException` 等 JDK 异常；统一抛 `GuildException`，底层异常作为 `cause`。
+- [ ] 不直接用 `CommissionQueryRepository`、`JdbcTemplate`；不 `block()`。
 - [ ] 不把 `web` DTO 传进 orchestrator，只传 `Mono<CommissionQuery>` / `Mono<Command>` 与 `Mono<GuildPrincipal>`。
 
 反例：
@@ -77,10 +88,9 @@ public Mono<CommissionsQueryResponse> queryCommissions(...) {
 
 #### 3.3 Orchestrator
 
-- [ ] 只排序依赖：`repository (Mono)` → `service.assemble` → `jsonbom`；不写查询规则、ACL、排序语义。
+- [ ] 只排序依赖：`repository (Mono)` → `service.assemble`；不写查询规则、ACL、排序语义。
 - [ ] 入参是 `Mono<Query>` / `Mono<Command>` + `Mono<GuildPrincipal>`，返回 `Mono<Result>`；不出现 `web` DTO、`HttpResponse`、`ServerSentEvent`。
-- [ ] **无 `block()`、无 `flatMap`**；jsonbom 用 `Mono.from(jsonBomMapper.map(...))` 适配。
-- [ ] `flatMapMany` 只允许出现在“把模型 list 物化成 Flux 交给 jsonbom”这一个例外。
+- [ ] **无 `block()`、无 `flatMap`、无 `jsonBomMapper.map`**；接口 BOM 经 `BomAdapter.transformBom` 转成上游 BOM，响应映射在 controller。
 - [ ] 没有聚合 orchestrator；不要实现横跨六个能力的接口。
 
 反例：
@@ -98,12 +108,13 @@ return query.flatMap(q -> repository.findByOriginAndCommissionIds(...)
 
 ```java
 Mono<CommissionQuery> request = query.cache();
-Mono<Bom> selection = request.map(CommissionQuery::bom).cache();
-Mono<CommissionQueryResult> full = repository.findByOriginAndCommissionIds(origin, ids, selection)
+Mono<Bom> upstreamBom = request.map(CommissionQuery::bom)
+        .map(bom -> bomAdapter.transformBom(bom, CommissionQueryResult.class))
+        .cache();
+Mono<CommissionQueryResult> full = repository.findByOriginAndCommissionIds(origin, ids, upstreamBom)
         .zipWith(request, (projections, value) -> service.assemble(value, projections))
         .cache();
-return Mono.from(jsonBomMapper.map(selection, CommissionQueryResult.class,
-        Map.of("commissions", full.flatMapMany(result -> Flux.fromIterable(result.getCommissions())))));
+return full;
 ```
 
 #### 3.4 Service 与 Repository
@@ -130,7 +141,12 @@ return Mono.zip(a, b, c).flatMap(t -> Mono.fromCallable(() -> read(...)));
 - [ ] 任意 BOM 在 clone 后**强制**并入 `commissionId/missing/code/error`（`put`，不是 `putIfAbsent`）；`commissions` 子树缺失时回退全字段。
 - [ ] BOM 下推 SQL：`CommissionBomDao.commissionSelectList` 只拼请求列；`CamelRowMapper` 只映射实际返回列，未请求字段保持 null。
 - [ ] **没有 `restoreMissing`** 或等价的“映射后回填”步骤；控制字段已在 BOM 里。
-- [ ] 不在 Controller/Service 做字段裁剪；`JsonBomMapper` 只在 Orchestrator，Repository 可接收 `Bom` 做 SQL 剪枝。
+- [ ] 响应字段裁剪在 Controller 用 `JsonBomMapper` 映射到 wire `Data`；Service/Repository 不做响应映射，Repository 可接收 `Bom` 做 SQL 剪枝。
+- [ ] Orchestrator 不拿接口 BOM 直接下推；先用 `BomAdapter.transformBom(interfaceBom, 上游类型)` 得到上游 BOM。
+- [ ] 大字段树 BOM 用 JSON 文本块 + `BomJson` 反序列化；不写大量 `new Bom()`/`put`；小范围控制字段才写代码。
+- [ ] jsonbom 支持复杂嵌套；不要为了映射方便压平接口。上游类型（`CommissionQueryResult`/`CommissionView`）要有自己的 `@BomMapping` 供 `transformBom` 使用。
+- [ ] BOM 语法没有 `[]`：标量列表用叶子 `""`，对象列表用嵌套 BOM 对象；返回结构可以是数组/集合/Flux。使用 jsonbom 0.1.x 稳定版和自带 `Jackson3Deserializer`，不要自定义数组适配器。
+- [ ] 日期/时间 BOM 叶子值是格式 pattern，由 `DateTimeValueHandler` 格式化；入参时间字段使用 Unix epoch 毫秒。
 - [ ] 记录归一前的客户端原始 BOM（字段树 + 规格）用于字段使用/共现分析；日志脱敏，不记完整请求体/委托正文。
 - [ ] BOM 键是响应字段名；`@BomMapping.value` 是源模型路径（`CommissionRow` 把 `@BomMapping` 当 BOM 键只是 DAO 本地约定）。
 
@@ -154,7 +170,7 @@ result.getCommissions().forEach(q -> {
 #### 3.7 测试
 
 - [ ] Service 类有同包 `*ServiceTest`，纯 JUnit（无 Spring/DB/Mono/HTTP）。
-- [ ] Orchestrator 用 stub repository + 真实 service/jsonbom 测排序与裁剪（`CommissionQueryOrchestratorTest`）；**禁止 mock Service/JsonBomMapper**。
+- [ ] Orchestrator 用 stub repository + 真实 service/`BomAdapter` 测排序与接口 BOM → 上游 BOM；Controller 用真实 `JsonBomMapper` 测响应映射；**禁止 mock Service/JsonBomMapper**。
 - [ ] 请求 BOM 用与生产相同的 Jackson 反序列化器从 JSON 读取（手写 `Bom` 只用于直接测 BOM 变换）；默认 BOM 要断言新 `@BomMapping` 字段实际返回。
 - [ ] 仓储/BOM 裁剪用 `CommissionBomDaoTest`；wire 映射/信封用 `GuildControlControllerTest` / `GuildControlContractTest`。
 - [ ] 改了类名/包名/拆分文件后，同步更新 `ReactorGuidelinesGuardTest` 的路径字符串；守卫读不到文件会失败，但**不要**改成 `Files.exists` 软跳过。
@@ -210,10 +226,10 @@ result.getCommissions().forEach(q -> {
 ## 快速清单（提交前）
 
 - [ ] `guild-api` 无控制器/无 orchestrator 契约/无实现依赖；允许 `Bom`/`@BomMapping` wire 类型
-- [ ] Controller 只映射 + 信封 + 查询入口 offload
-- [ ] Orchestrator 只排序 + jsonbom，无 `block`/`flatMap`/`switchIfEmpty(full)`
+- [ ] Controller 做 DTO↔Query/Command、BOM→wire `Data` 映射、信封和查询入口 offload
+- [ ] Orchestrator 排序 repository → service，并用 `BomAdapter.transformBom` 把接口 BOM 转成上游 BOM；无 `block`/`flatMap`/`jsonBomMapper.map`；Controller 用 `JsonBomMapper` 映射 wire `Data`
 - [ ] Service 普通对象、无 `JsonBomMapper`；Repository Mono 入参/出参、无 `flatMap`、可接收 `Bom`
-- [ ] BOM 归一/强制控制字段/SQL 裁剪/无 `restoreMissing`；记录归一前原始 BOM；BOM 键≠`@BomMapping` 路径
+- [ ] BOM 归一/强制控制字段/接口→上游转换/SQL 裁剪/无 `restoreMissing`；大 BOM 用 JSON 文本块；记录归一前原始 BOM；BOM 键≠`@BomMapping` 路径
 - [ ] 命令侧（如涉及）同事务、幂等、无 `DISPATCHED`
 - [ ] Service 有纯测试；Orchestrator 测试不 mock Service/JsonBomMapper；守卫测试覆盖新类
 - [ ] 文档改动不进 `test`/`build`；没写 `*DocTest`

@@ -2,6 +2,8 @@ package io.github.hanbernate.guild.api.model;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
+import io.github.hanbernate.guild.api.error.GuildErrorCode;
+import io.github.hanbernate.guild.api.error.GuildException;
 
 /**
  * Outcome of one report event in a round.
@@ -27,7 +29,7 @@ public enum ReportOutcome {
     public static ReportOutcome fromWire(String value) {
         ReportOutcome outcome = fromWireOrNull(value);
         if (outcome == null) {
-            throw new IllegalArgumentException(
+            throw new GuildException(GuildErrorCode.REQUEST,
                     "outcome must be ask, accepted, declined or completed: " + value);
         }
         return outcome;

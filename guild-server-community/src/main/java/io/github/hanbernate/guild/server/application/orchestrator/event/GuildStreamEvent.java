@@ -1,6 +1,6 @@
 package io.github.hanbernate.guild.server.application.orchestrator.event;
 
-import io.github.hanbernate.guild.api.GuildIds;
+import io.github.hanbernate.guild.api.ValidationUtils;
 import io.github.hanbernate.guild.server.domain.model.ArtifactRef;
 import io.github.hanbernate.guild.server.domain.model.FileRef;
 import io.github.hanbernate.guild.api.model.GuildEventType;
@@ -8,7 +8,6 @@ import io.github.hanbernate.guild.server.domain.model.HubInfo;
 import io.github.hanbernate.guild.server.domain.model.CommissionAcl;
 import io.github.hanbernate.guild.server.domain.model.CommissionClient;
 import io.github.hanbernate.guild.api.model.CommissionOutcome;
-import io.github.hanbernate.guild.api.model.WorkspaceKey;
 
 import java.util.List;
 
@@ -36,9 +35,8 @@ public sealed interface GuildStreamEvent
     record Ready(String nodeId, String nodeName, String description) implements GuildStreamEvent {
 
         public Ready {
-            nodeId = GuildIds.requireNodeId(nodeId);
             nodeName = nodeName == null || nodeName.isBlank() ? nodeId : nodeName;
-            description = GuildIds.blankToNull(description);
+            description = ValidationUtils.blankToNull(description);
         }
 
         @Override
@@ -49,7 +47,8 @@ public sealed interface GuildStreamEvent
 
     record CommissionAssigned(
             String commissionId,
-            WorkspaceKey workspace,
+            String nodeId,
+            String workspaceId,
             String title,
             String commission,
             long commissionValue,
@@ -62,14 +61,8 @@ public sealed interface GuildStreamEvent
     ) implements GuildStreamEvent {
 
         public CommissionAssigned {
-            commissionId = GuildIds.requireCommissionId(commissionId);
-            if (workspace == null) {
-                throw new IllegalArgumentException("workspace is required");
-            }
-            commission = GuildIds.requireNonBlank(commission, "commission");
-            if (commissionValue < 0) {
-                throw new IllegalArgumentException("commissionValue must be >= 0");
-            }
+            nodeId = ValidationUtils.requireNodeId(nodeId);
+            workspaceId = ValidationUtils.requireWorkspaceId(workspaceId);
             access = access == null ? CommissionAcl.default750() : access;
             files = files == null ? List.of() : List.copyOf(files);
         }
@@ -88,11 +81,6 @@ public sealed interface GuildStreamEvent
     ) implements GuildStreamEvent {
 
         public CommissionAppended {
-            commissionId = GuildIds.requireCommissionId(commissionId);
-            message = GuildIds.requireNonBlank(message, "message");
-            if (round < 1) {
-                throw new IllegalArgumentException("round must be positive");
-            }
             files = files == null ? List.of() : List.copyOf(files);
         }
 
@@ -104,10 +92,6 @@ public sealed interface GuildStreamEvent
 
     record CommissionResumed(String commissionId) implements GuildStreamEvent {
 
-        public CommissionResumed {
-            commissionId = GuildIds.requireCommissionId(commissionId);
-        }
-
         @Override
         public String eventName() {
             return GuildEventType.COMMISSION_RESUMED.wireValue();
@@ -117,11 +101,6 @@ public sealed interface GuildStreamEvent
     record BlobUploaded(String digest, String name, long bytes) implements GuildStreamEvent {
 
         public BlobUploaded {
-            digest = GuildIds.requireDigest(digest);
-            name = GuildIds.requireNonBlank(name, "name");
-            if (bytes < 0) {
-                throw new IllegalArgumentException("bytes must not be negative");
-            }
         }
 
         @Override
@@ -142,13 +121,6 @@ public sealed interface GuildStreamEvent
     ) implements GuildStreamEvent {
 
         public CommissionReported {
-            commissionId = GuildIds.requireCommissionId(commissionId);
-            if (round < 1) {
-                throw new IllegalArgumentException("round must be positive");
-            }
-            if (outcome == null) {
-                throw new IllegalArgumentException("outcome is required");
-            }
             summary = summary == null ? "" : summary;
             artifacts = artifacts == null ? List.of() : List.copyOf(artifacts);
             files = files == null ? List.of() : List.copyOf(files);

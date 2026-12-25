@@ -1,9 +1,14 @@
 package io.github.hanbernate.guild.server.application.orchestrator;
 
+import lombok.Getter;
+import lombok.Setter;
+
 import io.github.hanbernate.guild.server.domain.model.FileRef;
 import io.github.hanbernate.jsonbom.api.BomMapping;
 
-/** One attachment descriptor in a jsonbom query result. */
+/** One attachment descriptor in a query read model. */
+@Getter
+@Setter
 public class CommissionFileView {
 
     @BomMapping("digest")
@@ -24,29 +29,5 @@ public class CommissionFileView {
         view.setName(ref.name());
         view.setBytes(ref.bytes());
         return view;
-    }
-
-    public String getDigest() {
-        return digest;
-    }
-
-    public void setDigest(String digest) {
-        this.digest = digest;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public Long getBytes() {
-        return bytes;
-    }
-
-    public void setBytes(Long bytes) {
-        this.bytes = bytes;
     }
 }

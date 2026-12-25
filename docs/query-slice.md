@@ -14,11 +14,11 @@
 POST /guild-remote/v1/commissions
   TraceIdWebFilter
   → SignatureWebFilter（原始字节验签；无 nonce 表）
-  → GuildControlController（社区版 adapter/in/web：DTO ↔ 命令/查询 + 信封/状态码）
-  → CommissionQueryOrchestrator（只排序依赖 + jsonbom 映射；无 block）
-      ├─ JdbcCommissionQueryRepository（IO；Mono 入参/出参；BOM → SELECT 列）
-      ├─ CommissionQueryService.assemble（纯逻辑；完整 CommissionView + missing）
-      └─ jsonBomMapper.map（映射工具；响应式；控制字段已并入 BOM）
+  → GuildControlController（社区版 adapter/in/web：DTO ↔ 查询 + BOM 映射 + 信封/状态码）
+  → CommissionQueryOrchestrator（接口 BOM → 上游 BOM；无 JsonBomMapper.map、无 block）
+      ├─ BomAdapter.transformBom（上游 BOM 供 repository 裁剪列）
+      ├─ JdbcCommissionQueryRepository（IO；Mono 入参/出参；上游 BOM → SELECT 列）
+      └─ CommissionQueryService.assemble（纯逻辑；完整 CommissionView + missing）
   → H2 投影表 guild_commission / guild_commission_round
 ```
 
@@ -32,14 +32,15 @@ POST /guild-remote/v1/commissions
 |---|---|
 | Orchestrator 入参全部 `Mono`，且不用 DTO | 社区版 `application/orchestrator/*` 的命令/查询/结果；控制器负责 DTO 映射 |
 | HTTP 适配器只在 edition | `guild-api` 无 `@RestController`；社区版 `adapter/in/web/GuildControlController` |
-| 编排只排序依赖 | `CommissionQueryOrchestrator`：repository Mono → service → jsonbom；不写查询规则 |
+| 编排只排序依赖 | `CommissionQueryOrchestrator`：repository Mono → service；不写查询规则、不做响应裁剪 |
 | 纯逻辑在 service | `application/service/CommissionQueryService`：普通对象入参/出参，非 Mono；完整结果、missing；无 IO、无 `JsonBomMapper` 响应裁剪 |
 | IO 在 repository | `JdbcCommissionQueryRepository` + `CommissionBomDao`/`CamelRowMapper`；**入参和返回都是 `Mono`** |
 | Commission 拆命令/查询 | `GuildCommissionCommandOrchestrator` + `GuildCommissionQueryOrchestrator`；没有聚合契约 |
 | 只留细粒度契约 | 六个窄接口都在社区版 `application/orchestrator`；`guild-api` 不再有 orchestrator 契约 |
-| 社区版实现 | `CommunityGuildOrchestrator` 实现五个未完成契约；`CommissionQueryOrchestrator` 实现查询契约 |
+| 社区版实现 | `CommissionQueryOrchestrator` 实现查询契约；其他窄接口实现类由赛道决定 |
 | 编排层不碰 DTO | 社区版 `application/orchestrator` 的命令/查询/结果 |
-| jsonbom 在 orchestrator | jsonbom 是映射工具，在编排层用 `Mono.from(mapper.map(...))` 应用；不 `block` |
+| jsonbom 在 Controller | 控制器用 `JsonBomMapper` + 接口 BOM 把完整查询结果映射到 `CommissionsQueryResponse.Data` / `AvailableNodesResponse.Data`；不 `block` |
+| 上游 BOM 在 Orchestrator | `BomAdapter.transformBom(interfaceBom, CommissionQueryResult.class)`；repository 只收上游 BOM，不重复响应映射 |
 | BOM 下推到 SQL | `JdbcCommissionQueryRepository` 把 `Bom` 键映射成列清单，未请求的列不读库 |
 | 空 BOM 归一 | `CommissionQuery` 把 null/空 `Bom` 换成 `CommissionBomDefaults.allFields()`；下游不判空 |
 | 控制字段强制 | 任意 BOM 都并入 `commissionId/missing/code/error`，jsonbom 后无需 restoreMissing |
@@ -80,10 +81,9 @@ adapter/in/security/
 application/
 ├── security/SignedRequest      验签输入（应用层类型，不依赖 adapter）
 ├── security/GuildAuthenticator 时间窗/指纹/验签；返回带 authNonce 的 principal
-├── orchestrator/CommissionQueryOrchestrator  只排序：repository → service → jsonbom
+├── orchestrator/CommissionQueryOrchestrator  排序依赖 + 接口 BOM → 上游 BOM
 ├── orchestrator/CommissionBomDefaults         默认全字段 BOM + 控制字段合并
 ├── service/CommissionQueryService            纯逻辑：完整结果、missing；无 IO
-└── api/CommunityGuildOrchestrator       实现五个未完成契约；显式未实现（类，不是契约）
 
 domain/
 ├── model/CommissionProjection       查询读模型（不依赖 Jackson）
@@ -128,11 +128,15 @@ adapter/out/persistence/
 - `artifacts` 元素为 `{file, description?}`，`file` 必须是非负整数并指向同一报告 `files` 的下标；查询投影不因未选 `files` 而丢弃引用。
 - `artifacts_json`/`files_json` 解析失败按空数组处理，不让一条脏 JSON 拖垮整批查询；缺少有效非负 `file` 的产物条目会被跳过。
 - `bom` 为 null/空时，`CommissionQuery` 在构造期归一为默认全字段 BOM；下游统一按“有 BOM”处理。
-- 自定义 BOM 会强制并入 `commissionId/missing/code/error`：这些是控制器识别 `Commission.missing`
-  所需的控制字段，不参与用户选择；因此 jsonbom 之后不需要再回填 missing。控制字段在 clone 后强制写为
-  叶子，不允许客户端用嵌套 BOM 覆盖。
-- jsonbom 在 orchestrator 里按该 BOM 裁剪；缺省时结果与完整结果等价
-  `CommissionQueryResult`，控制器只把结果映射成 wire `Commission`。
+- 全字段默认 BOM 用 JSON 文本块定义，经通用 `BomJson` 反序列化；不要为大字段树手写 `new Bom()` 模板代码。
+- BOM 定义没有 `[]`：标量列表用叶子 `""`，对象列表用嵌套 BOM 对象；返回结构可以是数组/集合/Flux。
+  依赖使用 jsonbom 0.1.x 稳定版和自带 `Jackson3Deserializer`。
+- 日期/时间 BOM 叶子值是格式 pattern，由 `DateTimeValueHandler` 格式化；入参时间字段使用 Unix epoch 毫秒。
+- 自定义 BOM 会强制并入 `commissionId/missing/code/error`：控制器先从内部
+  `CommissionView.missing` 判断 HTTP 404；wire 的 `status=missing` 由 `CommissionQueryService` 写入，
+  控制字段保证身份和错误码在 BOM 映射后仍保留。控制字段在 clone 后强制写为叶子，不允许客户端用嵌套 BOM 覆盖。
+- 控制器用接口 BOM 把完整 `CommissionQueryResult` 映射成 wire `Commission`；
+  orchestrator 先调用 `BomAdapter.transformBom` 把接口 BOM 转成上游 BOM，再交给 repository 做 SQL 列裁剪。
 - 当前 wire `Commission`/内部 `CommissionView` 的 `artifacts`/`files` 以空列表初始化，未请求时响应仍可能出现
   `[]`；这是 wire 默认值，不是 BOM 选中结果。若未来承诺未请求不出现，需要同时改 wire DTO 与控制器。
 - `CommissionView` / `CommissionProjection` 带报告附件的 `FileRef`，查询结果里保留描述符。
@@ -167,8 +171,9 @@ adapter/out/persistence/
 4. 过期时间戳 → 401。
 
 `CommissionQueryServiceTest` 覆盖纯逻辑：完整结果、missing、空 id。
-`CommissionQueryOrchestratorTest` 覆盖 jsonbom 在编排层的裁剪、默认/空 BOM、控制字段随裁剪保留，
-并用与生产相同的 Jackson 反序列化器验证 BOM 字段名（含 `group`）。
+`CommissionQueryOrchestratorTest` 覆盖排序依赖、完整结果、接口 BOM → 上游 BOM 转换后交给 repository。
+`GuildControlControllerTest` 覆盖用真实 `JsonBomMapper` 把查询结果映射到 wire `data`、
+默认/空 BOM、控制字段和字段名（含 `group`）。
 `ReactorGuidelinesGuardTest` 守住 service 无 Mono/无 IO、repository Mono 入参、orchestrator 无 block/无 flatMap。
 `GuildControlControllerTest` 覆盖：DTO → 命令/查询映射、认证 principal 覆盖 client、
 201/200、missing 项、workspace 上报、下载头、SSE ready、错误信封。

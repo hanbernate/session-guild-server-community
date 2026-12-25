@@ -1,5 +1,8 @@
 package io.github.hanbernate.guild.api.model;
 
+import io.github.hanbernate.guild.api.error.GuildErrorCode;
+import io.github.hanbernate.guild.api.error.GuildException;
+
 /**
  * SSE event names used by {@code GET /events}.
  */
@@ -33,6 +36,6 @@ public enum GuildEventType {
                 return type;
             }
         }
-        throw new IllegalArgumentException("unknown guild event type: " + value);
+        throw new GuildException(GuildErrorCode.REQUEST, "unknown guild event type: " + value);
     }
 }

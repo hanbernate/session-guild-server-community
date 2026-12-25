@@ -11,8 +11,8 @@ description: guild-server-community 的 Reactor 编码规范：Mono/Flux cache �
 
 | 层 | 入参 | 返回 | IO | jsonbom |
 |---|---|---|---|---|
-| Controller `GuildControlController` | wire DTO、`GuildPrincipal` | wire response / `ServerSentEvent` / `ResponseEntity` | 否；查询入口 offload | 否 |
-| Orchestrator `CommissionQueryOrchestrator` | `Mono<CommissionQuery>`、`Mono<GuildPrincipal>` | `Mono<CommissionQueryResult>` | 否 | 是，`Mono.from(mapper.map(...))` |
+| Controller `GuildControlController` | wire DTO、`GuildPrincipal` | wire response / `ServerSentEvent` / `ResponseEntity` | 否；查询入口 offload | 是：查询结果 → wire `Data` |
+| Orchestrator `CommissionQueryOrchestrator` | `Mono<CommissionQuery>`、`Mono<GuildPrincipal>` | `Mono<CommissionQueryResult>` | 否 | 否；用 `BomAdapter.transformBom` 生成上游 BOM |
 | Service `CommissionQueryService` | 普通对象（`CommissionQuery`、`List<CommissionProjection>`） | 普通对象（`CommissionQueryResult`） | 否 | 否 |
 | Repository `JdbcCommissionQueryRepository` | `Mono<String>`、`Mono<List<String>>`、`Mono<Bom>` | `Mono<List<CommissionProjection>>` | 是（JDBC） | 否 |
 
@@ -38,23 +38,25 @@ description: guild-server-community 的 Reactor 编码规范：Mono/Flux cache �
 
 ```java
 Mono<CommissionQuery> request = query.cache();                        // ids + bom + zipWith 共用
-Mono<Bom> selection = request.map(CommissionQuery::bom).cache();       // repository + jsonbom 共用
-Mono<CommissionQueryResult> full = repository.findByOriginAndCommissionIds(origin, ids, selection)
+Mono<Bom> upstreamBom = request.map(CommissionQuery::bom)
+        .map(bom -> bomAdapter.transformBom(bom, CommissionQueryResult.class))
+        .cache();                                                     // repository SQL 列裁剪
+Mono<CommissionQueryResult> full = repository.findByOriginAndCommissionIds(origin, ids, upstreamBom)
         .zipWith(request, (projections, value) -> service.assemble(value, projections))
-        .cache();                                                 // jsonbom models 的共享源，固定结果
+        .cache();                                                 // 固定完整结果，交给 controller 映射
 ```
 
 反例：
 
 ```java
-// ❌ selection 同时给 repository 和 jsonbom，却不 cache
-Mono<Bom> selection = request.map(CommissionQuery::bom);
-Mono<CommissionQueryResult> full = repository.findByOriginAndCommissionIds(origin, ids, selection);
-return Mono.from(jsonBomMapper.map(selection, CommissionQueryResult.class,
-        Map.of("commissions", full.flatMapMany(result -> Flux.fromIterable(result.getCommissions())))));
+// ❌ upstreamBom 被多个订阅使用，却不 cache
+Mono<Bom> upstreamBom = request.map(CommissionQuery::bom)
+        .map(bom -> bomAdapter.transformBom(bom, CommissionQueryResult.class));
+Mono<CommissionQueryResult> full = repository.findByOriginAndCommissionIds(origin, ids, upstreamBom);
+return full;
 ```
 
-注意：`selection` 同时喂给 repository 和 jsonbom，必须 cache；`request` 的 `commissionIds` 与 `bom` 是两条派生链，也依赖 `request.cache()`。
+注意：`upstreamBom` 若被多次订阅，必须 cache；`request` 的 `commissionIds` 与 `bom` 是两条派生链，也依赖 `request.cache()`。响应 BOM 映射在 controller 完成，orchestrator 只用 `BomAdapter` 转换接口 BOM。
 
 ## 2. 避免 flatMap：map / zipWith / then
 
@@ -67,10 +69,10 @@ return Mono.from(jsonBomMapper.map(selection, CommissionQueryResult.class,
 | 组合两个信号 | `.flatMap(q -> repository.find(...).map(rows -> service.assemble(q, rows)))` | `.zipWith(request, (rows, q) -> service.assemble(q, rows))` |
 | 后续操作不依赖前值 | `.flatMap(v -> otherMono)` | `.then(otherMono)` |
 | 前值无用 | `.flatMap(v -> mono)` | `.then(mono)` |
-| Mono → Flux（模型 list） | — | `.flatMapMany(...)`（本切片允许的写法，**不是 jsonbom 强制要求**） |
+| Mono → Flux（模型 list） | — | `Flux.fromIterable(...)` 交给 Controller 的 jsonbom；本切片 orchestrator 不需要 `flatMapMany` |
 
 ### 例外边界
-- `flatMapMany` 在本切片用于把 `CommissionQueryResult.getCommissions()` 物化成 `Flux<CommissionView>` 交给 jsonbom；`Mono<List<T>>` 也可供集合字段。出现在别的场景先问“能不能用 `map`/`zipWith`”。
+- 响应映射在 controller 用 `Flux.fromIterable(result.getCommissions())` / `getNodes()` 把 read model list 交给 jsonbom；orchestrator 不再用 `flatMapMany`。
 - 不要用 `Flux.flatMap` 处理结果列表；本切片的列表是同步 `List`，直接 `Flux.fromIterable`。
 - 不要用 `switchIfEmpty(full)` 兜底；mapper 对非空 BOM 总会发出目标实例，返回全量会破坏按需语义。
 
@@ -117,39 +119,45 @@ caller.flatMap(c -> query.flatMap(q ->
 // ✅ 信号直接下传
 Mono<String> origin = caller.map(GuildPrincipal::nodeId);
 Mono<List<String>> ids = request.map(CommissionQuery::commissionIds);
-Mono<Bom> selection = request.map(CommissionQuery::bom).cache();
+Mono<Bom> upstreamBom = request.map(CommissionQuery::bom)
+        .map(bom -> bomAdapter.transformBom(bom, CommissionQueryResult.class))
+        .cache();
 ```
 
-## 4. jsonbom 在编排层的响应式用法
+## 4. jsonbom 在 Controller 的响应式用法
 
 ### 规则
-jsonbom 是映射工具，不是业务规则；放在 orchestrator，用 `Mono.from(...)` 适配，**禁止 `block()`**。
+jsonbom 是映射工具，不是业务规则；查询响应映射放在 Controller，用 `Mono.from(...)` 适配，**禁止 `block()`**。
+Orchestrator 只返回完整 read model，最多把 BOM 交给 repository 做 SQL 列裁剪。
 
 正例（当前实现）：
 
 ```java
-Mono<CommissionQueryResult> selected = Mono.from(jsonBomMapper.map(
-        selection,
-        CommissionQueryResult.class,
-        Map.of("commissions", full.flatMapMany(result -> Flux.fromIterable(result.getCommissions())))));
-return selected;
+// controller
+Mono<CommissionsQueryResponse.Data> data = Mono.from(jsonBomMapper.map(
+        Mono.just(query.bom()),
+        CommissionsQueryResponse.Data.class,
+        Map.of("commissions", Flux.fromIterable(result.getCommissions()))));
 ```
 
-- `jsonBomMapper.map(...)` 返回 `Publisher<CommissionQueryResult>`，用 `Mono.from(...)` 归一成 Mono；
-- 模型列表走 `flatMapMany`，这是本切片当前写法；`Mono<List<T>>` 也可供集合字段；
-- 不给 Controller 传 `Bom`，不在 Controller 调 `JsonBomMapper`；
+- `jsonBomMapper.map(...)` 返回 `Publisher<CommissionsQueryResponse.Data>`，用 `Mono.from(...)` 归一成 Mono；
+- 模型列表用 `Flux.fromIterable(...)`；目标 wire `Data` 可以嵌套，jsonbom 会递归映射 `@BomMapping` 字段。
+  目标字段可以是数组、`List`、`Set`；`Flux` 可收集为 `List`/`Set`，数组目标用 `Mono<T[]>` 或数组源模型。
+  BOM 定义本身没有 `[]`：标量列表用叶子 `""`，对象列表用嵌套 BOM 对象。
+- Controller 可以使用 `JsonBomMapper` 和接口 BOM；orchestrator 不传 `Bom` 给 controller，也不在 orchestrator 调 mapper；
 - 不在映射后回填 `missing`：控制字段已由 `CommissionQuery`/`CommissionBomDefaults` 并入 BOM。
 
-当前查询切片是扁平结构，`selection` 可以同时给 repository 和 `map`。若新增嵌套 `@BomMapping` 路径/派生字段，
-按 `guild-query-pipeline` §5 拆成 `requestBom`（给 `map`）和 `upstreamBom`（`transformBom` 后给 repository/上游子
-BOM），两者都 cache；`map` 不能拿转换后的 BOM。BOM 日志记录归一前的原始 BOM，不能用归一后的结果做字段统计。
+接口 BOM 和上游 BOM 必须分开：Controller 的 `map` 用接口 BOM；orchestrator 用
+`BomAdapter.transformBom(interfaceBom, CommissionQueryResult.class)` 得到上游 BOM 再给 repository。
+两个 Mono 都 cache；`map` 不能拿转换后的 BOM。BOM 日志记录归一前的原始 BOM，不能用归一后的结果做字段统计。
+jsonbom 支持嵌套目标/源路径；接口或上游模型可以是多层结构，不要为了映射而压平契约。
 
 反例：
 
 ```java
-// ❌ 编排层同步等结果
+// ❌ 编排层做响应映射（mapper 只属于 HTTP adapter）
 CommissionQueryResult mapped = jsonBomMapper
-        .map(selection, CommissionQueryResult.class, models).block();
+        .map(interfaceBom, CommissionQueryResult.class, models).block();
 
 // ❌ 映射后补 missing：说明控制字段没并入 BOM
 mapped.getCommissions().forEach(q -> q.setMissing(q.getCode() != null));
@@ -164,9 +172,13 @@ mapped.getCommissions().forEach(q -> q.setMissing(q.getCode() != null));
 3. **SQL 裁剪**：`CommissionBomDao.commissionSelectList` 按 BOM 键拼列，未请求列不读；`commission_id`/`round_no` 始终带上供 join 与结果定位。
 4. **行映射**：`CamelRowMapper` 按 `ResultSet` 元数据只写实际返回列，未请求字段保持 null，不能报“column not found”。
 5. **无 `restoreMissing`**：不存在映射后回填步骤；新增“回填”就是违反本规则。
-6. 不在 Controller/Service 做字段裁剪；Repository 可用 `Bom`/`@BomMapping` 做 SQL 剪枝，但不做 `JsonBomMapper` 响应映射。
-7. **原始 BOM 日志**：记录归一前的客户端 BOM（字段树 + 规格），用于字段使用/共现分析；不能拿归一后的 `allFields()` 统计，日志按 `guild-schema-ops` 脱敏。
-8. **BOM 键**：BOM 键是响应字段名；`@BomMapping.value` 是源模型路径（`CommissionRow` 里把它当 BOM 键只是 DAO 本地约定）。
+6. Response 字段裁剪在 Controller 用 `JsonBomMapper` 映射到 wire `Data`；Service/Repository 不做响应映射；Repository 可用 `Bom`/`@BomMapping` 做 SQL 剪枝。
+7. Orchestrator 的文件/路径 BOM 由接口 BOM 经 `BomAdapter.transformBom` 转换；大字段树默认 BOM 用 JSON 文本块 + `BomJson` 反序列化，不写大量 `new Bom()`。
+8. **原始 BOM 日志**：记录归一前的客户端 BOM（字段树 + 规格），用于字段使用/共现分析；不能拿归一后的 `allFields()` 统计，日志按 `guild-schema-ops` 脱敏。
+9. **BOM 键**：BOM 键是响应字段名；`@BomMapping.value` 是源模型路径（`CommissionRow` 里把它当 BOM 键只是 DAO 本地约定）。
+10. **嵌套与上游目标**：jsonbom 支持多层嵌套 BOM、嵌套 JavaBean 和集合；不要为了映射方便压平接口。上游类型（`CommissionQueryResult`/`CommissionView`）的 `@BomMapping` 是 `BomAdapter.transformBom` 的目标 schema；它们虽同时作为响应 mapper 的源模型，源模型注解并不参与 map。
+11. **BOM 语法**：BOM 只有对象和叶子，没有 JSON 数组形式；`groups` 这类标量列表用 `""`，`workspaces`/`artifacts`/`files` 这类对象列表用嵌套对象。返回结构可以是数组/集合/Flux，但 BOM 不写 `[]`。使用 jsonbom 0.1.x 稳定版和自带 `Jackson3Deserializer`，不要保留自定义数组适配器。
+12. **日期/时间 BOM 值**：叶子值是日期格式 pattern，由 `DateTimeValueHandler` 格式化；入参时间字段使用 Unix epoch 毫秒。
 
 反例：
 
@@ -205,7 +217,7 @@ Answer<Object> reactorDefaults = invocation -> {
 
 注意：`CommissionQueryOrchestratorTest` 里的 `.block()` 只用于**测试断言**；守卫测试扫的是 `src/main/java`，生产代码仍然禁止 `block`。
 
-Orchestrator 测试可以 stub Repository/其他 Orchestrator，但**不要 mock `Service` 和 `JsonBomMapper`**；
+Controller 映射测试用真实 `JsonBomMapper`；Orchestrator 测试可以 stub Repository，但**不要 mock `Service`**；
 `jsonBomMapper` 直接用真实实例，映射字段用真实映射断言。Service 测试保持纯 JUnit，不引入 Mono/Spring/DB。
 
 ## 8. 测试与文档规则
@@ -214,8 +226,8 @@ Orchestrator 测试可以 stub Repository/其他 Orchestrator，但**不要 mock
   - `CommissionQueryService` 无 `.flatMap(`、`.block(`、`JdbcTemplate`、`JsonBomMapper`、`Mono<`；
   - `CommissionQueryRepository` 入参/出参为 `Mono`；
   - `JdbcCommissionQueryRepository` 无 `.flatMap(` 且有 `.map(`；
-  - `CommissionQueryOrchestrator` 无 `.block(`、**无 `.flatMap(`**、使用 `jsonBomMapper.map`。
-- 当前 orchestrator 的 `flatMap` 计数是 **0**；`flatMapMany` 是允许的例外。不要按“最多一个 flatMap”的旧口径写代码或改守卫。
+  - `CommissionQueryOrchestrator` 无 `.block(`、**无 `.flatMap(`**、无 `jsonBomMapper.map`，使用 `bomAdapter.transformBom`。
+- 当前 orchestrator 的 `flatMap` / `flatMapMany` 计数都是 **0**；响应 mapper 在 controller，列表用 `Flux.fromIterable`。
 - 新增/重命名类后同步守卫里的路径字符串；不要用 `Files.exists` 软跳过，否则守卫会静默失效。
 - 文档（`docs/query-slice.md`、ADR-021、本 skill）与代码冲突时以代码为准并回写文档；**不要**用单元测试或 Gradle `build/test` 断言文档内容。需要校验时写独立脚本按需运行，规则见 `post-change-self-check`。
 
@@ -226,14 +238,14 @@ Orchestrator 测试可以 stub Repository/其他 Orchestrator，但**不要 mock
 | `AbstractBomDao` 子类 | `domain/port/out/CommissionQueryRepository` + `adapter/out/persistence/JdbcCommissionQueryRepository` |
 | 纯逻辑查询 service | `application/service/CommissionQueryService` |
 | 查询编排 | `application/orchestrator/CommissionQueryOrchestrator`（实现 `GuildCommissionQueryOrchestrator`） |
-| Controller | `adapter/in/web/GuildControlController`；只做 wire 映射与信封，不碰 `JsonBomMapper`；可接收 wire `Bom` |
-| `JsonBomMapper` 在 Controller | 社区版在 Orchestrator，Controller 不碰响应裁剪 |
+| Controller | `adapter/in/web/GuildControlController`；DTO↔Query/Command、响应 BOM 映射与信封；可以使用 `JsonBomMapper`；可接收 wire `Bom` |
+| `JsonBomMapper` 在 Controller | 社区版查询响应映射在 Controller；Orchestrator 不重复映射 |
 
 当前切片口径（与代码一致）：
 
 - Repository 是 IO：**入参和返回都是 `Mono`**，内部 `Mono.zip(...).map(...)` 执行阻塞 JDBC；无 `flatMap`/`fromCallable`。
 - Repository 可以接收 `Bom`/使用 `@BomMapping` 做 SQL 剪枝和上游契约；禁止的是 `JsonBomMapper`。
 - Service 是纯逻辑：**普通对象参数/返回值，非 Mono**；无 IO、无 `JsonBomMapper` 响应裁剪；当前不读取 BOM。
-- Orchestrator 只排序依赖 + jsonbom：`Mono.from(jsonBomMapper.map(...))`，**无 `block`、无 `flatMap`**；`flatMapMany` 仅用于物化 `commissions` 模型 publisher。
-- BOM：本仓库协议是 null/空归一全字段（JsonBom 库没有 all-fields 语法）；任意 BOM **强制**并入 `commissionId/missing/code/error`；SQL 按 BOM 裁列；无 `restoreMissing`；记录归一前原始 BOM 用于字段使用分析。
-- Controller：wire 映射、信封/状态码/SSE/下载头、查询入口 `subscribeOn(boundedElastic)`。
+- Orchestrator：排序 repository Mono → service，并用 `BomAdapter.transformBom` 把接口 BOM 转成上游 BOM；**无 `block`、无 `flatMap`、无 `jsonBomMapper.map`**。
+- BOM：本仓库协议是 null/空归一全字段（JsonBom 库没有 all-fields 语法）；任意 BOM **强制**并入 `commissionId/missing/code/error`；SQL 按上游 BOM 裁列；无 `restoreMissing`；记录归一前原始 BOM 用于字段使用分析。
+- Controller：接口 BOM → wire `Data` 的 jsonbom 映射、信封/状态码/SSE/下载头、查询入口 `subscribeOn(boundedElastic)`。

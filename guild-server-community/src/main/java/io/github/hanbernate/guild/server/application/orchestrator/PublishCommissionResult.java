@@ -12,9 +12,6 @@ public record PublishCommissionResult(
 ) {
 
     public PublishCommissionResult {
-        commissionId = io.github.hanbernate.guild.api.GuildIds.requireCommissionId(commissionId);
-        originNodeId = io.github.hanbernate.guild.api.GuildIds.requireNodeId(originNodeId);
-        targetNodeId = io.github.hanbernate.guild.api.GuildIds.requireNodeId(targetNodeId);
         notes = notes == null ? List.of() : List.copyOf(notes);
     }
 }

@@ -4,6 +4,6 @@ package io.github.hanbernate.guild.server.application.orchestrator;
 public record EventStreamQuery(String lastEventId) {
 
     public EventStreamQuery {
-        lastEventId = io.github.hanbernate.guild.api.GuildIds.blankToNull(lastEventId);
+        lastEventId = io.github.hanbernate.guild.api.ValidationUtils.blankToNull(lastEventId);
     }
 }

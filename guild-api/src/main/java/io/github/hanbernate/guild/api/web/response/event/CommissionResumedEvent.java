@@ -1,6 +1,8 @@
 package io.github.hanbernate.guild.api.web.response.event;
 
-import io.github.hanbernate.guild.api.GuildIds;
+import lombok.Getter;
+import lombok.Setter;
+
 import io.github.hanbernate.guild.api.model.GuildEventType;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -10,6 +12,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * <p>Carries only the commission id; the receiver resolves the session itself.</p>
  */
 @Schema(description = "SSE commission.resumed frame")
+@Getter
+@Setter
 public class CommissionResumedEvent implements GuildEvent {
 
     @Schema(description = "Event type", example = "commission.resumed")
@@ -19,25 +23,6 @@ public class CommissionResumedEvent implements GuildEvent {
     private String commissionId;
 
     public CommissionResumedEvent() {
-    }
-
-    public String getType() {
-        return type;
-    }
-
-    public void setType(String type) {
-        if (!GuildEventType.COMMISSION_RESUMED.wireValue().equals(type)) {
-            throw new IllegalArgumentException("unexpected event type: " + type);
-        }
-        this.type = type;
-    }
-
-    public String getCommissionId() {
-        return commissionId;
-    }
-
-    public void setCommissionId(String commissionId) {
-        this.commissionId = GuildIds.requireCommissionId(commissionId);
     }
 
     @Override

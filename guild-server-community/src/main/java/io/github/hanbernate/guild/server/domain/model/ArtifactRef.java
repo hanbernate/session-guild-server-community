@@ -1,5 +1,8 @@
 package io.github.hanbernate.guild.server.domain.model;
 
+import io.github.hanbernate.guild.api.error.GuildErrorCode;
+import io.github.hanbernate.guild.api.error.GuildException;
+
 /** One artifact reference in an orchestration result or command. */
 public record ArtifactRef(
         int file,
@@ -8,7 +11,8 @@ public record ArtifactRef(
 
     public ArtifactRef {
         if (file < 0) {
-            throw new IllegalArgumentException("artifact file must not be negative");
+            throw new GuildException(GuildErrorCode.REQUEST,
+                    "artifact file must not be negative");
         }
     }
 }

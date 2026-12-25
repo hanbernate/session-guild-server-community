@@ -1,6 +1,8 @@
 package io.github.hanbernate.guild.api.web.response;
 
-import io.github.hanbernate.guild.api.GuildIds;
+import lombok.Getter;
+import lombok.Setter;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -18,6 +20,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param <T> business payload type, either an object or a list
  */
 @Schema(description = "Unified response envelope: business data in `data`, system status outside it")
+@Getter
+@Setter
 public class HttpResponse<T> {
 
     /** Success code: the empty string. */
@@ -40,38 +44,6 @@ public class HttpResponse<T> {
     }
 
     public HttpResponse(T data) {
-        this.data = data;
-    }
-
-    public String getCode() {
-        return code;
-    }
-
-    public void setCode(String code) {
-        this.code = GuildIds.blankToNull(code) == null ? CODE_OK : code;
-    }
-
-    public String getError() {
-        return error;
-    }
-
-    public void setError(String error) {
-        this.error = GuildIds.blankToNull(error);
-    }
-
-    public String getTraceId() {
-        return traceId;
-    }
-
-    public void setTraceId(String traceId) {
-        this.traceId = GuildIds.blankToNull(traceId);
-    }
-
-    public T getData() {
-        return data;
-    }
-
-    public void setData(T data) {
         this.data = data;
     }
 

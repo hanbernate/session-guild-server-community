@@ -1,6 +1,8 @@
 package io.github.hanbernate.guild.api.web.response.event;
 
-import io.github.hanbernate.guild.api.GuildIds;
+import lombok.Getter;
+import lombok.Setter;
+
 import io.github.hanbernate.guild.api.model.GuildEventType;
 import io.github.hanbernate.guild.api.web.response.CommissionRound;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -12,6 +14,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * current question and latest report.</p>
  */
 @Schema(description = "SSE commission.reported frame")
+@Getter
+@Setter
 public class CommissionReportedEvent implements GuildEvent {
 
     @Schema(description = "Event type", example = "commission.reported",
@@ -27,37 +31,6 @@ public class CommissionReportedEvent implements GuildEvent {
     private CommissionRound currentRound;
 
     public CommissionReportedEvent() {
-    }
-
-    public String getType() {
-        return type;
-    }
-
-    public void setType(String type) {
-        if (type == null || type.isBlank()) {
-            this.type = GuildEventType.COMMISSION_REPORTED.wireValue();
-            return;
-        }
-        if (!GuildEventType.COMMISSION_REPORTED.wireValue().equals(type)) {
-            throw new IllegalArgumentException("unexpected event type: " + type);
-        }
-        this.type = type;
-    }
-
-    public String getCommissionId() {
-        return commissionId;
-    }
-
-    public void setCommissionId(String commissionId) {
-        this.commissionId = GuildIds.requireCommissionId(commissionId);
-    }
-
-    public CommissionRound getCurrentRound() {
-        return currentRound;
-    }
-
-    public void setCurrentRound(CommissionRound currentRound) {
-        this.currentRound = currentRound;
     }
 
     @Override

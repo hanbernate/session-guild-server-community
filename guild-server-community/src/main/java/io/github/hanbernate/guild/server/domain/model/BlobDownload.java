@@ -1,6 +1,8 @@
 package io.github.hanbernate.guild.server.domain.model;
 
-import io.github.hanbernate.guild.api.GuildIds;
+import io.github.hanbernate.guild.api.ValidationUtils;
+import io.github.hanbernate.guild.api.error.GuildErrorCode;
+import io.github.hanbernate.guild.api.error.GuildException;
 import org.springframework.core.io.buffer.DataBuffer;
 import reactor.core.publisher.Flux;
 
@@ -18,10 +20,11 @@ import reactor.core.publisher.Flux;
 public record BlobDownload(String fileName, String digest, long byteSize, Flux<DataBuffer> body) {
 
     public BlobDownload {
-        fileName = GuildIds.requireNonBlank(fileName, "fileName");
-        digest = GuildIds.requireDigest(digest);
+        fileName = ValidationUtils.requireNonBlank(fileName, "fileName");
+        digest = ValidationUtils.requireDigest(digest);
         if (byteSize < 0) {
-            throw new IllegalArgumentException("byteSize must not be negative: " + byteSize);
+            throw new GuildException(GuildErrorCode.REQUEST,
+                    "byteSize must not be negative: " + byteSize);
         }
         body = body == null ? Flux.empty() : body;
     }

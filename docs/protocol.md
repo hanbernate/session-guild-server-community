@@ -151,15 +151,19 @@ nonce 或密钥内容。可能的 `error` 文案：
     "nodes": {
       "id": "",
       "name": "",
-      "groups": [],
+      "groups": "",
       "workspaces": {
         "id": "",
-        "title": ""
+        "title": "",
+        "descriptionUpdatedAt": "yyyy-MM-dd'T'HH:mm:ss.SSSXXX"
       }
     }
   }
 }
 ```
+
+- BOM 定义只有对象和叶子，没有 `[]`：`groups` 这类标量列表用 `""` 选择整个列表，`workspaces` 这类对象列表用嵌套对象逐字段选择。返回结构可以是数组、集合或 Flux。
+- 日期/时间字段的 BOM 叶子值是格式 pattern（如 `yyyy-MM-dd'T'HH:mm:ss.SSSXXX`），由 `DateTimeValueHandler` 把源时间转成调用方要求的格式；`epochMillis`/`epochSeconds` 也可作为便捷值。入参时间字段使用 Unix epoch 毫秒。
 
 响应只包含 `bom` 里出现的字段：
 
@@ -174,7 +178,7 @@ nonce 或密钥内容。可能的 `error` 文案：
         "groups": ["render-team", "ops"],
         "workspaces": [
           {
-            "id": "winbox/6b0e6f0e-…",
+            "id": "6b0e6f0e-…",
             "title": "渲染管线"
           }
         ]
@@ -190,8 +194,7 @@ nonce 或密钥内容。可能的 `error` 文案：
 - 响应不再带 `ok`：成功时 `code` 为空串、业务数据在 `data.nodes`，失败走统一信封。
 - 不返回路径，也不返回 worker 公钥；调用方不直接连接 worker。
 - `workspaces` 从属于父节点，所以不再重复 `nodeId` / `nodeName`；归属由父节点决定。
-- workspace 只有 `id` 和 `title`；`remoteId` 已去掉，worker 内部 id 从 `id` 里拆出。
-- `workspaces[].id` 是路由键 `nodeId/remoteId`，publish 时原样使用。
+- workspace 的 `id` 只是该节点内的 workspace id；调用方从父节点取得 `nodeId` 时不需要解析或拼接字符串。
 
 ### 4.2 `POST /commissions`
 
@@ -244,12 +247,13 @@ nonce 或密钥内容。可能的 `error` 文案：
 
 ```json
 {
-  "workspace": "winbox/6b0e6f0e-…",
+  "nodeId": "winbox",
+  "workspaceId": "6b0e6f0e-…",
   "title": "补一版渲染脚本",
   "commission": "……需求正文（含回报纪律）……",
   "commissionValue": 1000,
   "group": "render-team",
-  "access": { "owner": "rwx", "group": "r-x", "other": "---" },
+  "access": "750",
   "sandboxPermission": "workspace-write",
   "client": {
     "nodeId": "hub-dev",
@@ -288,7 +292,7 @@ nonce 或密钥内容。可能的 `error` 文案：
 - 幂等键是 `origin_node_id` + 请求内容哈希：同 origin 同哈希返回第一次的结果并置
   `duplicate: true`，内容不同则是另一条新委托。因为 `commissionId` 由服务端生成，调用方
   无法用它做重试去重，重试要保证请求内容一致。
-- 响应不复述请求里已有的内容：`title`、`workspace`、`files`、`group`、`access`、
+- 响应不复述请求里已有的内容：`title`、`workspaceId`、`files`、`group`、`access`、
   `sandboxPermission` 都是入参，不在 `data` 里重复。`data` 只给服务端生成的 `commissionId` 和
   调用方无法得知的事实（`duplicate`、`notes`、`relay`）。
   解析后的有效 group / ACL 用 `POST /commissions` 的 `Commission.group`、`Commission.access` 读。
@@ -302,14 +306,15 @@ nonce 或密钥内容。可能的 `error` 文案：
 - `commission` 正文自己包含回报纪律（review/unattended 之类的文字）；协议不再有 `mode`
   字段，也没有 `selection`。调用方要把“完成后先给谁确认/是否立即回报”写进需求正文。
 - `commissionValue` 是委托价值：可省略的非负整数，缺省为 `0`，负数返回 `400`。
-- `group` 是 ACL 受众，可省略；省略时用 owner（发布者）所属的主 group。`workspace` 仍是执行目标；
+- `group` 是 ACL 受众，可省略；省略时用 owner（发布者）所属的主 group。`workspaceId` 仍是执行目标；
   group 不是 worker 池，不会改变“一个任务一个目标节点”。响应里的 `group` 是解析后的有效 group。
   如果 owner 没有主 group 或归属有歧义，发布返回 400/403，要求显式指定 group。
-- `access` 是任务级 ACL，三个主体 `owner` / `group` / `other`，三个动作 `r` / `w` / `x`：
-  - `read`：读正文、状态、报告、事件；
-  - `write`：追加/steer；不允许改写已发布正文；
-  - `complete`：领取/执行/提交完成或拒绝报告。
-  默认 `750`：owner `rwx`，group `r-x`，other `---`。owner 由认证 principal 决定，不能自报。
+- `access` 是任务级 ACL，使用三位八进制字符串，依次是 `owner` / 有效 group / `other`：
+  - 4：读正文、状态、报告、事件；
+  - 2：追加/steer；不允许改写已发布正文；
+  - 1：领取/执行/提交完成或拒绝报告。
+  默认 `750`。插件侧只发送和接收这个三位字符串，不使用 `rwx` 符号或 `{owner,group,other}` 对象；
+  owner 由认证 principal 决定，不能自报。
 - `sandboxPermission` 是目标机器的 sandbox preset，不是任务 ACL；两者独立。
 - 带 `files` 时，调用方先把字节 `POST /blobs` 到 server；任务事件只带 digest/name/bytes，
   Guild Server 在转发前把字节推给目标节点。任一 digest 缺失返回 `409 blob-missing`。
@@ -353,8 +358,9 @@ questAgent 节点回报一轮，是接收方的**上行**半边：
 - `status` 只能是 `completed` / `declined`，与插件的两种回报一致。
 - 不带 `sessionId`：questAgent 就是会话持有者，Guild Server 用 `commissionId` 定位。
 - 产物用 `artifacts` 引用同一报告的 `files`：每条只保存 `{ file, description? }`，`file` 是指向 `files` 数组的 0 起始下标；Guild Server 不存产物本体。
-- `declined` 报告可带 `suggestedWorkspace`（与 publish 兼容的 workspace ref）与
-  `workspaceDescriptionUpdatedAt`（UTC ISO-8601）；查询/SSE 的 `latestReport` 使用同名字段。
+- `declined` 报告可带 `suggestedNodeId`、`suggestedWorkspaceId`（与 publish 的独立参数一致）与
+  `workspaceDescriptionUpdatedAt`（Unix epoch 毫秒）；SSE 的 `latestReport` 使用同名字段，
+  查询结果把当前轮字段平铺在 `Commission` 上。
 - 响应是统一信封，`data` 为空对象。
 - Guild Server 收到后落轮次、结算委托，并向 questClient 发 `commission.reported`。
 
@@ -418,7 +424,7 @@ X-Guild-File-Name: frame.exr
 | 事件名 | 方向 | 何时 | data |
 |---|---|---|---|
 | `ready` | Guild Server → 订阅方 | 连接建立后立即 | `ReadyEvent`：`node`、`description` |
-| `commission.assigned` | Guild Server → questAgent | 有人向本节点发布了委托 | `CommissionAssignedEvent`：commissionId、workspace、commission、group、access、sandboxPermission、client、guild、files |
+| `commission.assigned` | Guild Server → questAgent | 有人向本节点发布了委托 | `CommissionAssignedEvent`：commissionId、nodeId、workspaceId、commission、group、access、sandboxPermission、client、guild、files |
 | `commission.appended` | Guild Server → questAgent | 追加投递或开新一轮 | `CommissionAppendedEvent`：commissionId、message、round、files |
 | `commission.resumed` | Guild Server → questAgent | 唤醒/恢复 commissionSession | `CommissionResumedEvent`：commissionId |
 | `blob.uploaded` | Guild Server → questAgent | 有附件可用 | `BlobUploadedEvent`：digest、name、bytes |
@@ -436,7 +442,7 @@ X-Guild-File-Name: frame.exr
 
 | HTTP | `code` 示例 | 场景 | 插件看到 |
 |---|---|---|---|
-| 400 | `request` / `workspace-not-found` | 参数缺失、workspace 无法解析 | `request` |
+| 400 | `request` / `workspace-not-found` | 参数缺失、nodeId/workspaceId 语法错或 workspace 不存在 | `request` |
 | 401 | `unauthorized` | 签名、时间戳、nonce、节点未注册 | `unauthorized`（终态） |
 | 403 | `forbidden` / `files-disabled` / `over-ceiling` | ACL 拒绝、文件被禁用、请求权限超上限 | `unauthorized`（终态） |
 | 404 | `not-found` | commission 或节点不存在 | `not-found`（终态） |

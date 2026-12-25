@@ -1,10 +1,11 @@
 package io.github.hanbernate.guild.server.config;
 
-import io.github.hanbernate.guild.api.GuildIds;
+import io.github.hanbernate.guild.api.ValidationUtils;
 import io.github.hanbernate.guild.api.auth.GuildSignatures;
+import io.github.hanbernate.guild.api.error.GuildErrorCode;
+import io.github.hanbernate.guild.api.error.GuildException;
 import org.springframework.stereotype.Component;
 
-import java.security.GeneralSecurityException;
 import java.security.PublicKey;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -31,20 +32,20 @@ public class NodeDirectory {
             if (config == null) {
                 continue;
             }
-            String id = GuildIds.requireNodeId(config.getId());
+            String id = ValidationUtils.requireNodeId(config.getId());
             String name = config.getName() == null || config.getName().isBlank()
                     ? id : config.getName();
             PublicKey publicKey;
             try {
                 publicKey = GuildSignatures.parsePublicKey(config.getPublicKey());
-            } catch (GeneralSecurityException | IllegalArgumentException failure) {
-                throw new IllegalStateException(
+            } catch (GuildException failure) {
+                throw new GuildException(GuildErrorCode.SERVER,
                         "node " + id + " has an unreadable public key", failure);
             }
             String fingerprint = GuildSignatures.fingerprint(publicKey);
             String existing = fingerprintOwners.putIfAbsent(fingerprint, id);
             if (existing != null) {
-                throw new IllegalStateException(
+                throw new GuildException(GuildErrorCode.SERVER,
                         "nodes " + existing + " and " + id + " share a public key fingerprint");
             }
             NodeIdentity identity = new NodeIdentity(
@@ -59,7 +60,8 @@ public class NodeDirectory {
                     config.isEnabled()
             );
             if (nodes.putIfAbsent(id, identity) != null) {
-                throw new IllegalStateException("duplicate node id in configuration: " + id);
+                throw new GuildException(GuildErrorCode.SERVER,
+                        "duplicate node id in configuration: " + id);
             }
         }
         this.byId = Collections.unmodifiableMap(nodes);

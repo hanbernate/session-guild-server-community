@@ -130,9 +130,9 @@ ACL 受众组。组本身不含执行节点池语义；`guild_commission.group_i
 | `origin_node_id` | 谁发布；决定谁能查询/追加，也是 SSE 过滤键 |
 | `id` | Guild Server 生成的 `q-xxxxxxxx`；调用方不提供，发布响应里返回 |
 | `target_node_id` | 路由到的 worker |
-| `target_workspace_id` | worker 内部 workspace id（不含 `nodeId/`） |
+| `target_workspace_id` | worker 内部 workspace id；与 `target_node_id` 独立存储 |
 | `group_id` | 解析后的有效 ACL 组；请求可省略，服务端填 owner 的主 group |
-| `access_mode` | 任务 ACL，9 字符 `rwxr-x---`，默认 `rwxr-x---`（750） |
+| `access_mode` | 任务 ACL，三位八进制字符串，默认 `750` |
 | `title` | 展示标题 |
 | `commission_text` | 需求正文，原样保存，用于重试与审计 |
 | `requested_sandbox_permission` | questClient 请求的 preset，可为空 |

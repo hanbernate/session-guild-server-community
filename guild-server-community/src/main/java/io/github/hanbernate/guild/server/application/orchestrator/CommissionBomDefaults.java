@@ -1,15 +1,50 @@
 package io.github.hanbernate.guild.server.application.orchestrator;
 
+import io.github.hanbernate.guild.server.support.BomJson;
 import io.github.hanbernate.jsonbom.api.Bom;
 import io.github.hanbernate.jsonbom.api.BomOrValue;
 
 /**
- * The request BOM's default tree: every field the query result can expose.
+ * The interface BOM's default tree: every field the query response can expose.
  *
  * <p>{@link CommissionQuery} normalises a null/empty BOM to this tree, so the
- * repository and orchestrator never branch on "no BOM".</p>
+ * repository and orchestrator never branch on "no BOM". The orchestrator
+ * transforms this interface BOM into the upstream BOM before the repository
+ * sees it.</p>
  */
 public final class CommissionBomDefaults {
+
+    /**
+     * Large BOMs are easier to read as JSON. This is the full interface
+     * selection tree; it is parsed once and cloned by {@link #allFields()}.
+     */
+    private static final Bom ALL_FIELDS = BomJson.read("""
+            {
+              "commissions": {
+                "commissionId": "",
+                "status": "",
+                "round": "",
+                "summary": "",
+                "outcome": "",
+                "artifacts": {
+                  "file": "",
+                  "description": ""
+                },
+                "files": {
+                  "digest": "",
+                  "name": "",
+                  "bytes": ""
+                },
+                "title": "",
+                "group": "",
+                "access": "",
+                "checkedAt": "",
+                "missing": "",
+                "code": "",
+                "error": ""
+              }
+            }
+            """);
 
     private CommissionBomDefaults() {
     }
@@ -39,33 +74,6 @@ public final class CommissionBomDefaults {
     }
 
     public static Bom allFields() {
-        Bom commissions = new Bom();
-        commissions.put("commissionId", BomOrValue.EMPTY);
-        commissions.put("status", BomOrValue.EMPTY);
-        commissions.put("round", BomOrValue.EMPTY);
-        commissions.put("summary", BomOrValue.EMPTY);
-        commissions.put("outcome", BomOrValue.EMPTY);
-        commissions.put("artifacts", new BomOrValue(null, fields(
-                "file", "description")));
-        commissions.put("files", new BomOrValue(null, fields("digest", "name", "bytes")));
-        commissions.put("title", BomOrValue.EMPTY);
-        commissions.put("group", BomOrValue.EMPTY);
-        commissions.put("access", new BomOrValue(null, fields("owner", "group", "other")));
-        commissions.put("checkedAt", BomOrValue.EMPTY);
-        commissions.put("missing", BomOrValue.EMPTY);
-        commissions.put("code", BomOrValue.EMPTY);
-        commissions.put("error", BomOrValue.EMPTY);
-
-        Bom root = new Bom();
-        root.put("commissions", new BomOrValue(null, commissions));
-        return root;
-    }
-
-    private static Bom fields(String... names) {
-        Bom bom = new Bom();
-        for (String name : names) {
-            bom.put(name, BomOrValue.EMPTY);
-        }
-        return bom;
+        return ALL_FIELDS.clone();
     }
 }

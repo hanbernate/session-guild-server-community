@@ -36,10 +36,10 @@ GuildControlController
 
 | 契约 | 实现落点 | 状态 |
 |---|---|---|
-| `GuildNodeOrchestrator` | `application/api/CommunityGuildOrchestrator` | 未实现 |
+| `GuildNodeOrchestrator` | 节点/发现赛道提供（单类多接口或每接口一类由赛道决定） | 待做 |
+| `GuildNodeRegistryOrchestrator` | 节点注册赛道提供 | 待做 |
 | `GuildCommissionCommandOrchestrator`（publish/append/report/resume） | 本切片新增命令侧实现 | 待做 |
 | `GuildCommissionQueryOrchestrator` | `application/orchestrator/CommissionQueryOrchestrator` | 已实现 |
-| `GuildWorkspaceOrchestrator` | `CommunityGuildOrchestrator` | 未实现 |
 | `GuildBlobOrchestrator`（upload/download） | 附件切片实现 | 待做 |
 | `GuildEventOrchestrator`（SSE） | downlink 切片实现 | 待做 |
 
@@ -57,8 +57,10 @@ GuildControlController
 - Repository 接口放 `domain/port/out`（命令侧新增如 `CommissionEventRepository`、
   `CommissionSnapshotRepository`、`CommissionProjectionRepository`），实现放
   `adapter/out/persistence/Jdbc*Repository`；**入参和返回都是 `Mono`**，一个方法一次 IO。
-- 命令对象在 record 紧凑构造器里做非空/范围校验（参照 `PublishCommissionCommand`）；
-  不要把 Guild Server 生成字段（`commissionId`、`version`、`commandId`）放进命令，它们由命令侧生成。
+- HTTP 请求/路径/Header 字段在 `guild-api` 侧用 JSR303；命令对象不要重复字段级非空/范围校验，
+  只保留跨字段/业务规则（例如 artifacts 只能用于 completed、至少更新一个 flag）和无法由入站 DTO
+  表达的内部不变量。`ValidationUtils.require*` 仅用于领域值对象和解析器的提前失败校验。不要把 Guild Server
+  生成字段（`commissionId`、`version`、`commandId`）放进命令，它们由命令侧生成。
 
 ## 3. 聚合与事件
 
@@ -76,6 +78,8 @@ GuildControlController
   它是**纯函数**：不读库、不读时钟、不生成 id。
 - `decide(command, state, now, newId)`：纯函数，返回 0 或 1 条待追加事件；不合法输入抛
   领域异常（not-found/forbidden/conflict），**不要用事件表达失败**。
+- 项目代码统一抛 `GuildException`；不要直接抛 `IllegalArgumentException`/`IllegalStateException`，
+  由其他异常触发时把原异常放进 `cause`。
 - 事件 payload（`payload_json`）字段（规范化 JSON，不含 wire DTO、不含 BOM）：
   - `CommissionPublished`：commissionId、originNodeId、targetNodeId、targetWorkspaceId、
     targetWorkspaceTitle、title、commissionText、commissionValue、groupId、accessMode、

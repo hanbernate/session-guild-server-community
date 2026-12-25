@@ -7,6 +7,7 @@
 
 | Skill | 何时加载 | 约束范围 |
 |---|---|---|
+| `racing-code` | 启动多模型并行竞速 + CR 评审流程时 | 项目流程见 `docs/racing-code.md`：阶段路由、worktree 赛道隔离、CR 评审闭环；改代码时与对应领域 skill 一起加载 |
 | `reactor-guidelines` | 改任何 Mono/Flux 代码 | cache、flatMap、Mono 参数跨层、测试替身、映射工具 |
 | `guild-query-pipeline` | 改查询端点/投影读取/BOM | Controller/Orchestrator/Service/Repository 分层、BOM 契约/日志、BOM 下推 SQL、jsonbom、默认/控制字段 |
 | `guild-api-contract` | 改 `guild-api`、OpenAPI、wire DTO 或发插件委托 | 插件契约边界、只增不改、OpenAPI/测试同步、委托流程 |
@@ -17,6 +18,7 @@
 推荐顺序：
 
 ```text
+启动 racing 流程：docs/racing-code.md + racing-code skill
 改代码前：reactor-guidelines + 对应领域 skill
 改 API：guild-api-contract
 改查询：guild-query-pipeline
@@ -33,10 +35,12 @@
 - 六个细粒度 orchestrator 契约在社区版 `application/orchestrator`；没有 `GuildOrchestrator`/`GuildCommissionOrchestrator` 聚合接口。
 - Orchestrator 只排序依赖；Service 纯逻辑（普通对象，非 Mono）；Repository 是 IO（Mono 入参/出参）。
 - JsonBom 是客户端字段契约：BOM 键是响应字段名，`@BomMapping.value` 是源模型路径；请求入口记录**归一前**的
-  客户端原始 BOM（字段树 + 规格，脱敏）用于字段使用/共现分析；有嵌套路径/派生字段时用 `transformBom`
-  生成上游 BOM，`map` 仍用原始请求 BOM。当前扁平查询共用 `selection` 是特例。
+  客户端原始 BOM（字段树 + 规格，脱敏）用于字段使用/共现分析。jsonbom 支持嵌套 BOM 和嵌套目标；
+  不要为了方便映射压平接口。接口 BOM 交给 Controller 的 `map`，Orchestrator 用 `BomAdapter.transformBom`
+  生成上游 BOM 给 repository。
 - 查询使用 jsonbom：空/ null BOM 归一为默认全字段（本仓库协议，不是库语义），任意 BOM **强制**并入
-  `commissionId/missing/code/error` 控制字段；SQL 只读请求列；`JsonBomMapper` 映射在 Orchestrator；
+  `commissionId/missing/code/error` 控制字段；默认 BOM 等大字段树用 JSON 文本块 + 通用 `BomJson` 反序列化；
+  SQL 只读请求列；响应 `JsonBomMapper` 映射在 Controller，Orchestrator 只用 `BomAdapter` 转换 BOM；
   无 `restoreMissing`；Repository 可以接收 `Bom`，禁止 `JsonBomMapper`。
 - 无 nonce 表、无 Flyway、无 `guild_delivery`；schema 用幂等 `schema.sql`。
 

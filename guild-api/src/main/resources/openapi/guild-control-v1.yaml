@@ -8,9 +8,10 @@ info:
     `dsh-session-guild` plugin: the plugin points `peers[].url` at the Guild Server and
     keeps using the same request/response shapes.
 
-    The enterprise edition implements the same paths and schemas. Fields are
-    only ever added, never removed or re-typed, within version 1 of the route
-    prefix (`/guild-remote/v1`).
+    The enterprise edition implements the same paths and schemas. The v1
+    contract is not yet publicly released; the node reporting route is fixed as
+    `POST /node` and the former unreleased `/workspaces` route is intentionally
+    absent.
 
     Authentication is Ed25519 or RSA request signing (see `GuildAuth`).
     `X-Guild-Node` identifies the caller; the Guild Server looks up the registered
@@ -56,8 +57,8 @@ paths:
       description: |
         The Guild Server authenticates the caller and returns only nodes that caller may
         use, with workspaces nested. The request carries optional filters and a
-        jsonbom field-selection tree; only requested fields are populated.
-        Filesystem paths are never exposed.
+        required jsonbom field-selection tree; only requested fields are populated.
+        The server does not provide a default BOM. Filesystem paths are never exposed.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
         - $ref: "#/components/parameters/GuildAuth"
@@ -80,16 +81,17 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-  /workspaces:
+  /node:
     post:
-      tags: [nodes]
-      operationId: registerWorkspaces
-      summary: Replace the workspaces a node exposes
+      tags: [control]
+      operationId: reportNode
+      summary: Report the caller's complete node profile
       description: |
-        A worker pushes the full set of workspaces it accepts commissions for. The
-        list is authoritative: a workspace missing from it disappears from
-        discovery. Sending an empty list exposes nothing. The Guild Server never reads
-        the node's configuration and never calls it back.
+        The caller reports its display profile and full workspace snapshot.
+        The signed node identity is authoritative; the body nodeId must equal it.
+        The workspace list is authoritative: a workspace missing from it disappears
+        from discovery and an empty list exposes nothing. The body may not change
+        the node's public key, roles, enabled flag or groups.
       parameters:
         - $ref: "#/components/parameters/GuildNode"
         - $ref: "#/components/parameters/GuildAuth"
@@ -98,20 +100,20 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/WorkspaceRegistrationRequest"
+              $ref: "#/components/schemas/NodeReportRequest"
       responses:
         "200":
-          description: Snapshot replaced
+          description: Node profile snapshot accepted
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/WorkspaceRegistrationResponse"
+                $ref: "#/components/schemas/NodeReportResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /commissions/publish:
     post:
@@ -263,6 +265,7 @@ paths:
           required: true
           schema:
             type: string
+            pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
       requestBody:
         required: true
         content:
@@ -302,6 +305,7 @@ paths:
           required: true
           schema:
             type: string
+            pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
       requestBody:
         required: true
         content:
@@ -340,6 +344,7 @@ paths:
           required: true
           schema:
             type: string
+            pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
       requestBody:
         required: true
         content:
@@ -487,6 +492,7 @@ paths:
           required: true
           schema:
             type: string
+            pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
         - name: digest
           in: path
           required: true
@@ -656,13 +662,13 @@ components:
       required: [id, title]
       description: |
         A workspace belongs to the node that lists it, so the owning node is the
-        parent `AvailableNode` and is not repeated here. `id` encodes the node
-        and the workspace id inside that worker.
+        parent `AvailableNode` and is not repeated here. `id` is only the
+        workspace id inside that worker.
       properties:
         id:
           type: string
-          description: Routing key `nodeId/remoteWorkspaceId`.
-          examples: ["winbox/6b0e6f0e-3a62-4a54-b8aa-1c0d4c0f0a11"]
+          description: Workspace id inside the parent node.
+          examples: ["6b0e6f0e-3a62-4a54-b8aa-1c0d4c0f0a11"]
         title:
           type: string
         description:
@@ -671,13 +677,13 @@ components:
           example: Video rendering workspace
         descriptionUpdatedAt:
           type: string
-          format: date-time
-          description: UTC ISO-8601 timestamp when the description was last changed.
+          description: Timestamp formatted by the BOM date pattern; default ISO-8601 UTC.
           example: "2026-12-20T00:00:00.000Z"
 
     AvailableNodesRequest:
       type: object
       description: Filters plus a jsonbom field-selection tree.
+      required: [bom]
       properties:
         nodeId:
           type: string
@@ -688,19 +694,22 @@ components:
           pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
         bom:
           type: object
+          minProperties: 1
           additionalProperties: true
-          description: jsonbom tree; only keys present here are populated in the response.
+          description: |
+            Required jsonbom tree; only keys present here are populated in the response.
+            The server has no default BOM. `nodes` must be a nested object.
           example:
             nodes:
               id: ""
               name: ""
               description: ""
-              groups: []
+              groups: ""
               workspaces:
                 id: ""
                 title: ""
                 description: ""
-                descriptionUpdatedAt: ""
+                descriptionUpdatedAt: "yyyy-MM-dd'T'HH:mm:ss.SSSXXX"
 
     AvailableNodesResponse:
       allOf:
@@ -735,15 +744,27 @@ components:
           description: Workspace description; empty string when not configured.
           example: 视频渲染工作区
         descriptionUpdatedAt:
-          type: string
-          format: date-time
-          description: UTC ISO-8601 timestamp when the description was last changed.
-          example: "2026-12-20T00:00:00.000Z"
+          type: integer
+          format: int64
+          description: Unix epoch milliseconds when the description was last changed.
+          example: 1798000000000
 
-    WorkspaceRegistrationRequest:
+    NodeReportRequest:
       type: object
-      required: [workspaces]
+      required: [nodeId, name, workspaces]
       properties:
+        nodeId:
+          type: string
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          description: Must equal the signed X-Guild-Node identity.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 2048
+          description: Optional; absent or null means empty.
         workspaces:
           type: array
           maxItems: 500
@@ -751,22 +772,27 @@ components:
           items:
             $ref: "#/components/schemas/WorkspaceDescriptor"
 
-    WorkspaceRegistrationResponse:
+    NodeReportResponse:
       allOf:
         - $ref: "#/components/schemas/HttpResponse"
         - type: object
           properties:
             data:
-              $ref: "#/components/schemas/WorkspaceRegistrationData"
+              $ref: "#/components/schemas/NodeReportData"
 
-    WorkspaceRegistrationData:
+    NodeReportData:
       type: object
-      required: [count]
+      required: [nodeId, workspaceCount, updatedAt]
       properties:
-        count:
+        nodeId:
+          type: string
+        workspaceCount:
           type: integer
           minimum: 0
-          description: Number of workspaces now exposed by the caller.
+        updatedAt:
+          type: string
+          format: date-time
+          description: Server time of the profile update.
 
     HttpResponse:
       type: object
@@ -823,7 +849,39 @@ components:
         title:
           type: string
 
+    ClientRequest:
+      type: object
+      description: Original delegator supplied with a publish request; node identity is overwritten by the authenticated principal.
+      properties:
+        nodeId:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
+        nodeName:
+          type: string
+        description:
+          type: string
+          description: Free-form delegator description.
+        sessionId:
+          type: string
+        title:
+          type: string
+
     FileDescriptor:
+      type: object
+      required: [digest, name, bytes]
+      properties:
+        digest:
+          type: string
+          pattern: "^sha256:[a-f0-9]{64}$"
+        name:
+          type: string
+          maxLength: 255
+        bytes:
+          type: integer
+          format: int64
+          minimum: 0
+
+    FileDescriptorRequest:
       type: object
       required: [digest, name, bytes]
       properties:
@@ -850,6 +908,18 @@ components:
         description:
           type: string
 
+    ArtifactRequest:
+      type: object
+      required: [file]
+      description: A reference to one file in the same report.
+      properties:
+        file:
+          type: integer
+          minimum: 0
+          description: Zero-based index into the same report's files array.
+        description:
+          type: string
+
     RoutingInfo:
       type: object
       required: [reason, source]
@@ -862,17 +932,28 @@ components:
           type: string
           enum: [user_selected, model_inferred]
 
+    RoutingInfoRequest:
+      type: object
+      required: [reason, source]
+      description: Why a remote target was selected and how.
+      properties:
+        reason:
+          type: string
+        source:
+          type: string
+          enum: [user_selected, model_inferred]
+
     PublishCommissionRequest:
       type: object
-      required: [node, workspace, commission, routing]
+      required: [nodeId, workspaceId, commission, routing]
       properties:
-        node:
+        nodeId:
           type: string
           description: Target worker node id.
           example: winbox
-        workspace:
+        workspaceId:
           type: string
-          description: Workspace id inside the target node; not the `nodeId/remoteId` routing key.
+          description: Workspace id inside the target node.
           example: 6b0e6f0e-3a62-4a54-b8aa-1c0d4c0f0a11
         title:
           type: string
@@ -892,19 +973,22 @@ components:
           description: Optional receiving ACL group; omitted means the owner's primary group. The response carries the effective group.
           pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
         access:
-          $ref: "#/components/schemas/CommissionAccess"
+          type: string
+          pattern: "^[0-7]{3}$"
+          default: "750"
+          description: Commission ACL as three octal digits (owner, group, other).
         sandboxPermission:
           type: string
           description: Requested preset hint. The target node's policy decides the grant.
         client:
-          $ref: "#/components/schemas/Client"
+          $ref: "#/components/schemas/ClientRequest"
         routing:
-          $ref: "#/components/schemas/RoutingInfo"
+          $ref: "#/components/schemas/RoutingInfoRequest"
         files:
           type: array
           maxItems: 1000
           items:
-            $ref: "#/components/schemas/FileDescriptor"
+            $ref: "#/components/schemas/FileDescriptorRequest"
 
     PublishCommissionResponse:
       allOf:
@@ -938,27 +1022,6 @@ components:
       type: string
       enum: [ask, accepted, declined, completed]
 
-    CommissionAccess:
-      type: object
-      description: Commission ACL; owner/group/other x read/write/complete. Default 750.
-      properties:
-        owner:
-          type: string
-          pattern: "^[r-][w-][x-]$"
-          default: rwx
-        group:
-          type: string
-          pattern: "^[r-][w-][x-]$"
-          default: r-x
-        other:
-          type: string
-          pattern: "^[r-][w-][x-]$"
-          default: '---'
-      example:
-        owner: rwx
-        group: r-x
-        other: '---'
-
     Commission:
       type: object
       required: [commissionId, status]
@@ -966,7 +1029,8 @@ components:
         One commission, shared by every read path: `GET /commissions/{commissionId}` returns it as
         `data`, and `POST /commissions` returns a list of it. Also used for a failed
         batch item, where `status` is `missing` and `code`/`error` are set while
-        the envelope stays successful. Only the current round is exposed.
+        the envelope stays successful. The shape is flat so the plugin BOM maps
+        directly onto it.
       properties:
         commissionId:
           type: string
@@ -974,17 +1038,33 @@ components:
           type: string
           enum: [in_progress, completed, declined, missing]
           description: A value of missing marks a failed batch item.
-        currentRound:
-          $ref: "#/components/schemas/CommissionRound"
+        round:
+          type: integer
+        outcome:
+          $ref: "#/components/schemas/ReportOutcome"
+        summary:
+          type: string
+        artifacts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Artifact"
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/FileDescriptor"
         title:
           type: string
         group:
           type: string
           description: Effective ACL group.
         access:
-          $ref: "#/components/schemas/CommissionAccess"
-        runtime:
-          $ref: "#/components/schemas/CommissionRuntime"
+          type: string
+          pattern: "^[0-7]{3}$"
+          description: Effective commission ACL as three octal digits.
+        checkedAt:
+          type: integer
+          format: int64
+          description: Unix epoch milliseconds when the query observed the row.
         code:
           type: string
           description: Error code for a failed batch item.
@@ -1034,12 +1114,16 @@ components:
           description: Report outcome (the plugin's status).
         summary:
           type: string
-        suggestedWorkspace:
+        suggestedNodeId:
           type: string
-          description: Suggested workspace ref when the receiver declines.
+          description: Suggested target node when the receiver declines.
+        suggestedWorkspaceId:
+          type: string
+          description: Suggested workspace id inside that node.
         workspaceDescriptionUpdatedAt:
           type: string
-          description: UTC ISO-8601 timestamp when the receiver updated the workspace description.
+          description: Timestamp formatted by the BOM date pattern; default ISO-8601 UTC.
+          example: "2026-12-20T00:00:00.000Z"
         artifacts:
           type: array
           description: Artifact references into this report's files array.
@@ -1049,6 +1133,38 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FileDescriptor"
+        truncated:
+          type: boolean
+
+    CommissionReportRequest:
+      type: object
+      required: [outcome, summary]
+      description: Report event supplied by the receiving node.
+      properties:
+        seq:
+          type: integer
+          minimum: 1
+        outcome:
+          $ref: "#/components/schemas/ReportOutcome"
+        summary:
+          type: string
+        suggestedNodeId:
+          type: string
+        suggestedWorkspaceId:
+          type: string
+        workspaceDescriptionUpdatedAt:
+          type: integer
+          format: int64
+          description: Unix epoch milliseconds when the receiver updated the workspace description.
+          example: 1798000000000
+        artifacts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArtifactRequest"
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/FileDescriptorRequest"
         truncated:
           type: boolean
 
@@ -1138,7 +1254,7 @@ components:
           type: integer
           minimum: 1
         report:
-          $ref: "#/components/schemas/CommissionReport"
+          $ref: "#/components/schemas/CommissionReportRequest"
 
     AppendCommissionRequest:
       type: object
@@ -1159,7 +1275,7 @@ components:
         files:
           type: array
           items:
-            $ref: "#/components/schemas/FileDescriptor"
+            $ref: "#/components/schemas/FileDescriptorRequest"
 
     ResumeCommissionRequest:
       type: object
@@ -1223,7 +1339,7 @@ components:
 
     CommissionAssignedEvent:
       type: object
-      required: [type, commissionId, workspace, commission, routing]
+      required: [type, commissionId, nodeId, workspaceId, commission, routing]
       description: |
         `commission.assigned`: a commission was published to this receiving node. This is the
         publish payload as the receiver sees it — the Guild Server has already generated
@@ -1234,9 +1350,12 @@ components:
           const: commission.assigned
         commissionId:
           type: string
-        workspace:
+        nodeId:
           type: string
-          description: Target workspace on the receiving node.
+          description: Target worker node id.
+        workspaceId:
+          type: string
+          description: Target workspace id inside that node.
         title:
           type: string
         commission:
@@ -1250,7 +1369,9 @@ components:
           type: string
           description: Effective receiving group.
         access:
-          $ref: "#/components/schemas/CommissionAccess"
+          type: string
+          pattern: "^[0-7]{3}$"
+          description: Effective commission ACL as three octal digits.
         sandboxPermission:
           type: string
           description: Requested preset hint; the receiver decides the grant.

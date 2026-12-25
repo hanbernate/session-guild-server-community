@@ -1,8 +1,14 @@
 package io.github.hanbernate.guild.api.web.request;
 
-import io.github.hanbernate.guild.api.GuildIds;
-import io.github.hanbernate.guild.api.web.FileDescriptor;
+import lombok.Getter;
+import lombok.Setter;
+
+import io.github.hanbernate.guild.api.ValidationUtils;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -15,55 +21,27 @@ import java.util.List;
  * session cannot steer someone else's commission.</p>
  */
 @Schema(description = "Append a follow-up or open the next round")
+@Getter
+@Setter
 public class AppendCommissionRequest {
 
+    @Pattern(regexp = "^\\s*$|" + ValidationUtils.COMMISSION_ID_PATTERN,
+            message = "commissionId has invalid syntax")
     @Schema(description = "Commission id; the path parameter is authoritative")
     private String commissionId;
 
+    @NotBlank
     @Schema(description = "Follow-up message")
     private String message;
 
+    @Min(1)
     @Schema(description = "Round being opened or steered", example = "2")
     private Integer round;
 
+    @Valid
     @Schema(description = "Files already uploaded to the target")
-    private List<FileDescriptor> files = new ArrayList<>();
+    private List<FileDescriptorRequest> files = new ArrayList<>();
 
     public AppendCommissionRequest() {
-    }
-
-    public String getCommissionId() {
-        return commissionId;
-    }
-
-    public void setCommissionId(String commissionId) {
-        this.commissionId = commissionId == null || commissionId.isBlank() ? null : GuildIds.requireCommissionId(commissionId);
-    }
-
-    public String getMessage() {
-        return message;
-    }
-
-    public void setMessage(String message) {
-        this.message = GuildIds.requireNonBlank(message, "message");
-    }
-
-    public Integer getRound() {
-        return round;
-    }
-
-    public void setRound(Integer round) {
-        if (round != null && round < 1) {
-            throw new IllegalArgumentException("round must be positive");
-        }
-        this.round = round;
-    }
-
-    public List<FileDescriptor> getFiles() {
-        return files;
-    }
-
-    public void setFiles(List<FileDescriptor> files) {
-        this.files = files == null ? new ArrayList<>() : new ArrayList<>(files);
     }
 }

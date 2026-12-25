@@ -1,6 +1,8 @@
 package io.github.hanbernate.guild.api.web.response;
 
-import io.github.hanbernate.guild.api.GuildIds;
+import lombok.Getter;
+import lombok.Setter;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -10,6 +12,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * {@code GET /commissions/{commissionId}/blobs/{digest}} or the retention expires.</p>
  */
 @Schema(description = "Uploaded file accepted for relay")
+@Getter
+@Setter
 public class BlobUploadResponse extends HttpResponse<BlobUploadResponse.Data> {
 
     public BlobUploadResponse() {
@@ -20,6 +24,8 @@ public class BlobUploadResponse extends HttpResponse<BlobUploadResponse.Data> {
     }
 
     @Schema(name = "BlobUploadData", description = "Blob upload payload")
+    @Getter
+    @Setter
     public static class Data {
 
         @Schema(description = "Computed digest",
@@ -30,25 +36,6 @@ public class BlobUploadResponse extends HttpResponse<BlobUploadResponse.Data> {
         private long bytes;
 
         public Data() {
-        }
-
-        public String getDigest() {
-            return digest;
-        }
-
-        public void setDigest(String digest) {
-            this.digest = GuildIds.requireDigest(digest);
-        }
-
-        public long getBytes() {
-            return bytes;
-        }
-
-        public void setBytes(long bytes) {
-            if (bytes < 0) {
-                throw new IllegalArgumentException("bytes must not be negative: " + bytes);
-            }
-            this.bytes = bytes;
         }
     }
 }

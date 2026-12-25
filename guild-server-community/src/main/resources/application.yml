@@ -60,6 +60,11 @@ guild:
     # signed request. Every write command is idempotent by command id.
     timestamp-skew: 5m
 
+  # Admin-only web console. Empty admin-token keeps the console disabled.
+  web:
+    admin-token: ${GUILD_ADMIN_TOKEN:}
+    session-ttl: 12h
+
   # Static directory for the query slice. The production directory loader will
   # hot-reload a file and mirror it into the database.
   #

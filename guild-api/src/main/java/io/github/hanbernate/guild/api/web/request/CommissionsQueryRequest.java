@@ -1,9 +1,14 @@
 package io.github.hanbernate.guild.api.web.request;
 
-import io.github.hanbernate.guild.api.GuildIds;
+import lombok.Getter;
+import lombok.Setter;
+
+import io.github.hanbernate.guild.api.ValidationUtils;
 import io.github.hanbernate.guild.api.GuildProtocol;
 import io.github.hanbernate.jsonbom.api.Bom;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,10 +21,14 @@ import java.util.List;
  * matches nothing.</p>
  */
 @Schema(description = "On-demand commission query")
+@Getter
+@Setter
 public class CommissionsQueryRequest {
 
+    @Size(max = GuildProtocol.MAX_BATCH_STATUS)
     @Schema(description = "Commission ids to read; at most 200 entries, an empty list matches nothing")
-    private List<String> commissionIds = new ArrayList<>();
+    private List<@Pattern(regexp = ValidationUtils.COMMISSION_ID_PATTERN,
+            message = "commission id has invalid syntax") String> commissionIds = new ArrayList<>();
 
     @Schema(description = "jsonbom field selection tree; keys are response field names",
             example = """
@@ -46,27 +55,5 @@ public class CommissionsQueryRequest {
     private Bom bom;
 
     public CommissionsQueryRequest() {
-    }
-
-    public List<String> getCommissionIds() {
-        return commissionIds;
-    }
-
-    public void setCommissionIds(List<String> commissionIds) {
-        List<String> copy = commissionIds == null ? List.of() : new ArrayList<>(commissionIds);
-        if (copy.size() > GuildProtocol.MAX_BATCH_STATUS) {
-            throw new IllegalArgumentException(
-                    "at most " + GuildProtocol.MAX_BATCH_STATUS + " commission ids per query");
-        }
-        copy.forEach(GuildIds::requireCommissionId);
-        this.commissionIds = new ArrayList<>(copy);
-    }
-
-    public Bom getBom() {
-        return bom;
-    }
-
-    public void setBom(Bom bom) {
-        this.bom = bom;
     }
 }

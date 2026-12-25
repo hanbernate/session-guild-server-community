@@ -1,6 +1,6 @@
 package io.github.hanbernate.guild.server.domain.model;
 
-import io.github.hanbernate.guild.api.GuildIds;
+import io.github.hanbernate.guild.api.ValidationUtils;
 
 /** Original delegator, as the orchestrator sees it. */
 public record CommissionClient(
@@ -12,10 +12,10 @@ public record CommissionClient(
 ) {
 
     public CommissionClient {
-        nodeId = GuildIds.requireNodeId(nodeId);
+        nodeId = ValidationUtils.requireNodeId(nodeId);
         nodeName = nodeName == null || nodeName.isBlank() ? nodeId : nodeName;
-        description = GuildIds.blankToNull(description);
-        sessionId = GuildIds.blankToNull(sessionId);
-        title = GuildIds.blankToNull(title);
+        description = ValidationUtils.blankToNull(description);
+        sessionId = ValidationUtils.blankToNull(sessionId);
+        title = ValidationUtils.blankToNull(title);
     }
 }

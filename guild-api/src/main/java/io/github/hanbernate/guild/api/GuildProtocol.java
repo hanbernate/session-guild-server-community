@@ -41,7 +41,7 @@ public final class GuildProtocol {
 
     /** Path of one commission, with the id validated as a safe path segment. */
     public static String commissionPath(String commissionId) {
-        return COMMISSIONS_PATH + "/" + GuildIds.requireCommissionId(commissionId);
+        return COMMISSIONS_PATH + "/" + ValidationUtils.requireCommissionId(commissionId);
     }
 
     public static String appendPath(String commissionId) {
@@ -54,6 +54,6 @@ public final class GuildProtocol {
 
     /** Download one attachment the commission references. */
     public static String commissionBlobPath(String commissionId, String digest) {
-        return commissionPath(commissionId) + "/blobs/" + GuildIds.requireDigest(digest);
+        return commissionPath(commissionId) + "/blobs/" + ValidationUtils.requireDigest(digest);
     }
 }

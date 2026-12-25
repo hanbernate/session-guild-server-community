@@ -105,13 +105,8 @@ public class SignatureWebFilter implements WebFilter {
                 ? rawPath
                 : rawPath + "?" + rawQuery;
 
-        GuildPrincipal principal;
-        try {
-            principal = authenticator.authenticate(new SignedRequest(
-                    request.getMethod().name(), pathWithQuery, body, nodeId, authToken));
-        } catch (IllegalArgumentException failure) {
-            throw new GuildException(GuildErrorCode.UNAUTHORIZED, "malformed X-Guild-Node header");
-        }
+        GuildPrincipal principal = authenticator.authenticate(new SignedRequest(
+                request.getMethod().name(), pathWithQuery, body, nodeId, authToken));
 
         ServerWebExchange effective = exchange;
         boolean streamingUpload = HttpMethod.POST.equals(request.getMethod())

@@ -1,6 +1,5 @@
 package io.github.hanbernate.guild.server.application.orchestrator;
 
-import io.github.hanbernate.guild.api.GuildIds;
 import io.github.hanbernate.guild.server.domain.model.FileRef;
 
 import java.util.List;
@@ -14,11 +13,6 @@ public record AppendCommissionCommand(
 ) {
 
     public AppendCommissionCommand {
-        commissionId = GuildIds.requireCommissionId(commissionId);
-        message = GuildIds.requireNonBlank(message, "message");
-        if (round < 1) {
-            throw new IllegalArgumentException("round must be positive: " + round);
-        }
         files = files == null ? List.of() : List.copyOf(files);
     }
 }

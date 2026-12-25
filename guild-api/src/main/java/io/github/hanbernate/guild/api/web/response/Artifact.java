@@ -1,5 +1,8 @@
 package io.github.hanbernate.guild.api.web.response;
 
+import lombok.Getter;
+import lombok.Setter;
+
 import io.github.hanbernate.jsonbom.api.BomMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -7,6 +10,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * A reference to one file in the same report. Artifacts are metadata only.
  */
 @Schema(description = "A reported artifact reference")
+@Getter
+@Setter
 public class Artifact {
 
     @Schema(description = "Zero-based index into the same report's files array", minimum = "0",
@@ -19,24 +24,5 @@ public class Artifact {
     private String description;
 
     public Artifact() {
-    }
-
-    public Integer getFile() {
-        return file;
-    }
-
-    public void setFile(Integer file) {
-        if (file != null && file < 0) {
-            throw new IllegalArgumentException("artifact file must not be negative");
-        }
-        this.file = file;
-    }
-
-    public String getDescription() {
-        return description;
-    }
-
-    public void setDescription(String description) {
-        this.description = description;
     }
 }

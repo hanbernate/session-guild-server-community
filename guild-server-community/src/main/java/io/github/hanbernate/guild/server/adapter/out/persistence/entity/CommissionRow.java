@@ -1,5 +1,8 @@
 package io.github.hanbernate.guild.server.adapter.out.persistence.entity;
 
+import lombok.Getter;
+import lombok.Setter;
+
 import io.github.hanbernate.jsonbom.api.BomMapping;
 import jakarta.persistence.Column;
 import jakarta.persistence.Table;
@@ -12,6 +15,8 @@ import jakarta.persistence.Table;
  * unselected fields stay null.</p>
  */
 @Table(name = "guild_commission")
+@Getter
+@Setter
 public class CommissionRow {
 
     @BomMapping("commissionId")
@@ -53,84 +58,4 @@ public class CommissionRow {
     @BomMapping("access")
     @Column(name = "access_mode")
     private String accessMode;
-
-    public String getCommissionId() {
-        return commissionId;
-    }
-
-    public void setCommissionId(String commissionId) {
-        this.commissionId = commissionId;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public Integer getRoundNo() {
-        return roundNo;
-    }
-
-    public void setRoundNo(Integer roundNo) {
-        this.roundNo = roundNo;
-    }
-
-    public String getSummary() {
-        return summary;
-    }
-
-    public void setSummary(String summary) {
-        this.summary = summary;
-    }
-
-    public String getOutcome() {
-        return outcome;
-    }
-
-    public void setOutcome(String outcome) {
-        this.outcome = outcome;
-    }
-
-    public String getArtifactsJson() {
-        return artifactsJson;
-    }
-
-    public void setArtifactsJson(String artifactsJson) {
-        this.artifactsJson = artifactsJson;
-    }
-
-    public String getFilesJson() {
-        return filesJson;
-    }
-
-    public void setFilesJson(String filesJson) {
-        this.filesJson = filesJson;
-    }
-
-    public String getTitle() {
-        return title;
-    }
-
-    public void setTitle(String title) {
-        this.title = title;
-    }
-
-    public String getGroupId() {
-        return groupId;
-    }
-
-    public void setGroupId(String groupId) {
-        this.groupId = groupId;
-    }
-
-    public String getAccessMode() {
-        return accessMode;
-    }
-
-    public void setAccessMode(String accessMode) {
-        this.accessMode = accessMode;
-    }
 }

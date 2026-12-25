@@ -1,6 +1,8 @@
 package io.github.hanbernate.guild.api.auth;
 
-import io.github.hanbernate.guild.api.GuildIds;
+import io.github.hanbernate.guild.api.ValidationUtils;
+import io.github.hanbernate.guild.api.error.GuildErrorCode;
+import io.github.hanbernate.guild.api.error.GuildException;
 
 /**
  * The single opaque credential carried in {@code X-Guild-Auth}.
@@ -30,14 +32,16 @@ public record GuildAuthToken(
 
     public GuildAuthToken {
         if (version != VERSION) {
-            throw new IllegalArgumentException("unsupported auth token version: " + version);
+            throw new GuildException(GuildErrorCode.UNAUTHORIZED,
+                    "unsupported auth token version: " + version);
         }
         if (timestamp < 0) {
-            throw new IllegalArgumentException("timestamp must not be negative");
+            throw new GuildException(GuildErrorCode.UNAUTHORIZED,
+                    "timestamp must not be negative");
         }
-        nonce = GuildIds.requireNonBlank(nonce, "nonce");
-        fingerprint = GuildIds.requireNonBlank(fingerprint, "fingerprint");
-        signature = GuildIds.requireNonBlank(signature, "signature");
+        nonce = ValidationUtils.requireNonBlank(nonce, "nonce");
+        fingerprint = ValidationUtils.requireNonBlank(fingerprint, "fingerprint");
+        signature = ValidationUtils.requireNonBlank(signature, "signature");
     }
 
     public String encode() {
@@ -45,19 +49,22 @@ public record GuildAuthToken(
     }
 
     public static GuildAuthToken parse(String encoded) {
-        GuildIds.requireNonBlank(encoded, "auth token");
+        ValidationUtils.requireNonBlank(encoded, "auth token");
         String[] parts = encoded.split("\\.", 5);
         if (parts.length != 5) {
-            throw new IllegalArgumentException("auth token must have five dot-separated parts");
+            throw new GuildException(GuildErrorCode.UNAUTHORIZED,
+                    "auth token must have five dot-separated parts");
         }
         if (!PREFIX.equals(parts[0])) {
-            throw new IllegalArgumentException("unsupported auth token prefix: " + parts[0]);
+            throw new GuildException(GuildErrorCode.UNAUTHORIZED,
+                    "unsupported auth token prefix: " + parts[0]);
         }
         long timestamp;
         try {
             timestamp = Long.parseLong(parts[1]);
         } catch (NumberFormatException ex) {
-            throw new IllegalArgumentException("auth token timestamp is not a number", ex);
+            throw new GuildException(GuildErrorCode.UNAUTHORIZED,
+                    "auth token timestamp is not a number", ex);
         }
         return new GuildAuthToken(VERSION, timestamp, parts[2], parts[3], parts[4]);
     }

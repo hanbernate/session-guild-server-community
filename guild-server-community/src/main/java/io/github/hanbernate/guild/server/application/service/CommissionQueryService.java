@@ -1,11 +1,11 @@
 package io.github.hanbernate.guild.server.application.service;
 
-import io.github.hanbernate.guild.server.application.orchestrator.CommissionAclView;
 import io.github.hanbernate.guild.server.application.orchestrator.CommissionArtifactView;
 import io.github.hanbernate.guild.server.application.orchestrator.CommissionFileView;
 import io.github.hanbernate.guild.server.application.orchestrator.CommissionQuery;
 import io.github.hanbernate.guild.server.application.orchestrator.CommissionQueryResult;
 import io.github.hanbernate.guild.server.application.orchestrator.CommissionView;
+import io.github.hanbernate.guild.api.model.ReportOutcome;
 import io.github.hanbernate.guild.server.domain.model.CommissionAcl;
 import io.github.hanbernate.guild.server.domain.model.CommissionProjection;
 import org.springframework.stereotype.Service;
@@ -56,14 +56,15 @@ public class CommissionQueryService {
         view.setStatus(row.status());
         view.setRound(row.roundNo());
         view.setSummary(row.summary());
-        view.setOutcome(row.outcome());
+        view.setOutcome(row.outcome() == null
+                ? null
+                : ReportOutcome.fromWire(row.outcome().wireValue()));
         view.setArtifacts(row.artifacts().stream().map(CommissionArtifactView::from).toList());
         view.setFiles(row.files().stream().map(CommissionFileView::from).toList());
         view.setTitle(row.title());
         view.setGroup(row.groupId());
         if (row.accessMode() != null) {
-            CommissionAcl acl = CommissionAcl.fromSymbolic(row.accessMode());
-            view.setAccess(new CommissionAclView(acl.owner(), acl.group(), acl.other()));
+            view.setAccess(CommissionAcl.fromMode(row.accessMode()).mode());
         }
         view.setCheckedAt(clock.millis());
         view.setMissing(false);

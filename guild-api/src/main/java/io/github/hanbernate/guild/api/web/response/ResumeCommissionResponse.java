@@ -1,5 +1,8 @@
 package io.github.hanbernate.guild.api.web.response;
 
+import lombok.Getter;
+import lombok.Setter;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -10,6 +13,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * session ids are request/path inputs and are not echoed.</p>
  */
 @Schema(description = "agent session resumed")
+@Getter
+@Setter
 public class ResumeCommissionResponse extends HttpResponse<ResumeCommissionResponse.Data> {
 
     public ResumeCommissionResponse() {
@@ -20,6 +25,8 @@ public class ResumeCommissionResponse extends HttpResponse<ResumeCommissionRespo
     }
 
     @Schema(name = "ResumeCommissionData", description = "Resume result payload")
+    @Getter
+    @Setter
     public static class Data {
 
         @Schema(description = "Whether an archived session was unarchived")
@@ -29,22 +36,6 @@ public class ResumeCommissionResponse extends HttpResponse<ResumeCommissionRespo
         private boolean delivered;
 
         public Data() {
-        }
-
-        public boolean isRestored() {
-            return restored;
-        }
-
-        public void setRestored(boolean restored) {
-            this.restored = restored;
-        }
-
-        public boolean isDelivered() {
-            return delivered;
-        }
-
-        public void setDelivered(boolean delivered) {
-            this.delivered = delivered;
         }
     }
 }

@@ -83,7 +83,7 @@ guild:
 - 校验规则：id 匹配 `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`（**不能含冒号或斜杠**，
   blob 命名空间只接受这个字符集）；URL 只允许 `http/https`；不允许把 URL
   指向 Guild Server 自己。
-- workspace 的 remoteId 需匹配 `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`；DSH 的 UUID
+- workspace 的 workspaceId 需匹配 `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`；DSH 的 UUID
   满足，含 `/` 的工作区会被过滤。
 
 ## 3. 启动与停止

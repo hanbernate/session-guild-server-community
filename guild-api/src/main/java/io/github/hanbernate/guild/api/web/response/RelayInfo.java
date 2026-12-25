@@ -1,6 +1,8 @@
 package io.github.hanbernate.guild.api.web.response;
 
-import io.github.hanbernate.guild.api.GuildIds;
+import lombok.Getter;
+import lombok.Setter;
+
 import io.github.hanbernate.jsonbom.api.BomMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -8,6 +10,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * Guild Server extension describing a relayed commission; the existing plugin ignores it.
  */
 @Schema(description = "Guild Server relay metadata")
+@Getter
+@Setter
 public class RelayInfo {
 
     @Schema(description = "Original origin node id")
@@ -19,21 +23,5 @@ public class RelayInfo {
     private String targetNodeId;
 
     public RelayInfo() {
-    }
-
-    public String getOriginNodeId() {
-        return originNodeId;
-    }
-
-    public void setOriginNodeId(String originNodeId) {
-        this.originNodeId = GuildIds.requireNodeId(originNodeId);
-    }
-
-    public String getTargetNodeId() {
-        return targetNodeId;
-    }
-
-    public void setTargetNodeId(String targetNodeId) {
-        this.targetNodeId = GuildIds.requireNodeId(targetNodeId);
     }
 }

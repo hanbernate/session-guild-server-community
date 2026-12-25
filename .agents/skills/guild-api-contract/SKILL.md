@@ -13,9 +13,9 @@ description: guild-api 插件契约边界、wire 兼容、OpenAPI/测试同步�
 | 放 | 位置与例子 |
 |---|---|
 | HTTP 端点契约 | `guild-api/src/main/java/io/github/hanbernate/guild/api/web/GuildControlApi.java`：10 个端点的路径、方法、参数绑定、Swagger 注解、`GuildPrincipal.ATTRIBUTE` 读取 |
-| wire 请求/响应 DTO | `web/request/*`、`web/response/*`、`web/response/event/*`、`web/FileDescriptor`、`web/CommissionAccess`；普通 JavaBean，不用 record |
-| 共享 model | `model/GuildPrincipal`、`model/CommissionStatus`、`model/CommissionOutcome`、`model/GuildEventType`、`model/WorkspaceKey` |
-| 标识与常量 | `GuildIds`（commissionId/nodeId/group/digest/workspaceId 语法）、`GuildProtocol`（`CONTROL_PATH=/guild-remote/v1`）、`GuildHeaders` |
+| wire 请求/响应 DTO | `web/request/*`、`web/response/*`、`web/response/event/*`、`web/FileDescriptor`；普通 JavaBean，不用 record |
+| 共享 model | `model/GuildPrincipal`、`model/CommissionStatus`、`model/CommissionOutcome`、`model/GuildEventType` |
+| 标识与常量 | `ValidationUtils`（commissionId/nodeId/group/digest/workspaceId 语法）、`GuildProtocol`（`CONTROL_PATH=/guild-remote/v1`）、`GuildHeaders` |
 | 错误契约 | `error/GuildErrorCode`（wire code + HTTP 状态 + terminal）、`error/GuildException` |
 | 认证原语 | `auth/GuildAuthToken`、`auth/GuildCanonicalRequest`、`auth/GuildSignatures`（Ed25519 与 SHA256withRSA） |
 | 静态契约 | `guild-api/src/main/resources/openapi/guild-control-v1.yaml`（审阅用；运行时文档由 Swagger 注解生成） |
@@ -25,7 +25,7 @@ description: guild-api 插件契约边界、wire 兼容、OpenAPI/测试同步�
 | `@RestController`、信封构造、201/200 选择、SSE 帧、下载头、错误映射 | 各 edition 的 `adapter/in/web`；社区版是 `guild-server-community/src/main/java/io/github/hanbernate/guild/server/adapter/in/web/GuildControlController.java` |
 | orchestrator、命令/查询/结果对象 | 各 edition 的 `application/orchestrator`；社区版同名包 |
 | 仓储、JDBC、schema、迁移、relay、配额计算 | `adapter/out/persistence`、`config`、`domain`；api 模块没有业务实现 |
-| `JsonBomMapper`/响应裁剪逻辑、业务规则、ACL 判定 | 查询/命令 orchestrator；控制器只做 DTO ↔ 命令/查询。`Bom`/`@BomMapping` 是 wire 契约类型/声明，可以放在 api |
+| `JsonBomMapper`/响应裁剪逻辑、业务规则、ACL 判定 | 业务规则/ACL 在 service；响应 jsonbom 在 edition 的 HTTP adapter，orchestrator 只用 `BomAdapter` 转上游 BOM。`Bom`/`@BomMapping` 是 wire 契约类型/声明，可以放在 api |
 
 判定口诀：**插件能看到的东西放 api，edition 怎么实现的东西不放 api。**
 
@@ -50,7 +50,7 @@ HTTP 状态是插件的重试分类依据，不能只靠 body 里的 `code`：
 
 | HTTP | 典型 `code` | 场景 | 插件行为 |
 |---|---|---|---|
-| 400 | `request` / `workspace-not-found` / `protocol` | 参数缺失、workspace 无法解析、id 语法错 | 不重试 |
+| 400 | `request` / `workspace-not-found` / `protocol` | 参数缺失、nodeId/workspaceId 语法错或 workspace 不存在 | 不重试 |
 | 401 | `unauthorized` | 缺头、签名/指纹/时间窗失败、节点未注册 | 终态 |
 | 403 | `forbidden` / `files-disabled` | ACL 拒绝、文件被禁用 | 终态 |
 | 404 | `not-found` | commission/节点/附件不存在或未关联 | 终态 |
@@ -85,9 +85,16 @@ SSE 事件名与关键字段（名字只能加，不能替换）：
   `Content-Disposition`、`Content-Length`。
 - report 的 `files` 是文件传输层描述符；`artifacts` 只保存 `{ file, description? }`，`file` 是指向同一报告 `files` 的 0 起始下标。
   文本、摘要、产物引用走 SSE，文件字节永远不走 SSE。
-- `declined` 报告的改投反馈字段 `suggestedWorkspace`、`workspaceDescriptionUpdatedAt` 定义在
-  `CommissionReport` 上，查询/SSE 的 `latestReport` 与上行 report 使用同名字段。
+- `declined` 报告的改投反馈字段 `suggestedNodeId`、`suggestedWorkspaceId`、`workspaceDescriptionUpdatedAt` 定义在
+  `CommissionReport` 上，SSE 的 `latestReport` 与上行 report 使用同名字段；查询结果的 `Commission`
+  平铺当前轮字段。入参时间字段使用 Unix epoch 毫秒；BOM 日期字段的叶子值是格式 pattern，由
+  `DateTimeValueHandler` 格式化。
 - 没有 cancel 端点；委托只以 `completed` / `declined` 结束。
+
+**异常纪律**：项目代码统一抛 `GuildException`（带 `GuildErrorCode`），不要直接抛
+`IllegalArgumentException`/`IllegalStateException` 等 JDK 异常；由其他异常触发时，把原异常放进
+`GuildException` 的 `cause`。`GuildException` 是 `guild-api` 的共享错误契约，控制器只按 code 映射 HTTP。
+社区版控制器继承 `BaseGuildController`，通用 `@ExceptionHandler`（GuildException、参数校验）只写一份。
 
 **只增不改**：v1 内只能加可选字段、加端点、加事件；改字段类型、删字段、改语义、改枚举含义
 都必须新开 `/guild-remote/v2`，v1 至少保留一个发布周期。
@@ -96,15 +103,20 @@ SSE 事件名与关键字段（名字只能加，不能替换）：
 
 1. 改 `GuildControlApi`：路径、方法、`@RequestAttribute`、Swagger 注解。新增端点必须同时加
    `@Operation`、`@SecurityRequirement` 与错误响应说明。
-2. 改 `web/request` / `web/response`：字段尽量可空；setter 里的校验用 `GuildIds`/`CommissionOutcome`，
-   不要另写一套正则。新字段在旧插件眼里必须可忽略。
+2. 改 `web/request` / `web/response`：字段尽量可空；HTTP 字段校验用 JSR303 注解
+   （`@NotBlank`、`@Pattern`、`@Size`、`@Valid` 等）和参数级约束。**不要在 setter、DTO 构造器或控制器里
+   重复手写字段校验**；路径/Header/Query 参数也在 `GuildControlApi` 上标注约束。`ValidationUtils.require*`
+   只用于内部领域对象和解析器的不变量（Bean Validation 不会自动作用于直接构造），
+   不用于 HTTP DTO 的字段校验。新字段在旧插件眼里必须可忽略。
+   request 和 response 形状相同时用独立的 request 类型（例如 `FileDescriptorRequest` /
+   `CommissionReportRequest`）承载 JSR 约束；**response/result DTO 不加校验注解，也不做结果校验**。
 3. 改 `openapi/guild-control-v1.yaml`：paths、schemas、responses 与 Java 注解保持同名同形；
    这是两个 edition 的审阅基准。
 4. 更新 `guild-api/src/test/java/io/github/hanbernate/guild/api/web/GuildControlContractTest.java`：
    端点数量（当前 10）、DTO 默认值与校验、错误码映射、事件名、SSE 字段。
 5. 更新社区版 `guild-server-community/src/test/java/io/github/hanbernate/guild/server/adapter/in/web/GuildControlControllerTest.java`：
    DTO ↔ 命令/查询映射、201/200、下载头、错误信封、SSE 帧。
-6. 检查共享类型：`GuildIds` 的 id 语法、`GuildPrincipal` 的 attribute/构造器、`GuildErrorCode`
+6. 检查共享类型：`ValidationUtils` 的 id 语法、`GuildPrincipal` 的 attribute/构造器、`GuildErrorCode`
    的 wire code 与 HTTP 状态、`GuildProtocol` 的路径常量是否要同步。
 7. 确认 wire 变更是 additive：不删字段、不改类型、不改已有 `status`/`outcome` 的取值；
    新事件/新错误码只追加，并明确旧客户端忽略未知值的策略。

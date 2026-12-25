@@ -192,6 +192,8 @@ tmpfs；Compose 默认只绑定 `127.0.0.1`；健康检查走 actuator。镜像�
 
 ## ADR-012：workspace id 用 `nodeId/remoteId`
 
+> **Superseded by ADR-022.** workspace id 不再拼接 nodeId；nodeId 和 workspaceId 是独立参数。
+
 **Context**  
 Guild Server 聚合多个节点的工作区，但插件只把 workspace 当作一个字符串选择器，并要求 id 唯一。
 插件文档本身也用 `peerId/workspaceId` 表示远端目标。
@@ -406,10 +408,11 @@ ADR-014 把唯一的 `GuildControlController` 放在 `guild-api`，本意是两�
   `application/orchestrator`；企业版自行定义。
 - orchestrator 方法只接受 `Mono<Command>` / `Mono<Query>`，只返回结果对象；
   不出现 `web` DTO、`HttpResponse`、`ServerSentEvent`。查询的 `Bom` 属于查询对象，
-  由 `CommissionQueryOrchestrator` 应用 jsonbom。
+  orchestrator 用 `BomAdapter.transformBom` 把它转成上游 BOM 供 repository 裁剪列；
+  响应 jsonbom 映射由 HTTP adapter 完成。
 - **不提供聚合 orchestrator 契约**：只保留 Node / CommissionCommand / CommissionQuery /
   Workspace / Blob / Event 六个细粒度接口；控制器按需注入。
-- 控制器负责：wire DTO ↔ 命令/查询、`400/401/403/409/410/201/200`、信封、jsonbom 裁剪、
+- 控制器负责：wire DTO ↔ 命令/查询、`400/401/403/409/410/201/200`、信封、接口 BOM → wire 的 jsonbom 映射、
   SSE 帧、下载头、错误映射。
 
 **Consequences**
@@ -418,3 +421,25 @@ ADR-014 把唯一的 `GuildControlController` 放在 `guild-api`，本意是两�
 - orchester 的测试可以直接构造命令/查询和断言结果，不需要 HTTP。
 - 两个 edition 的适配器代码各自维护；wire 形状仍由共享接口与 OpenAPI 锁定，契约测试兜底。
 - `guild-api` 不再承担“把信封和错误映射写一次”的职责；这是有意的取舍。
+
+## ADR-022：nodeId 与 workspaceId 是独立参数
+
+**Context**
+
+ADR-012 把 workspace id 编码为 `nodeId/remoteId`，服务端在 publish 时拆分，插件也需要从
+字符串中拆出 node 和 workspace。这让本可独立传递的两个标识共享一个字符串语法，既产生解析
+逻辑，也让事件和响应必须维护组合/拆分的约定。
+
+**Decision**
+
+- 目标节点与目标工作区分别传 `nodeId` 和 `workspaceId`；publish 请求、assigned 事件都使用这两个独立字段。
+- availableNodes 的 workspace 仍嵌套在父节点下：父节点的 `id` 是 nodeId，workspace 的 `id` 只是 workspaceId。
+- report 的改投建议使用 `suggestedNodeId`、`suggestedWorkspaceId`，不使用组合 ref。
+- Guild Server 不再拼接或解析 `nodeId/workspaceId`；删除 `WorkspaceKey` 及 `workspaceId`/`parseWorkspaceId` 辅助。
+- 数据库仍保存 `(node_id, target_workspace_id)`，只是不再把它们合成为一个外部标识。
+
+**Consequences**
+
+- 插件不需要解析/拆分 workspace id；必须改为分别发送和读取 nodeId、workspaceId。
+- 事件、请求的旧组合字符串字段客户端的兼容处理由插件侧完成；Guild Server 不提供组合/拆分转换。
+- 字段更明确：路由失败可以清楚区分 node 与 workspace 两级。

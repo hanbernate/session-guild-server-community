@@ -62,18 +62,19 @@ flowchart TB
 
 ### 2.1 工作区标识
 
-Guild Server 对外的 workspace id 是路由键：
+node 和 workspace 是两个独立参数：`nodeId` 标识 worker 节点，`workspaceId` 只表示该节点内的
+工作区。Guild Server 不把二者拼成路由键，也不从字符串中拆分它们：
 
 ```text
-nodeId/remoteWorkspaceId
+{ "nodeId": "winbox", "workspaceId": "6b0e6f0e-…" }
 ```
 
-例如 `winbox/6b0e6f0e-…`。插件的工作区匹配顺序是 id → 标题 → 目录 basename → 路径，
-`nodeId/remoteId` 作为 id 可以原样回传。Guild Server 在 publish 时拆开这段 id，把
-`remoteWorkspaceId` 发给目标节点。Guild Server 永不返回目标节点的文件系统路径。
+availableNodes 中 workspace 嵌套在父节点下，父节点提供 `nodeId`，workspace 的 `id` 只是
+`workspaceId`。插件的工作区匹配顺序仍是 id → 标题 → 目录 basename → 路径，但不再需要解析 id。
+Guild Server 永不返回目标节点的文件系统路径。
 
-v1 要求 `remoteId` 匹配 `[A-Za-z0-9][A-Za-z0-9._-]{0,127}`（DSH 的 workspace id 是
-UUID，满足）；含 `/` 等字符的工作区不会被暴露，避免路由键歧义。
+v1 要求 `workspaceId` 匹配 `[A-Za-z0-9][A-Za-z0-9._-]{0,127}`（DSH 的 workspace id 是
+UUID，满足）；含 `/` 等字符的工作区不会被暴露。
 
 每个节点注册时上报自己的 Ed25519 或 RSA 公钥，Guild Server 把它存进节点目录。`POST /availableNodes` 不是
 “返回 Guild Server 这个单节点”，而是**按认证后的调用方过滤**：
@@ -98,10 +99,9 @@ HTTP。
 
 publish 指定接收 `group`，任务再带一份类似 chmod 的 ACL：
 
-```text
-owner  group  other
- rwx    r-x    ---   = 750
-```
+ACL 是三位八进制字符串，依次表示 owner、接收 group、other；每位使用 4/2/1
+表示读、追加/steer、领取/执行/完成权限。默认 `750`。插件侧不使用 `rwx`
+符号表示。
 
 - `owner`：发布者，由认证 principal 决定；
 - `group`：`guild_group_member` 里的节点；只决定 ACL 受众，不改变单目标路由。publish 可省略，
@@ -149,8 +149,8 @@ sequenceDiagram
     participant H as Guild Server
     participant B as questAgent 节点
 
-    A->>H: POST /commissions/publish (workspace, commission, files…)
-    H->>H: 认证 + 校验 + 解析 nodeId/remoteId
+    A->>H: POST /commissions/publish (nodeId, workspaceId, commission, files…)
+    H->>H: 认证 + 校验 nodeId/workspaceId
     H->>H: 计算 requestHash，查幂等台账
     alt 同 origin 同 hash 且已投递
         H-->>A: 200 duplicate=true
@@ -249,7 +249,7 @@ guild-api
   ├── web             GuildControlApi（HTTP 映射 + Swagger 注解）
   │   ├── request     请求 POJO（普通 JavaBean）
   │   └── response    返回 POJO / SSE payload（普通 JavaBean）
-  ├── model           GuildPrincipal / CommissionStatus / CommissionOutcome / GuildEventType / WorkspaceKey
+  ├── model           GuildPrincipal / CommissionStatus / CommissionOutcome / GuildEventType
   ├── error           GuildErrorCode / GuildException
   ├── auth            canonical request + Ed25519/RSA 签名/验签
   ├── service/v1      可选：节点注册/心跳（第二阶段）
@@ -307,7 +307,8 @@ guild-server-community
   映射、参数绑定和 Swagger 元数据从接口继承；它负责包信封、选 201/200、把事件封装成
   `ServerSentEvent`、把 `GuildException` 映射成 code + HTTP 状态。edition 只需注册它
   （`@Import`）并按需注入窄接口。
-- `CommunityGuildOrchestrator`（或企业版实现）实现所需的窄接口，
+- 社区版控制器继承 `BaseGuildController`，通用的 `GuildException`/参数校验异常映射只维护一份。
+- 窄接口实现（一个类可实现多个接口，也可以每个接口一个实现类）由对应赛道提供，
   负责事务边界、幂等和中继编排；这是两个 edition 的替换点。
 - 响应统一走 `HttpResponse<T>`：`{code, error, traceId, data}`，只有失败才填
   `code`/`error`；HTTP 状态按
@@ -454,7 +455,7 @@ guild-server-community
 
 1. 端点、请求/响应字段、SSE 事件名以本仓库 [protocol.md](protocol.md) 为准。
    0.0.x 移除了 `mode`、`selection` 和 `initiator`，插件需要按对应委托同步。
-2. Guild Server 返回的 workspace id 是 `nodeId/remoteId`，插件无需理解它的结构。
+2. Guild Server 返回的 `nodeId`、`workspaceId` 是独立字段；插件不需要解析或拼接 workspace id。
 3. publish 的 `commissionId` 由 Guild Server 生成并在响应里返回；`guild` 是 guild-server，`client` 是原始 questClient。
    原始 questClient 存在 `client_json`，Guild Server 信息存在 `guild_json`。
 4. Guild Server 只增加字段（`relay`、`truncated`、`traceId`），不删除、不改类型；插件忽略未知字段。

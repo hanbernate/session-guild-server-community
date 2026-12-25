@@ -1,6 +1,8 @@
 package io.github.hanbernate.guild.api.auth;
 
 import io.github.hanbernate.guild.api.GuildProtocol;
+import io.github.hanbernate.guild.api.error.GuildErrorCode;
+import io.github.hanbernate.guild.api.error.GuildException;
 
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -13,7 +15,6 @@ import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.Signature;
 import java.security.SignatureException;
-import java.security.spec.InvalidKeySpecException;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.time.Instant;
@@ -69,7 +70,7 @@ public final class GuildSignatures {
             String method,
             String pathWithQuery,
             byte[] body
-    ) throws GeneralSecurityException {
+    ) {
         return issueToken(
                 privateKey,
                 fingerprint,
@@ -90,7 +91,7 @@ public final class GuildSignatures {
             byte[] body,
             long timestamp,
             String nonce
-    ) throws GeneralSecurityException {
+    ) {
         GuildCanonicalRequest request = GuildCanonicalRequest.of(
                 method, pathWithQuery, timestamp, nonce, body
         );
@@ -113,14 +114,14 @@ public final class GuildSignatures {
             byte[] body,
             long maxSkewSeconds,
             long nowEpochSeconds
-    ) throws GeneralSecurityException {
+    ) {
         if (publicKey == null || expectedFingerprint == null || encodedToken == null) {
             return false;
         }
         GuildAuthToken token;
         try {
             token = GuildAuthToken.parse(encodedToken);
-        } catch (IllegalArgumentException ex) {
+        } catch (GuildException ex) {
             return false;
         }
         if (Math.abs(nowEpochSeconds - token.timestamp()) > maxSkewSeconds) {
@@ -146,20 +147,23 @@ public final class GuildSignatures {
      * Sign the canonical text with the algorithm implied by {@code privateKey}
      * (Ed25519 or SHA256withRSA) and return a base64url signature.
      */
-    public static String sign(PrivateKey privateKey, GuildCanonicalRequest request)
-            throws GeneralSecurityException {
-        Signature signature = Signature.getInstance(signatureAlgorithm(privateKey));
-        signature.initSign(privateKey);
-        signature.update(request.text().getBytes(StandardCharsets.UTF_8));
-        return URL_ENCODER.encodeToString(signature.sign());
+    public static String sign(PrivateKey privateKey, GuildCanonicalRequest request) {
+        try {
+            Signature signature = Signature.getInstance(signatureAlgorithm(privateKey));
+            signature.initSign(privateKey);
+            signature.update(request.text().getBytes(StandardCharsets.UTF_8));
+            return URL_ENCODER.encodeToString(signature.sign());
+        } catch (GeneralSecurityException failure) {
+            throw new GuildException(GuildErrorCode.SERVER,
+                    "could not sign request", failure);
+        }
     }
 
     /**
      * Verify a base64url signature. A malformed signature returns {@code false};
      * an unavailable algorithm or invalid key is reported as an exception.
      */
-    public static boolean verify(PublicKey publicKey, GuildCanonicalRequest request, String signature)
-            throws GeneralSecurityException {
+    public static boolean verify(PublicKey publicKey, GuildCanonicalRequest request, String signature) {
         if (publicKey == null || request == null || signature == null || signature.isBlank()) {
             return false;
         }
@@ -169,9 +173,15 @@ public final class GuildSignatures {
         } catch (IllegalArgumentException ex) {
             return false;
         }
-        Signature verifier = Signature.getInstance(signatureAlgorithm(publicKey));
-        verifier.initVerify(publicKey);
-        verifier.update(request.text().getBytes(StandardCharsets.UTF_8));
+        Signature verifier;
+        try {
+            verifier = Signature.getInstance(signatureAlgorithm(publicKey));
+            verifier.initVerify(publicKey);
+            verifier.update(request.text().getBytes(StandardCharsets.UTF_8));
+        } catch (GeneralSecurityException failure) {
+            throw new GuildException(GuildErrorCode.SERVER,
+                    "could not verify request", failure);
+        }
         try {
             return verifier.verify(decoded);
         } catch (SignatureException ex) {
@@ -186,7 +196,7 @@ public final class GuildSignatures {
     public static String signatureAlgorithm(Key key) {
         String algorithm = key == null ? null : key.getAlgorithm();
         if (algorithm == null || algorithm.isBlank()) {
-            throw new IllegalArgumentException("key algorithm is required");
+            throw new GuildException(GuildErrorCode.REQUEST, "key algorithm is required");
         }
         if (ED25519.equalsIgnoreCase(algorithm) || EDDSA.equalsIgnoreCase(algorithm)) {
             return ED25519;
@@ -194,7 +204,8 @@ public final class GuildSignatures {
         if (RSA.equalsIgnoreCase(algorithm)) {
             return RSA_SIGNATURE;
         }
-        throw new IllegalArgumentException("unsupported key algorithm: " + algorithm);
+        throw new GuildException(GuildErrorCode.REQUEST,
+                "unsupported key algorithm: " + algorithm);
     }
 
     /** Protocol auth source for a node key ({@code ed25519} or {@code rsa}). */
@@ -217,50 +228,68 @@ public final class GuildSignatures {
     }
 
     /** Parse a base64url (or standard base64) Ed25519 or RSA SPKI DER public key. */
-    public static PublicKey parsePublicKey(String encoded) throws GeneralSecurityException {
+    public static PublicKey parsePublicKey(String encoded) {
         if (encoded == null || encoded.isBlank()) {
-            throw new IllegalArgumentException("public key must not be blank");
+            throw new GuildException(GuildErrorCode.REQUEST,
+                    "public key must not be blank");
         }
         String value = encoded.trim();
         byte[] der;
         try {
             der = URL_DECODER.decode(value);
         } catch (IllegalArgumentException ex) {
-            der = Base64.getDecoder().decode(value);
+            try {
+                der = Base64.getDecoder().decode(value);
+            } catch (IllegalArgumentException decodeFailure) {
+                throw new GuildException(GuildErrorCode.REQUEST,
+                        "public key is not valid base64", decodeFailure);
+            }
         }
         X509EncodedKeySpec spec = new X509EncodedKeySpec(der);
+        GeneralSecurityException lastFailure = null;
         for (String family : KEY_FAMILIES) {
             try {
                 return KeyFactory.getInstance(family).generatePublic(spec);
-            } catch (InvalidKeySpecException ex) {
-                // Not this key family; try the next supported one.
+            } catch (GeneralSecurityException ex) {
+                lastFailure = ex;
             }
         }
-        throw new InvalidKeySpecException("public key is neither Ed25519 nor RSA SPKI DER");
+        throw new GuildException(GuildErrorCode.REQUEST,
+                "public key is neither Ed25519 nor RSA SPKI DER", lastFailure);
     }
 
     /** Parse an Ed25519 or RSA PKCS#8 PEM private key, including the header lines. */
-    public static PrivateKey parsePrivateKeyPem(String pem) throws GeneralSecurityException {
+    public static PrivateKey parsePrivateKeyPem(String pem) {
         if (pem == null || pem.isBlank()) {
-            throw new IllegalArgumentException("private key PEM must not be blank");
+            throw new GuildException(GuildErrorCode.REQUEST,
+                    "private key PEM must not be blank");
         }
         String base64 = pem
                 .replace("-----BEGIN PRIVATE KEY-----", "")
                 .replace("-----END PRIVATE KEY-----", "")
                 .replaceAll("\\s+", "");
         if (base64.isEmpty()) {
-            throw new IllegalArgumentException("private key PEM contains no key material");
+            throw new GuildException(GuildErrorCode.REQUEST,
+                    "private key PEM contains no key material");
         }
-        byte[] der = MIME_DECODER.decode(base64);
+        byte[] der;
+        try {
+            der = MIME_DECODER.decode(base64);
+        } catch (IllegalArgumentException failure) {
+            throw new GuildException(GuildErrorCode.REQUEST,
+                    "private key PEM is not valid base64", failure);
+        }
         PKCS8EncodedKeySpec spec = new PKCS8EncodedKeySpec(der);
+        GeneralSecurityException lastFailure = null;
         for (String family : KEY_FAMILIES) {
             try {
                 return KeyFactory.getInstance(family).generatePrivate(spec);
-            } catch (InvalidKeySpecException ex) {
-                // Not this key family; try the next supported one.
+            } catch (GeneralSecurityException ex) {
+                lastFailure = ex;
             }
         }
-        throw new InvalidKeySpecException("private key is neither Ed25519 nor RSA PKCS#8 DER");
+        throw new GuildException(GuildErrorCode.REQUEST,
+                "private key is neither Ed25519 nor RSA PKCS#8 DER", lastFailure);
     }
 
     /** Lowercase hex SHA-256, used for request hashes and content checks. */
@@ -279,7 +308,8 @@ public final class GuildSignatures {
         try {
             return MessageDigest.getInstance("SHA-256");
         } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 is required by the Java platform", ex);
+            throw new GuildException(GuildErrorCode.SERVER,
+                    "SHA-256 is required by the Java platform", ex);
         }
     }
 }

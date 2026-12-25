@@ -1,5 +1,8 @@
 package io.github.hanbernate.guild.api.model;
 
+import io.github.hanbernate.guild.api.error.GuildErrorCode;
+import io.github.hanbernate.guild.api.error.GuildException;
+
 /**
  * Legacy terminal outcome enum kept for internal re-exports.
  */
@@ -26,7 +29,7 @@ public enum CommissionOutcome {
     public static CommissionOutcome fromWire(String value) {
         CommissionOutcome outcome = fromWireOrNull(value);
         if (outcome == null) {
-            throw new IllegalArgumentException(
+            throw new GuildException(GuildErrorCode.REQUEST,
                     "outcome must be ask, accepted, completed or declined: " + value);
         }
         return outcome;

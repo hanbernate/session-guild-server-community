@@ -1,7 +1,12 @@
 package io.github.hanbernate.guild.api.web.request;
 
-import io.github.hanbernate.guild.api.web.response.CommissionReport;
+import lombok.Getter;
+import lombok.Setter;
+
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 
 /**
  * Request of {@code POST /commissions/{commissionId}/report}: the receiving node reports
@@ -12,34 +17,20 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * state and are not accepted here.</p>
  */
 @Schema(description = "Report one report event from the receiving node")
+@Getter
+@Setter
 public class ReportCommissionRequest {
 
+    @Min(1)
     @Schema(description = "Round being reported", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
     private Integer round;
 
+    @NotNull
+    @Valid
     @Schema(description = "Report event, including outcome, summary, optional full text and artifacts",
             requiredMode = Schema.RequiredMode.REQUIRED)
-    private CommissionReport report;
+    private CommissionReportRequest report;
 
     public ReportCommissionRequest() {
-    }
-
-    public Integer getRound() {
-        return round;
-    }
-
-    public void setRound(Integer round) {
-        if (round != null && round < 1) {
-            throw new IllegalArgumentException("round must be positive");
-        }
-        this.round = round;
-    }
-
-    public CommissionReport getReport() {
-        return report;
-    }
-
-    public void setReport(CommissionReport report) {
-        this.report = report;
     }
 }

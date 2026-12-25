@@ -1,9 +1,12 @@
 package io.github.hanbernate.guild.server.config;
 
+import io.github.hanbernate.jsonbom.api.Bom;
+import io.github.hanbernate.jsonbom.api.BomAdapter;
+import io.github.hanbernate.jsonbom.api.JsonBomMapper;
+import io.github.hanbernate.jsonbom.jackson.Jackson3Deserializer;
 import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.module.SimpleModule;
 
 /**
@@ -19,12 +22,16 @@ public class JacksonConfig {
     @Bean
     public JsonMapperBuilderCustomizer jsonBomCustomizer() {
         return builder -> builder.addModule(new SimpleModule()
-                .addDeserializer(io.github.hanbernate.jsonbom.api.Bom.class,
-                        new io.github.hanbernate.jsonbom.jackson.Jackson3Deserializer()));
+                .addDeserializer(Bom.class, new Jackson3Deserializer()));
     }
 
     @Bean
     public io.github.hanbernate.jsonbom.spring.ReactorJsonBomMapper reactorJsonBomMapper() {
         return new io.github.hanbernate.jsonbom.spring.ReactorJsonBomMapper();
+    }
+
+    @Bean
+    public BomAdapter bomAdapter(JsonBomMapper jsonBomMapper) {
+        return jsonBomMapper.getBomAdapter();
     }
 }

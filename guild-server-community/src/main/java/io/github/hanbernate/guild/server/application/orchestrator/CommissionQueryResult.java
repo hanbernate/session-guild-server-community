@@ -1,5 +1,8 @@
 package io.github.hanbernate.guild.server.application.orchestrator;
 
+import lombok.Getter;
+import lombok.Setter;
+
 import io.github.hanbernate.jsonbom.api.BomMapping;
 
 import java.util.ArrayList;
@@ -8,11 +11,12 @@ import java.util.List;
 /**
  * Result of a commission query.
  *
- * <p>This is an application read model, not a web DTO. It is a JavaBean (no-arg
- * constructor + getters/setters) because jsonbom instantiates the target type
- * and writes only the selected fields; the orchestrator applies the
- * {@code Bom} before returning.</p>
+ * <p>This is an application read model, not a web DTO. Its {@code @BomMapping}
+ * schema is the target of the interface-BOM → upstream-BOM transformation; the
+ * HTTP adapter maps it onto the wire response with the interface BOM.</p>
  */
+@Getter
+@Setter
 public class CommissionQueryResult {
 
     @BomMapping("commissions")
@@ -23,13 +27,5 @@ public class CommissionQueryResult {
 
     public CommissionQueryResult(List<CommissionView> commissions) {
         setCommissions(commissions);
-    }
-
-    public List<CommissionView> getCommissions() {
-        return commissions;
-    }
-
-    public void setCommissions(List<CommissionView> commissions) {
-        this.commissions = commissions == null ? new ArrayList<>() : new ArrayList<>(commissions);
     }
 }

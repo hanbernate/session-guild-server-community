@@ -1,12 +1,13 @@
 package io.github.hanbernate.guild.api.web.response.event;
 
-import io.github.hanbernate.guild.api.GuildIds;
+import lombok.Getter;
+import lombok.Setter;
+
 import io.github.hanbernate.guild.api.model.GuildEventType;
 import io.github.hanbernate.guild.api.web.FileDescriptor;
-import io.github.hanbernate.guild.api.web.CommissionAccess;
 import io.github.hanbernate.guild.api.web.RoutingInfo;
-import io.github.hanbernate.guild.api.web.request.Client;
-import io.github.hanbernate.guild.api.web.request.GuildInfo;
+import io.github.hanbernate.guild.api.web.response.Client;
+import io.github.hanbernate.guild.api.web.response.GuildInfo;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.ArrayList;
@@ -20,6 +21,8 @@ import java.util.List;
  * neither is accepted from the original caller.</p>
  */
 @Schema(description = "SSE commission.assigned frame, the publish payload as the receiver sees it")
+@Getter
+@Setter
 public class CommissionAssignedEvent implements GuildEvent {
 
     @Schema(description = "Event type", example = "commission.assigned",
@@ -30,9 +33,13 @@ public class CommissionAssignedEvent implements GuildEvent {
             requiredMode = Schema.RequiredMode.REQUIRED, example = "q-1a2b3c4d")
     private String commissionId;
 
-    @Schema(description = "Target workspace on the receiving node",
-            requiredMode = Schema.RequiredMode.REQUIRED, example = "winbox/abc123")
-    private String workspace;
+    @Schema(description = "Target worker node id", example = "winbox",
+            requiredMode = Schema.RequiredMode.REQUIRED)
+    private String nodeId;
+
+    @Schema(description = "Target workspace id inside that node", example = "abc123",
+            requiredMode = Schema.RequiredMode.REQUIRED)
+    private String workspaceId;
 
     @Schema(description = "Display title", example = "渲染预告片")
     private String title;
@@ -47,8 +54,9 @@ public class CommissionAssignedEvent implements GuildEvent {
     @Schema(description = "Effective receiving group", example = "render-team")
     private String group;
 
-    @Schema(description = "Effective commission ACL")
-    private CommissionAccess access;
+    @Schema(description = "Effective commission ACL: three octal digits (owner, group, other)",
+            example = "750")
+    private String access;
 
     @Schema(description = "Requested preset hint; the receiver decides the grant",
             example = "workspace-write")
@@ -68,120 +76,6 @@ public class CommissionAssignedEvent implements GuildEvent {
     private List<FileDescriptor> files = new ArrayList<>();
 
     public CommissionAssignedEvent() {
-    }
-
-    public String getType() {
-        return type;
-    }
-
-    public void setType(String type) {
-        if (!GuildEventType.COMMISSION_ASSIGNED.wireValue().equals(type)) {
-            throw new IllegalArgumentException("unexpected event type: " + type);
-        }
-        this.type = type;
-    }
-
-    public String getCommissionId() {
-        return commissionId;
-    }
-
-    public void setCommissionId(String commissionId) {
-        this.commissionId = GuildIds.requireCommissionId(commissionId);
-    }
-
-    public String getWorkspace() {
-        return workspace;
-    }
-
-    public void setWorkspace(String workspace) {
-        this.workspace = GuildIds.requireNonBlank(workspace, "workspace");
-    }
-
-    public String getTitle() {
-        return title;
-    }
-
-    public void setTitle(String title) {
-        this.title = GuildIds.blankToNull(title);
-    }
-
-    public String getCommission() {
-        return commission;
-    }
-
-    public void setCommission(String commission) {
-        this.commission = GuildIds.requireNonBlank(commission, "commission");
-    }
-
-    public Long getCommissionValue() {
-        return commissionValue;
-    }
-
-    public void setCommissionValue(Long commissionValue) {
-        if (commissionValue == null) {
-            this.commissionValue = 0L;
-            return;
-        }
-        if (commissionValue < 0) {
-            throw new IllegalArgumentException("commissionValue must be >= 0: " + commissionValue);
-        }
-        this.commissionValue = commissionValue;
-    }
-
-    public String getGroup() {
-        return group;
-    }
-
-    public void setGroup(String group) {
-        this.group = GuildIds.blankToNull(group);
-    }
-
-    public CommissionAccess getAccess() {
-        return access;
-    }
-
-    public void setAccess(CommissionAccess access) {
-        this.access = access;
-    }
-
-    public String getSandboxPermission() {
-        return sandboxPermission;
-    }
-
-    public void setSandboxPermission(String sandboxPermission) {
-        this.sandboxPermission = GuildIds.blankToNull(sandboxPermission);
-    }
-
-    public Client getClient() {
-        return client;
-    }
-
-    public void setClient(Client client) {
-        this.client = client;
-    }
-
-    public RoutingInfo getRouting() {
-        return routing;
-    }
-
-    public void setRouting(RoutingInfo routing) {
-        this.routing = routing;
-    }
-
-    public GuildInfo getGuild() {
-        return guild;
-    }
-
-    public void setGuild(GuildInfo guild) {
-        this.guild = guild;
-    }
-
-    public List<FileDescriptor> getFiles() {
-        return files;
-    }
-
-    public void setFiles(List<FileDescriptor> files) {
-        this.files = files == null ? new ArrayList<>() : new ArrayList<>(files);
     }
 
     @Override

@@ -1,6 +1,6 @@
 package io.github.hanbernate.guild.server.application.security;
 
-import io.github.hanbernate.guild.api.GuildIds;
+import io.github.hanbernate.guild.api.ValidationUtils;
 
 /**
  * One signed request as the filter saw it.
@@ -20,10 +20,10 @@ public record SignedRequest(
 ) {
 
     public SignedRequest {
-        method = GuildIds.requireNonBlank(method, "method");
-        pathWithQuery = GuildIds.requireNonBlank(pathWithQuery, "pathWithQuery");
-        nodeId = GuildIds.requireNodeId(nodeId);
-        authToken = GuildIds.requireNonBlank(authToken, "authToken");
+        method = ValidationUtils.requireNonBlank(method, "method");
+        pathWithQuery = ValidationUtils.requireNonBlank(pathWithQuery, "pathWithQuery");
+        nodeId = ValidationUtils.requireNodeId(nodeId);
+        authToken = ValidationUtils.requireNonBlank(authToken, "authToken");
         body = body == null ? new byte[0] : body;
     }
 }

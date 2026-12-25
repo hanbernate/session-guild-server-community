@@ -34,8 +34,8 @@ guild-server-community
 │                            JacksonConfig（Bom 反序列化 + JsonBomMapper）、TimeConfig
 ├── application/
 │   ├── orchestrator/        六个细粒度契约 + 命令/查询/结果
-│   │                        CommissionQueryOrchestrator（排序 + jsonbom）
-│   │                        CommunityGuildOrchestrator（其余五个契约，显式未实现）
+│   │                        CommissionQueryOrchestrator（排序 + 接口 BOM → 上游 BOM）
+│   │                        其余窄接口实现由对应赛道提供（不预设单实现类）
 │   ├── service/             CommissionQueryService（纯逻辑，非 Mono：完整结果/missing）
 │   └── security/            GuildAuthenticator
 ├── domain/

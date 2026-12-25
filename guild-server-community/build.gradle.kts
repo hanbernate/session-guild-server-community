@@ -14,7 +14,10 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-validation")
+    implementation("org.hibernate.validator:hibernate-validator")
     implementation(libs.springdoc.openapi.starter.webflux.ui)
+    compileOnly(libs.lombok)
+    annotationProcessor(libs.lombok)
 
     // JPA annotations are mapping metadata only, exactly as QuantTrade does it:
     // no Hibernate and no Spring Data JPA on the classpath. SQL is JdbcTemplate.
@@ -29,6 +32,8 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("io.projectreactor:reactor-test")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testCompileOnly(libs.lombok)
+    testAnnotationProcessor(libs.lombok)
 }
 
 springBoot {

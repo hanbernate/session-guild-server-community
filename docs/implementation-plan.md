@@ -30,7 +30,7 @@
    - 服务端不生成/持有协议私钥；插件公钥由注册流程写入 `guild_node`。
 4. R2DBC 迁移器 + `guild_schema_history`；启动应用 `V001`。
 5. 社区版在 `adapter/in/web` 实现 `GuildControlController implements GuildControlApi`；
-   `CommunityGuildOrchestrator` 按细粒度契约实现（无聚合接口），先实现 availableNodes。
+   各窄接口由对应赛道实现（一个类可实现多个接口，也可以每个接口一个实现类），没有聚合接口。
 6. `springdoc-openapi-starter-webflux-ui`，暴露 `/v3/api-docs` 与 `/swagger-ui`；
    Swagger 注解作为运行时文档来源。
 7. 全局错误映射骨架 + `traceId`。
@@ -77,7 +77,7 @@
 交付：
 
 1. `POST /availableNodes`：按认证调用方返回其信任的在线 worker，`workspaces` 嵌套在节点里；请求带 jsonbom 树，按需返回字段。
-2. `guild_group` / `guild_group_member` + `PublishCommissionRequest.group/access`：默认 750，owner rwx / group r-x / other ---；server 按端点校验 r/w/x。
+2. `guild_group` / `guild_group_member` + `PublishCommissionRequest.group/access`：`access` 为三位八进制字符串，默认 750；server 按端点校验数字位权限。
 3. `POST /commissions/publish`：校验、幂等、落台账、通过 worker 的 SSE 链路下发 `commission.assigned`。
 4. `POST /commissions`：按 id + jsonbom 的按需查询，替代旧批量对账；也是唯一的台账视图入口。
 5. 启动时对已下发但未确认的项做一次对账。
@@ -86,7 +86,7 @@
 
 - 两个 fake worker 的工作区聚合与过滤；不同调用方看到不同的节点树；
 - 同 commissionId 同/不同 hash 的 200/409；
-- publish 指定 `group` 和 `access`，默认 750；owner/group/other 的 r/w/x 校验；
+- publish 指定 `group` 和 `access`，默认 750；owner/group/other 的数字位校验；
 - commission.assigned 可重发，worker 按 commissionId + round 幂等；
 - server 用认证 principal 填充 `client`（原始 questClient），`guild` 是 server 自身；
   不能直接信任请求体里的 `client.nodeId` / `guild.nodeId`；

@@ -2,6 +2,8 @@ package io.github.hanbernate.guild.api.model;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
+import io.github.hanbernate.guild.api.error.GuildErrorCode;
+import io.github.hanbernate.guild.api.error.GuildException;
 
 /**
  * Commission status.
@@ -35,7 +37,7 @@ public enum CommissionStatus {
     public static CommissionStatus fromWire(String value) {
         CommissionStatus status = fromWireOrNull(value);
         if (status == null) {
-            throw new IllegalArgumentException(
+            throw new GuildException(GuildErrorCode.REQUEST,
                     "status must be in_progress, completed, declined or missing: " + value);
         }
         return status;

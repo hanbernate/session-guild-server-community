@@ -1,26 +1,48 @@
 package io.github.hanbernate.guild.server.application.orchestrator;
 
-import io.github.hanbernate.guild.api.GuildIds;
-import io.github.hanbernate.guild.api.model.WorkspaceKey;
+import lombok.Getter;
+import lombok.Setter;
 
-/** One workspace in a discovery result, before the wire routing key is built. */
-public record WorkspaceView(
-        WorkspaceKey key,
-        String title,
-        String description,
-        String descriptionUpdatedAt
-) {
+import io.github.hanbernate.guild.api.ValidationUtils;
+import io.github.hanbernate.guild.api.jsonbom.DateTimeValueHandler;
+import io.github.hanbernate.jsonbom.api.BomMapping;
 
-    public WorkspaceView {
-        if (key == null) {
-            throw new IllegalArgumentException("workspace key is required");
-        }
-        title = title == null ? "" : title;
-        description = description == null ? "" : description;
-        descriptionUpdatedAt = GuildIds.blankToNull(descriptionUpdatedAt);
+/**
+ * One workspace in a discovery result. The BOM field {@code id} is the
+ * workspace id inside the parent node; no node/workspace routing key is built.
+ */
+@Getter
+@Setter
+public class WorkspaceView {
+
+    @BomMapping("id")
+    private String id;
+
+    @BomMapping("title")
+    private String title;
+
+    @BomMapping("description")
+    private String description;
+
+    @BomMapping(value = "descriptionUpdatedAt", valueHandler = DateTimeValueHandler.class)
+    private String descriptionUpdatedAt;
+
+    public WorkspaceView() {
     }
 
-    public WorkspaceView(WorkspaceKey key, String title) {
-        this(key, title, "", null);
+    public WorkspaceView(
+            String workspaceId,
+            String title,
+            String description,
+            String descriptionUpdatedAt
+    ) {
+        this.id = ValidationUtils.requireWorkspaceId(workspaceId);
+        this.title = title == null ? "" : title;
+        this.description = description == null ? "" : description;
+        this.descriptionUpdatedAt = ValidationUtils.blankToNull(descriptionUpdatedAt);
+    }
+
+    public WorkspaceView(String workspaceId, String title) {
+        this(workspaceId, title, "", null);
     }
 }

@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS guild_node (
     enabled            BOOLEAN        NOT NULL DEFAULT TRUE,
     link_state         VARCHAR(16)    NOT NULL DEFAULT 'UNKNOWN',
     last_seen_at       TIMESTAMP WITH TIME ZONE,
+    profile_updated_at TIMESTAMP WITH TIME ZONE,
     created_at         TIMESTAMP WITH TIME ZONE NOT NULL,
     updated_at         TIMESTAMP WITH TIME ZONE NOT NULL,
     CONSTRAINT pk_guild_node PRIMARY KEY (id),
@@ -36,6 +37,8 @@ CREATE TABLE IF NOT EXISTS guild_workspace (
     node_id        VARCHAR(64)   NOT NULL,
     remote_id      VARCHAR(128)  NOT NULL,
     title          VARCHAR(200)  NOT NULL,
+    description    VARCHAR(2048),
+    description_updated_at TIMESTAMP WITH TIME ZONE,
     reported_at    TIMESTAMP WITH TIME ZONE NOT NULL,
     CONSTRAINT pk_guild_workspace PRIMARY KEY (node_id, remote_id),
     CONSTRAINT fk_guild_workspace_node FOREIGN KEY (node_id)
@@ -43,6 +46,10 @@ CREATE TABLE IF NOT EXISTS guild_workspace (
 );
 
 CREATE INDEX IF NOT EXISTS ix_guild_workspace_node ON guild_workspace (node_id, title);
+
+ALTER TABLE guild_node ADD COLUMN IF NOT EXISTS profile_updated_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE guild_workspace ADD COLUMN IF NOT EXISTS description VARCHAR(2048);
+ALTER TABLE guild_workspace ADD COLUMN IF NOT EXISTS description_updated_at TIMESTAMP WITH TIME ZONE;
 
 CREATE TABLE IF NOT EXISTS guild_group (
     id          VARCHAR(64)   NOT NULL,
@@ -78,7 +85,7 @@ CREATE TABLE IF NOT EXISTS guild_commission (
     target_workspace_id   VARCHAR(128)  NOT NULL,
     target_workspace_title VARCHAR(200),
     group_id              VARCHAR(64),
-    access_mode           VARCHAR(9)    NOT NULL DEFAULT 'rwxr-x---',
+    access_mode           VARCHAR(3)    NOT NULL DEFAULT '750',
     title                 VARCHAR(500),
     commission_text            CLOB          NOT NULL,
     commission_value           BIGINT        NOT NULL DEFAULT 0,
@@ -102,6 +109,24 @@ CREATE TABLE IF NOT EXISTS guild_commission (
     CONSTRAINT ck_guild_commission_status CHECK (status IN ('IN_PROGRESS', 'COMPLETED', 'DECLINED')),
     CONSTRAINT ck_guild_commission_round CHECK (round_no > 0)
 );
+
+-- ACLs are three octal digits on the wire and in the domain. Convert rows written
+-- by the old symbolic representation before narrowing the column.
+UPDATE guild_commission
+SET access_mode =
+        CASE WHEN SUBSTRING(access_mode, 1, 1) = 'r' THEN '4' ELSE '0' END ||
+        CASE WHEN SUBSTRING(access_mode, 2, 1) = 'w' THEN '2' ELSE '0' END ||
+        CASE WHEN SUBSTRING(access_mode, 3, 1) = 'x' THEN '1' ELSE '0' END ||
+        CASE WHEN SUBSTRING(access_mode, 4, 1) = 'r' THEN '4' ELSE '0' END ||
+        CASE WHEN SUBSTRING(access_mode, 5, 1) = 'w' THEN '2' ELSE '0' END ||
+        CASE WHEN SUBSTRING(access_mode, 6, 1) = 'x' THEN '1' ELSE '0' END ||
+        CASE WHEN SUBSTRING(access_mode, 7, 1) = 'r' THEN '4' ELSE '0' END ||
+        CASE WHEN SUBSTRING(access_mode, 8, 1) = 'w' THEN '2' ELSE '0' END ||
+        CASE WHEN SUBSTRING(access_mode, 9, 1) = 'x' THEN '1' ELSE '0' END
+WHERE LENGTH(access_mode) = 9;
+
+ALTER TABLE guild_commission ALTER COLUMN access_mode SET DATA TYPE VARCHAR(3);
+ALTER TABLE guild_commission ALTER COLUMN access_mode SET DEFAULT '750';
 
 CREATE INDEX IF NOT EXISTS ix_guild_commission_origin_updated ON guild_commission (origin_node_id, updated_at);
 CREATE INDEX IF NOT EXISTS ix_guild_commission_target_status ON guild_commission (target_node_id, status);

@@ -10,7 +10,6 @@ import io.github.hanbernate.guild.server.config.NodeDirectory;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.time.Clock;
 import java.util.Optional;
@@ -40,8 +39,8 @@ public class GuildAuthenticator {
         GuildAuthToken token;
         try {
             token = GuildAuthToken.parse(request.authToken());
-        } catch (IllegalArgumentException failure) {
-            throw unauthorized("malformed auth token");
+        } catch (GuildException failure) {
+            throw unauthorized("malformed auth token", failure);
         }
 
         Optional<NodeDirectory.NodeIdentity> candidate = directory.find(request.nodeId());
@@ -66,8 +65,8 @@ public class GuildAuthenticator {
                     node.publicKey(),
                     token.canonical(request.method(), request.pathWithQuery(), request.body()),
                     token.signature());
-        } catch (GeneralSecurityException failure) {
-            throw unauthorized("signature verification failed");
+        } catch (GuildException failure) {
+            throw unauthorized("signature verification failed", failure);
         }
         if (!valid) {
             throw unauthorized("signature verification failed");
@@ -77,5 +76,9 @@ public class GuildAuthenticator {
 
     private static GuildException unauthorized(String message) {
         return new GuildException(GuildErrorCode.UNAUTHORIZED, message);
+    }
+
+    private static GuildException unauthorized(String message, Throwable cause) {
+        return new GuildException(GuildErrorCode.UNAUTHORIZED, message, cause);
     }
 }

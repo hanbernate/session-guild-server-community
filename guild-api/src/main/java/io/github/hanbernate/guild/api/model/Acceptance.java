@@ -2,6 +2,8 @@ package io.github.hanbernate.guild.api.model;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
+import io.github.hanbernate.guild.api.error.GuildErrorCode;
+import io.github.hanbernate.guild.api.error.GuildException;
 
 /** Whether the current round has been accepted by the receiving node. */
 public enum Acceptance {
@@ -23,7 +25,8 @@ public enum Acceptance {
     public static Acceptance fromWire(String value) {
         Acceptance acceptance = fromWireOrNull(value);
         if (acceptance == null) {
-            throw new IllegalArgumentException("acceptance must be pending or accepted: " + value);
+            throw new GuildException(GuildErrorCode.REQUEST,
+                    "acceptance must be pending or accepted: " + value);
         }
         return acceptance;
     }

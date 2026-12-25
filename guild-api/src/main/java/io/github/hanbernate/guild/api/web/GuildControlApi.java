@@ -1,23 +1,24 @@
 package io.github.hanbernate.guild.api.web;
 
 import io.github.hanbernate.guild.api.GuildHeaders;
+import io.github.hanbernate.guild.api.ValidationUtils;
 import io.github.hanbernate.guild.api.GuildProtocol;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
 import io.github.hanbernate.guild.api.web.request.AppendCommissionRequest;
 import io.github.hanbernate.guild.api.web.request.AvailableNodesRequest;
 import io.github.hanbernate.guild.api.web.request.PublishCommissionRequest;
 import io.github.hanbernate.guild.api.web.request.CommissionsQueryRequest;
+import io.github.hanbernate.guild.api.web.request.NodeReportRequest;
 import io.github.hanbernate.guild.api.web.request.ReportCommissionRequest;
 import io.github.hanbernate.guild.api.web.request.ResumeCommissionRequest;
-import io.github.hanbernate.guild.api.web.request.WorkspaceRegistrationRequest;
 import io.github.hanbernate.guild.api.web.response.AvailableNodesResponse;
 import io.github.hanbernate.guild.api.web.response.CommissionResponse;
 import io.github.hanbernate.guild.api.web.response.HttpResponse;
 import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
+import io.github.hanbernate.guild.api.web.response.NodeReportResponse;
 import io.github.hanbernate.guild.api.web.response.PublishCommissionResponse;
 import io.github.hanbernate.guild.api.web.response.CommissionsQueryResponse;
 import io.github.hanbernate.guild.api.web.response.ResumeCommissionResponse;
-import io.github.hanbernate.guild.api.web.response.WorkspaceRegistrationResponse;
 import io.github.hanbernate.guild.api.web.response.event.GuildEvent;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -30,6 +31,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -81,22 +85,22 @@ public interface GuildControlApi {
             produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
     Mono<AvailableNodesResponse> availableNodes(
-            @RequestBody AvailableNodesRequest request,
+            @Valid @RequestBody AvailableNodesRequest request,
             @Parameter(hidden = true)
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
     );
 
     @Operation(
-            operationId = "registerWorkspaces",
-            summary = "Replace the workspaces this node exposes",
-            description = "A worker pushes the workspaces it accepts commissions for. The list is authoritative: "
-                    + "a workspace missing from it disappears from discovery. Sending an empty list exposes nothing."
+            operationId = "reportNode",
+            summary = "Report the caller's complete node profile",
+            description = "The caller reports its display profile and full workspace snapshot. "
+                    + "The signed node identity is authoritative; the body nodeId must equal it."
     )
-    @PostMapping(value = "/workspaces", consumes = MediaType.APPLICATION_JSON_VALUE,
+    @PostMapping(value = "/node", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
-    Mono<WorkspaceRegistrationResponse> registerWorkspaces(
-            @RequestBody WorkspaceRegistrationRequest request,
+    Mono<NodeReportResponse> reportNode(
+            @Valid @RequestBody NodeReportRequest request,
             @Parameter(hidden = true)
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
     );
@@ -121,7 +125,7 @@ public interface GuildControlApi {
             produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
     Mono<ResponseEntity<PublishCommissionResponse>> publishCommission(
-            @RequestBody PublishCommissionRequest request,
+            @Valid @RequestBody PublishCommissionRequest request,
             @Parameter(hidden = true)
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
     );
@@ -136,7 +140,7 @@ public interface GuildControlApi {
             produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
     Mono<CommissionsQueryResponse> queryCommissions(
-            @RequestBody CommissionsQueryRequest request,
+            @Valid @RequestBody CommissionsQueryRequest request,
             @Parameter(hidden = true)
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
     );
@@ -153,7 +157,10 @@ public interface GuildControlApi {
     @GetMapping(value = "/commissions/{commissionId}", produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
     Mono<CommissionResponse> getCommission(
-            @PathVariable("commissionId") String commissionId,
+            @PathVariable("commissionId")
+            @Pattern(regexp = ValidationUtils.COMMISSION_ID_PATTERN,
+                    message = "commissionId has invalid syntax")
+            String commissionId,
             @Parameter(description = "Optional agent commissionSession id; accepted for wire parity, ignored by the Guild Server")
             @RequestParam(name = "commissionSessionId", required = false) String commissionSessionId,
             @Parameter(description = "Optional URL-encoded jsonbom tree (JSON object) selecting response fields; "
@@ -174,8 +181,11 @@ public interface GuildControlApi {
             produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
     Mono<HttpResponse<Map<String, Object>>> appendCommission(
-            @PathVariable("commissionId") String commissionId,
-            @RequestBody AppendCommissionRequest request,
+            @PathVariable("commissionId")
+            @Pattern(regexp = ValidationUtils.COMMISSION_ID_PATTERN,
+                    message = "commissionId has invalid syntax")
+            String commissionId,
+            @Valid @RequestBody AppendCommissionRequest request,
             @Parameter(hidden = true)
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
     );
@@ -185,8 +195,11 @@ public interface GuildControlApi {
             produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
     Mono<ResumeCommissionResponse> resumeCommission(
-            @PathVariable("commissionId") String commissionId,
-            @RequestBody ResumeCommissionRequest request,
+            @PathVariable("commissionId")
+            @Pattern(regexp = ValidationUtils.COMMISSION_ID_PATTERN,
+                    message = "commissionId has invalid syntax")
+            String commissionId,
+            @Valid @RequestBody ResumeCommissionRequest request,
             @Parameter(hidden = true)
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
     );
@@ -202,8 +215,11 @@ public interface GuildControlApi {
             produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
     Mono<HttpResponse<Map<String, Object>>> reportCommission(
-            @PathVariable("commissionId") String commissionId,
-            @RequestBody ReportCommissionRequest request,
+            @PathVariable("commissionId")
+            @Pattern(regexp = ValidationUtils.COMMISSION_ID_PATTERN,
+                    message = "commissionId has invalid syntax")
+            String commissionId,
+            @Valid @RequestBody ReportCommissionRequest request,
             @Parameter(hidden = true)
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
     );
@@ -238,7 +254,9 @@ public interface GuildControlApi {
             @Parameter(hidden = true)
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller,
             @Parameter(description = "Original file name")
-            @RequestHeader(name = GuildHeaders.FILE_NAME, required = false) String fileName,
+            @RequestHeader(name = GuildHeaders.FILE_NAME, required = false)
+            @Size(max = 255)
+            String fileName,
             @RequestBody Flux<DataBuffer> body
     );
 
@@ -252,8 +270,13 @@ public interface GuildControlApi {
     @GetMapping(value = "/commissions/{commissionId}/blobs/{digest}", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
     @SecurityRequirement(name = GuildControlApi.SECURITY_SCHEME)
     Mono<ResponseEntity<Flux<DataBuffer>>> downloadBlob(
-            @PathVariable("commissionId") String commissionId,
-            @PathVariable("digest") String digest,
+            @PathVariable("commissionId")
+            @Pattern(regexp = ValidationUtils.COMMISSION_ID_PATTERN,
+                    message = "commissionId has invalid syntax")
+            String commissionId,
+            @PathVariable("digest")
+            @Pattern(regexp = ValidationUtils.DIGEST_PATTERN, message = "digest has invalid syntax")
+            String digest,
             @Parameter(hidden = true)
             @RequestAttribute(name = GuildPrincipal.ATTRIBUTE) GuildPrincipal caller
     );

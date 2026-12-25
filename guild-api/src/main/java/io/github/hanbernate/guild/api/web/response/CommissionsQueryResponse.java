@@ -1,5 +1,8 @@
 package io.github.hanbernate.guild.api.web.response;
 
+import lombok.Getter;
+import lombok.Setter;
+
 import io.github.hanbernate.jsonbom.api.BomMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -11,6 +14,8 @@ import java.util.List;
  * {@link Commission} — the same object single reads return, never nested envelopes.
  */
 @Schema(description = "Commissions matching the query")
+@Getter
+@Setter
 public class CommissionsQueryResponse extends HttpResponse<CommissionsQueryResponse.Data> {
 
     public CommissionsQueryResponse() {
@@ -21,6 +26,8 @@ public class CommissionsQueryResponse extends HttpResponse<CommissionsQueryRespo
     }
 
     @Schema(name = "CommissionsQueryData", description = "Commission query payload")
+    @Getter
+    @Setter
     public static class Data {
 
         @BomMapping("commissions")
@@ -31,14 +38,6 @@ public class CommissionsQueryResponse extends HttpResponse<CommissionsQueryRespo
         }
 
         public Data(List<Commission> commissions) {
-            this.commissions = commissions == null ? new ArrayList<>() : new ArrayList<>(commissions);
-        }
-
-        public List<Commission> getCommissions() {
-            return commissions;
-        }
-
-        public void setCommissions(List<Commission> commissions) {
             this.commissions = commissions == null ? new ArrayList<>() : new ArrayList<>(commissions);
         }
     }

@@ -1,5 +1,8 @@
 package io.github.hanbernate.guild.api.web.response;
 
+import lombok.Getter;
+import lombok.Setter;
+
 import io.github.hanbernate.jsonbom.api.BomMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -13,6 +16,8 @@ import java.util.List;
  * structure, not the envelope.</p>
  */
 @Schema(description = "Available nodes and workspaces")
+@Getter
+@Setter
 public class AvailableNodesResponse extends HttpResponse<AvailableNodesResponse.Data> {
 
     public AvailableNodesResponse() {
@@ -23,6 +28,8 @@ public class AvailableNodesResponse extends HttpResponse<AvailableNodesResponse.
     }
 
     @Schema(name = "AvailableNodesData", description = "Available nodes payload")
+    @Getter
+    @Setter
     public static class Data {
 
         @BomMapping("nodes")
@@ -33,14 +40,6 @@ public class AvailableNodesResponse extends HttpResponse<AvailableNodesResponse.
         }
 
         public Data(List<AvailableNode> nodes) {
-            this.nodes = nodes == null ? new ArrayList<>() : new ArrayList<>(nodes);
-        }
-
-        public List<AvailableNode> getNodes() {
-            return nodes;
-        }
-
-        public void setNodes(List<AvailableNode> nodes) {
             this.nodes = nodes == null ? new ArrayList<>() : new ArrayList<>(nodes);
         }
     }

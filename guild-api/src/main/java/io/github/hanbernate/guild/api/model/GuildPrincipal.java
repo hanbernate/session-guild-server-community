@@ -1,6 +1,6 @@
 package io.github.hanbernate.guild.api.model;
 
-import io.github.hanbernate.guild.api.GuildIds;
+import io.github.hanbernate.guild.api.ValidationUtils;
 import io.github.hanbernate.guild.api.GuildProtocol;
 
 /**
@@ -27,12 +27,12 @@ public record GuildPrincipal(
     public static final String ATTRIBUTE = "io.github.hanbernate.guild.principal";
 
     public GuildPrincipal {
-        nodeId = GuildIds.requireNodeId(nodeId);
+        nodeId = ValidationUtils.requireNodeId(nodeId);
         nodeName = nodeName == null || nodeName.isBlank() ? nodeId : nodeName;
         authSource = authSource == null || authSource.isBlank()
                 ? GuildProtocol.AUTH_ED25519
                 : authSource;
-        authNonce = GuildIds.blankToNull(authNonce);
+        authNonce = ValidationUtils.blankToNull(authNonce);
     }
 
     public GuildPrincipal(String nodeId, String nodeName, String authSource) {

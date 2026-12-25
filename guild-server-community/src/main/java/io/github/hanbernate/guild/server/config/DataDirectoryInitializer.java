@@ -1,5 +1,7 @@
 package io.github.hanbernate.guild.server.config;
 
+import io.github.hanbernate.guild.api.error.GuildErrorCode;
+import io.github.hanbernate.guild.api.error.GuildException;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
 
@@ -22,13 +24,14 @@ public class DataDirectoryInitializer
     public void initialize(ConfigurableApplicationContext applicationContext) {
         String dataDir = applicationContext.getEnvironment()
                 .getProperty("guild.data-dir", "./build/guild-data");
-        Path root = Path.of(dataDir).toAbsolutePath().normalize();
         try {
+            Path root = Path.of(dataDir).toAbsolutePath().normalize();
             Files.createDirectories(root.resolve("db"));
             Files.createDirectories(root.resolve("blobs"));
             Files.createDirectories(root.resolve("tmp"));
-        } catch (IOException failure) {
-            throw new IllegalStateException("could not create guild data directory " + root, failure);
+        } catch (IOException | RuntimeException failure) {
+            throw new GuildException(GuildErrorCode.SERVER,
+                    "could not create guild data directory " + dataDir, failure);
         }
     }
 }

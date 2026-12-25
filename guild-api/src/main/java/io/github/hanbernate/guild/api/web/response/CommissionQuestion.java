@@ -1,11 +1,15 @@
 package io.github.hanbernate.guild.api.web.response;
 
-import io.github.hanbernate.guild.api.GuildIds;
+import lombok.Getter;
+import lombok.Setter;
+
 import io.github.hanbernate.jsonbom.api.BomMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /** The current pending question of a commission round. */
 @Schema(description = "Current pending question")
+@Getter
+@Setter
 public class CommissionQuestion {
 
     @Schema(description = "Question text", requiredMode = Schema.RequiredMode.REQUIRED,
@@ -19,24 +23,5 @@ public class CommissionQuestion {
     private Long askedAt;
 
     public CommissionQuestion() {
-    }
-
-    public String getText() {
-        return text;
-    }
-
-    public void setText(String text) {
-        this.text = GuildIds.requireNonBlank(text, "question text");
-    }
-
-    public Long getAskedAt() {
-        return askedAt;
-    }
-
-    public void setAskedAt(Long askedAt) {
-        if (askedAt != null && askedAt < 0) {
-            throw new IllegalArgumentException("askedAt must not be negative");
-        }
-        this.askedAt = askedAt;
     }
 }

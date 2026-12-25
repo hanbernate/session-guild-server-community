@@ -1,10 +1,15 @@
 package io.github.hanbernate.guild.api.web.response;
 
+import lombok.Getter;
+import lombok.Setter;
+
 import io.github.hanbernate.jsonbom.api.BomMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /** Latest observed runtime state of the agent session. */
 @Schema(description = "Observed runtime state")
+@Getter
+@Setter
 public class CommissionRuntime {
 
     @Schema(description = "Whether the agent session is archived", example = "false")
@@ -24,40 +29,5 @@ public class CommissionRuntime {
     private Long checkedAt;
 
     public CommissionRuntime() {
-    }
-
-    public Boolean getArchived() {
-        return archived;
-    }
-
-    public void setArchived(Boolean archived) {
-        this.archived = archived;
-    }
-
-    public Boolean getRunning() {
-        return running;
-    }
-
-    public void setRunning(Boolean running) {
-        this.running = running;
-    }
-
-    public Boolean getActive() {
-        return active;
-    }
-
-    public void setActive(Boolean active) {
-        this.active = active;
-    }
-
-    public Long getCheckedAt() {
-        return checkedAt;
-    }
-
-    public void setCheckedAt(Long checkedAt) {
-        if (checkedAt != null && checkedAt < 0) {
-            throw new IllegalArgumentException("checkedAt must not be negative");
-        }
-        this.checkedAt = checkedAt;
     }
 }

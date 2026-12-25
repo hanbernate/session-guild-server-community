@@ -2,6 +2,8 @@ package io.github.hanbernate.guild.api.model;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
+import io.github.hanbernate.guild.api.error.GuildErrorCode;
+import io.github.hanbernate.guild.api.error.GuildException;
 
 /** How a remote target was selected. */
 public enum RoutingSource {
@@ -23,7 +25,7 @@ public enum RoutingSource {
     public static RoutingSource fromWire(String value) {
         RoutingSource source = fromWireOrNull(value);
         if (source == null) {
-            throw new IllegalArgumentException(
+            throw new GuildException(GuildErrorCode.REQUEST,
                     "routing source must be user_selected or model_inferred: " + value);
         }
         return source;

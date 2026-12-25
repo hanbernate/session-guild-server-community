@@ -1,7 +1,11 @@
 package io.github.hanbernate.guild.api.web.request;
 
-import io.github.hanbernate.guild.api.GuildIds;
+import lombok.Getter;
+import lombok.Setter;
+
+import io.github.hanbernate.guild.api.ValidationUtils;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Pattern;
 
 /**
  * Request of {@code POST /commissions/{commissionId}/resume}.
@@ -11,19 +15,15 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * session.</p>
  */
 @Schema(description = "Wake or restore a agent session")
+@Getter
+@Setter
 public class ResumeCommissionRequest {
 
+    @Pattern(regexp = "^\\s*$|" + ValidationUtils.COMMISSION_ID_PATTERN,
+            message = "commissionId has invalid syntax")
     @Schema(description = "Commission id; the path parameter is authoritative")
     private String commissionId;
 
     public ResumeCommissionRequest() {
-    }
-
-    public String getCommissionId() {
-        return commissionId;
-    }
-
-    public void setCommissionId(String commissionId) {
-        this.commissionId = commissionId == null || commissionId.isBlank() ? null : GuildIds.requireCommissionId(commissionId);
     }
 }

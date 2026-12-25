@@ -1,11 +1,15 @@
 package io.github.hanbernate.guild.api.web;
 
-import io.github.hanbernate.guild.api.GuildIds;
+import lombok.Getter;
+import lombok.Setter;
+
 import io.github.hanbernate.guild.api.model.RoutingSource;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /** Why a remote target was selected and how the selection was made. */
 @Schema(description = "Remote routing metadata")
+@Getter
+@Setter
 public class RoutingInfo {
 
     @Schema(description = "Why this target workspace or node was selected",
@@ -17,21 +21,5 @@ public class RoutingInfo {
     private RoutingSource source;
 
     public RoutingInfo() {
-    }
-
-    public String getReason() {
-        return reason;
-    }
-
-    public void setReason(String reason) {
-        this.reason = GuildIds.requireNonBlank(reason, "routing reason");
-    }
-
-    public RoutingSource getSource() {
-        return source;
-    }
-
-    public void setSource(RoutingSource source) {
-        this.source = source;
     }
 }

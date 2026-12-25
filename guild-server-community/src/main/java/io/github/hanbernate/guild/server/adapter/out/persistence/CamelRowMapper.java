@@ -1,5 +1,7 @@
 package io.github.hanbernate.guild.server.adapter.out.persistence;
 
+import io.github.hanbernate.guild.api.error.GuildErrorCode;
+import io.github.hanbernate.guild.api.error.GuildException;
 import jakarta.persistence.Column;
 import org.springframework.beans.BeanUtils;
 import org.springframework.jdbc.core.RowMapper;
@@ -71,7 +73,8 @@ public final class CamelRowMapper<T> implements RowMapper<T> {
             }
             return result;
         } catch (Exception failure) {
-            throw new IllegalStateException("could not map row to " + mappedClass.getName(), failure);
+            throw new GuildException(GuildErrorCode.SERVER,
+                    "could not map row to " + mappedClass.getName(), failure);
         }
     }
 
