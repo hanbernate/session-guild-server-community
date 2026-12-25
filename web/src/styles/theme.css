@@ -1,4 +1,4 @@
-/* 绳网 / Hollow Feed visual language: black + lime + skewed hard-edge panels.
+/* Reference style (Hollow Feed): black + lime + skewed hard-edge panels.
    Imported once by web/src/main.ts; shared by all Vue SFCs in this console. */
 :root {
   --bg: #090a0c;
@@ -313,7 +313,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible {
 }
 .form-card { max-width: 560px; }
 
-/* ---------- Node card grid (Zenless / 绳网 feed style) ---------- */
+/* ---------- Node card grid (reference feed style) ---------- */
 .nodes-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));

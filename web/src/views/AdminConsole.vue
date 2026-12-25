@@ -167,11 +167,11 @@ async function rotateSubmit(): Promise<void> {
         <span class="skew-tag tag-blue">GUILD HUB</span>
       </div>
       <div class="login-mark" aria-hidden="true">G//</div>
-      <h1>绳网 · 节点终端</h1>
-      <p class="muted">输入 admin-token 接入节点目录。会话 cookie + CSRF 头保护全部管理操作。</p>
+      <h1>Guild · 节点终端</h1>
+      <p class="muted">输入 admin-token，接入 Guild 节点目录。</p>
       <label for="password">ADMIN TOKEN</label>
       <input id="password" v-model="password" type="password" autocomplete="current-password" required />
-      <button type="submit" class="btn btn-lime btn-block">接入绳网 <span aria-hidden="true">→</span></button>
+      <button type="submit" class="btn btn-lime btn-block">接入 Guild <span aria-hidden="true">→</span></button>
     </form>
   </section>
 
@@ -180,7 +180,7 @@ async function rotateSubmit(): Promise<void> {
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">G//</span>
         <div>
-          <h1>绳网 · 节点目录</h1>
+          <h1>Guild · 节点目录</h1>
           <p class="muted">GUILD SERVER / COMMUNITY NODE FEED</p>
         </div>
       </div>
