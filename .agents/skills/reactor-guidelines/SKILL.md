@@ -76,6 +76,37 @@ return full;
 - 不要用 `Flux.flatMap` 处理结果列表；本切片的列表是同步 `List`，直接 `Flux.fromIterable`。
 - 不要用 `switchIfEmpty(full)` 兜底；mapper 对非空 BOM 总会发出目标实例，返回全量会破坏按需语义。
 
+### lambda 形态：短、单层、长逻辑提方法
+
+- **业务决策归 service**：orchestrator 只做排序与信号组合（repository 读 → `service.xxx`）。
+  补登/不补登、冲突调和、状态推导这类“该怎么办”的决策必须是 service 的纯方法；
+  orchestrator 里出现 try/catch 决策分支、条件写库就是分层违例。
+- **单个 lambda 体不超过约 8 行**；超过就提取命名方法。禁止把 try/catch、多分支、
+  嵌套 lambda 塞进一个 `map`/`executeWithoutResult` 的 lambda 体里。
+- **lambda 不嵌套 lambda**：第二层（`orElseThrow(() -> …)`、`forEach(x -> …)` 里的
+  内联逻辑等）用方法引用或命名方法替代。
+
+反例：
+
+```java
+// ❌ 业务决策 + try/catch + 嵌套 lambda 全塞进编排层的一个大 lambda
+transactions.executeWithoutResult(status -> {
+    try {
+        nodeRepository.updateProfile(...);
+    } catch (GuildException failure) {
+        if (failure.code() != GuildErrorCode.NOT_FOUND) throw failure;
+        NodeIdentity identity = registry.find(id)
+                .orElseThrow(() -> new GuildException(GuildErrorCode.NOT_FOUND, "…"));  // 又一层 lambda
+        NodeRecord inserted = nodeRepository.insert(new NewNode(...), now);
+        if (inserted.enabled() != identity.enabled() || …) { /* 业务调和 */ }
+        nodeRepository.updateProfile(...);
+    }
+    workspaceRepository.replaceSnapshot(...);
+});
+```
+
+正例：决策在 service 出结果（保留/替换/拒绝），orchestrator 只按结果排序 IO。
+
 ## 3. Mono 参数跨层传递
 
 ### Repository：进出都是 Mono
@@ -179,6 +210,7 @@ mapped.getCommissions().forEach(q -> q.setMissing(q.getCode() != null));
 10. **嵌套与上游目标**：jsonbom 支持多层嵌套 BOM、嵌套 JavaBean 和集合；不要为了映射方便压平接口。上游类型（`CommissionQueryResult`/`CommissionView`）的 `@BomMapping` 是 `BomAdapter.transformBom` 的目标 schema；它们虽同时作为响应 mapper 的源模型，源模型注解并不参与 map。
 11. **BOM 语法**：BOM 只有对象和叶子，没有 JSON 数组形式；`groups` 这类标量列表用 `""`，`workspaces`/`artifacts`/`files` 这类对象列表用嵌套对象。返回结构可以是数组/集合/Flux，但 BOM 不写 `[]`。使用 jsonbom 0.1.x 稳定版和自带 `Jackson3Deserializer`，不要保留自定义数组适配器。
 12. **日期/时间 BOM 值**：叶子值是 Java `DateTimeFormatter` pattern，由 `DateTimeValueHandler` 按 UTC/`Locale.ROOT` 格式化；空值用 `ISO_INSTANT`，支持 `epochMillis`/`epochSeconds`。入参时间字段使用 Unix epoch 毫秒；非 BOM 出向时间统一 ISO。
+13. **空 BOM 短路**：BOM 驱动的 repository 读收到空/缺子树 BOM 时，语义是“客户端没有查这个 repository 的需求”，直接返回空结果（`Mono.just(List.of())` / 空 Map），**不发 SQL**。典型：接口 BOM 未选中 `nodes.workspaces` 子树时，workspace 表读取直接短路。注意与规则 1 的边界：`CommissionQuery` 的空 BOM 在构造期已归一成 `allFields()`，repository 层见不到空 BOM；短路规则针对的是按子树选择的读，不要去“修”构造期归一协议。
 
 反例：
 
