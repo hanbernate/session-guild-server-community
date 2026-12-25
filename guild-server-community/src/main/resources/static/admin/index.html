@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guild Server · 节点管理</title>
+  <link rel="stylesheet" href="./app.css">
+</head>
+<body>
+  <div id="banner" class="banner" role="status" aria-live="polite" hidden></div>
+
+  <section id="login-view" class="login-shell">
+    <form id="login-form" class="card login-card">
+      <h1>Guild Server 控制台</h1>
+      <p class="muted">输入配置的 admin-token 登录节点目录管理。</p>
+      <label for="password">admin-token</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <button type="submit" class="primary">登录</button>
+    </form>
+  </section>
+
+  <main id="admin-view" class="shell" hidden>
+    <header class="topbar">
+      <div>
+        <h1>Guild Server 节点目录</h1>
+        <p class="muted">注册公钥、轮换密钥与角色开关；工作区快照由节点自行上报。</p>
+      </div>
+      <button id="logout-btn" type="button" class="ghost">登出</button>
+    </header>
+
+    <section class="card">
+      <div class="section-head">
+        <h2>节点列表</h2>
+        <button id="refresh-btn" type="button" class="ghost">刷新</button>
+      </div>
+      <div class="table-wrap">
+        <table id="nodes-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>名称</th>
+              <th>描述</th>
+              <th>组</th>
+              <th>enabled</th>
+              <th>origin</th>
+              <th>worker</th>
+              <th>available</th>
+              <th>reported</th>
+              <th>公钥指纹</th>
+              <th>profileUpdatedAt</th>
+              <th>工作区</th>
+            </tr>
+          </thead>
+          <tbody id="nodes-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="workspace-panel" class="card" hidden>
+      <div class="section-head">
+        <h2 id="workspace-title">工作区</h2>
+        <button id="workspace-close" type="button" class="ghost">关闭</button>
+      </div>
+      <div id="workspace-content"></div>
+    </section>
+
+    <div class="grid">
+      <section class="card">
+        <h2>注册节点</h2>
+        <p class="muted">用节点 id 与 base64url SPKI 公钥登记受信节点。</p>
+        <form id="register-form">
+          <label for="reg-node-id">nodeId</label>
+          <input id="reg-node-id" name="nodeId" required placeholder="winbox">
+          <label for="reg-public-key">publicKey</label>
+          <textarea id="reg-public-key" name="publicKey" rows="3" required placeholder="base64url SPKI DER"></textarea>
+          <button type="submit" class="primary">注册</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>轮换公钥</h2>
+        <p class="muted">替换现有节点的受信公钥，成功后认证缓存立即重载。</p>
+        <form id="rotate-form">
+          <label for="rot-node-id">nodeId</label>
+          <input id="rot-node-id" name="nodeId" required placeholder="winbox">
+          <label for="rot-public-key">publicKey</label>
+          <textarea id="rot-public-key" name="publicKey" rows="3" required placeholder="base64url SPKI DER"></textarea>
+          <button type="submit" class="primary">轮换</button>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>

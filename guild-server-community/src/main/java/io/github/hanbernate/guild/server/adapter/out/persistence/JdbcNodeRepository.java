@@ -1,0 +1,224 @@
+package io.github.hanbernate.guild.server.adapter.out.persistence;
+
+import io.github.hanbernate.guild.api.error.GuildErrorCode;
+import io.github.hanbernate.guild.api.error.GuildException;
+import io.github.hanbernate.guild.server.adapter.out.persistence.entity.NodeRow;
+import io.github.hanbernate.guild.server.domain.model.NewNode;
+import io.github.hanbernate.guild.server.domain.model.NodeFlagsUpdate;
+import io.github.hanbernate.guild.server.domain.model.NodeKeyRotation;
+import io.github.hanbernate.guild.server.domain.model.NodeProjection;
+import io.github.hanbernate.guild.server.domain.model.NodeQueryFilter;
+import io.github.hanbernate.guild.server.domain.model.NodeRecord;
+import io.github.hanbernate.guild.server.domain.port.out.NodeRepository;
+import io.github.hanbernate.jsonbom.api.Bom;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Repository;
+import reactor.core.publisher.Mono;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * JDBC implementation of the {@code guild_node} port.
+ *
+ * <p>Discovery reads are reactive and column-pruned by the upstream BOM; writes
+ * are blocking so the orchestrator can hold node and workspace writes in one
+ * JDBC transaction.</p>
+ */
+@Repository
+public class JdbcNodeRepository extends NodeBomDao implements NodeRepository {
+
+    private static final String RECORD_COLUMNS =
+            "n.id, n.display_name as name, n.description, n.public_key as public_key, "
+                    + "n.key_fingerprint as public_key_fingerprint, n.enabled, "
+                    + "n.role_origin as origin, n.role_worker as worker, "
+                    + "n.profile_updated_at as profile_updated_at";
+
+    private final NamedParameterJdbcTemplate jdbc;
+
+    public JdbcNodeRepository(NamedParameterJdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Override
+    public Mono<List<NodeProjection>> findAvailable(
+            Mono<NodeQueryFilter> filter,
+            Mono<Bom> selection
+    ) {
+        return Mono.zip(filter, selection)
+                .map(values -> readAvailable(values.getT1(), values.getT2()));
+    }
+
+    @Override
+    public List<NodeRecord> findAll() {
+        List<NodeRow> rows = jdbc.query(
+                "select " + RECORD_COLUMNS + " from " + nodeFromSql() + " order by n.id",
+                rowMapper());
+        Map<String, List<String>> groups = loadGroups(rows.stream().map(NodeRow::getId).toList());
+        return rows.stream().map(row -> toRecord(row, groups)).toList();
+    }
+
+    @Override
+    public NodeRecord insert(NewNode node, Instant now) {
+        try {
+            int updated = jdbc.getJdbcTemplate().update(
+                    "insert into guild_node (id, display_name, description, public_key, "
+                            + "key_fingerprint, role_origin, role_worker, enabled, link_state, "
+                            + "created_at, updated_at) "
+                            + "values (?, ?, '', ?, ?, true, true, true, 'UNKNOWN', ?, ?)",
+                    node.id(), node.id(), node.publicKey(), node.fingerprint(),
+                    Timestamp.from(now), Timestamp.from(now));
+            if (updated != 1) {
+                throw new GuildException(GuildErrorCode.SERVER,
+                        "could not register node " + node.id());
+            }
+        } catch (DuplicateKeyException failure) {
+            throw new GuildException(GuildErrorCode.CONFLICT,
+                    "node " + node.id() + " or its public key is already registered", failure);
+        }
+        return new NodeRecord(node.id(), node.id(), "", node.publicKey(), node.fingerprint(),
+                true, true, true, List.of(), null);
+    }
+
+    @Override
+    public NodeRecord updateProfile(String nodeId, String name, String description, Instant now) {
+        int updated = jdbc.getJdbcTemplate().update(
+                "update guild_node set display_name = ?, description = ?, "
+                        + "profile_updated_at = ?, updated_at = ? where id = ?",
+                name, description, Timestamp.from(now), Timestamp.from(now), nodeId);
+        if (updated == 0) {
+            throw new GuildException(GuildErrorCode.NOT_FOUND,
+                    "node " + nodeId + " is not registered");
+        }
+        return findRecord(nodeId);
+    }
+
+    @Override
+    public NodeRecord replacePublicKey(NodeKeyRotation rotation, Instant now) {
+        try {
+            int updated = jdbc.getJdbcTemplate().update(
+                    "update guild_node set public_key = ?, key_fingerprint = ?, updated_at = ? "
+                            + "where id = ?",
+                    rotation.publicKey(), rotation.fingerprint(), Timestamp.from(now),
+                    rotation.nodeId());
+            if (updated == 0) {
+                throw new GuildException(GuildErrorCode.NOT_FOUND,
+                        "node " + rotation.nodeId() + " is not registered");
+            }
+        } catch (DuplicateKeyException failure) {
+            throw new GuildException(GuildErrorCode.CONFLICT,
+                    "public key is already registered to another node", failure);
+        }
+        return findRecord(rotation.nodeId());
+    }
+
+    @Override
+    public NodeRecord updateFlags(NodeFlagsUpdate update, Instant now) {
+        List<String> assignments = new ArrayList<>();
+        MapSqlParameterSource parameters = new MapSqlParameterSource()
+                .addValue("updatedAt", Timestamp.from(now))
+                .addValue("nodeId", update.nodeId());
+        if (update.enabled() != null) {
+            assignments.add("enabled = :enabled");
+            parameters.addValue("enabled", update.enabled());
+        }
+        if (update.origin() != null) {
+            assignments.add("role_origin = :origin");
+            parameters.addValue("origin", update.origin());
+        }
+        if (update.worker() != null) {
+            assignments.add("role_worker = :worker");
+            parameters.addValue("worker", update.worker());
+        }
+        assignments.add("updated_at = :updatedAt");
+        int updated = jdbc.update(
+                "update guild_node set " + String.join(", ", assignments)
+                        + " where id = :nodeId", parameters);
+        if (updated == 0) {
+            throw new GuildException(GuildErrorCode.NOT_FOUND,
+                    "node " + update.nodeId() + " is not registered");
+        }
+        return findRecord(update.nodeId());
+    }
+
+    private List<NodeProjection> readAvailable(NodeQueryFilter filter, Bom selection) {
+        Bom nodesBom = nodesBom(selection);
+        MapSqlParameterSource parameters = new MapSqlParameterSource();
+        StringBuilder sql = new StringBuilder("select ")
+                .append(selectList(nodesBom))
+                .append(" from ").append(nodeFromSql())
+                .append(" where ").append(availableNodeWhereSql());
+        if (filter != null && filter.nodeId() != null) {
+            sql.append(" and n.id = :nodeId");
+            parameters.addValue("nodeId", filter.nodeId());
+        }
+        sql.append(" order by n.id");
+        List<NodeRow> rows = jdbc.query(sql.toString(), parameters, rowMapper());
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        boolean needGroups = (nodesBom != null && nodesBom.containsKey("groups"))
+                || (filter != null && filter.groupId() != null);
+        Map<String, List<String>> groups = needGroups
+                ? loadGroups(rows.stream().map(NodeRow::getId).toList())
+                : Map.of();
+        return rows.stream()
+                .map(row -> new NodeProjection(
+                        row.getId(), row.getName(), row.getDescription(),
+                        groups.getOrDefault(row.getId(), List.of())))
+                .toList();
+    }
+
+    private NodeRecord findRecord(String nodeId) {
+        NodeRow row = jdbc.query(
+                "select " + RECORD_COLUMNS + " from " + nodeFromSql() + " where n.id = :nodeId",
+                new MapSqlParameterSource("nodeId", nodeId),
+                rowMapper()).stream().findFirst().orElseThrow(() ->
+                new GuildException(GuildErrorCode.NOT_FOUND,
+                        "node " + nodeId + " is not registered"));
+        Map<String, List<String>> groups = loadGroups(List.of(nodeId));
+        return toRecord(row, groups);
+    }
+
+    private Map<String, List<String>> loadGroups(List<String> nodeIds) {
+        Map<String, List<String>> groups = new LinkedHashMap<>();
+        String sql = "select node_id, group_id from guild_group_member";
+        MapSqlParameterSource parameters = new MapSqlParameterSource();
+        if (nodeIds != null) {
+            if (nodeIds.isEmpty()) {
+                return groups;
+            }
+            sql += " where node_id in (:nodeIds)";
+            parameters.addValue("nodeIds", nodeIds);
+        }
+        sql += " order by node_id, group_id";
+        jdbc.query(sql, parameters, resultSet -> {
+            groups.computeIfAbsent(resultSet.getString("node_id"),
+                            ignored -> new ArrayList<>())
+                    .add(resultSet.getString("group_id"));
+        });
+        return groups;
+    }
+
+    private static NodeRecord toRecord(NodeRow row, Map<String, List<String>> groups) {
+        Timestamp updated = row.getProfileUpdatedAt();
+        return new NodeRecord(
+                row.getId(),
+                row.getName(),
+                row.getDescription(),
+                row.getPublicKey(),
+                row.getPublicKeyFingerprint(),
+                Boolean.TRUE.equals(row.getEnabled()),
+                Boolean.TRUE.equals(row.getOrigin()),
+                Boolean.TRUE.equals(row.getWorker()),
+                groups.getOrDefault(row.getId(), List.of()),
+                updated == null ? null : updated.toInstant()
+        );
+    }
+}

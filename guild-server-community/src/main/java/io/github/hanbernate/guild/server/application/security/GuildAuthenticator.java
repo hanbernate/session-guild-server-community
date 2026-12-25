@@ -6,7 +6,6 @@ import io.github.hanbernate.guild.api.error.GuildErrorCode;
 import io.github.hanbernate.guild.api.error.GuildException;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
 import io.github.hanbernate.guild.server.config.GuildProperties;
-import io.github.hanbernate.guild.server.config.NodeDirectory;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
@@ -25,12 +24,12 @@ import java.util.Optional;
 @Component
 public class GuildAuthenticator {
 
-    private final NodeDirectory directory;
+    private final NodeRegistry registry;
     private final GuildProperties properties;
     private final Clock clock;
 
-    public GuildAuthenticator(NodeDirectory directory, GuildProperties properties, Clock clock) {
-        this.directory = directory;
+    public GuildAuthenticator(NodeRegistry registry, GuildProperties properties, Clock clock) {
+        this.registry = registry;
         this.properties = properties;
         this.clock = clock;
     }
@@ -43,11 +42,11 @@ public class GuildAuthenticator {
             throw unauthorized("malformed auth token", failure);
         }
 
-        Optional<NodeDirectory.NodeIdentity> candidate = directory.find(request.nodeId());
+        Optional<NodeIdentity> candidate = registry.find(request.nodeId());
         if (candidate.isEmpty() || !candidate.get().enabled()) {
             throw unauthorized("node \"" + request.nodeId() + "\" is not registered or disabled");
         }
-        NodeDirectory.NodeIdentity node = candidate.get();
+        NodeIdentity node = candidate.get();
 
         long now = clock.instant().getEpochSecond();
         long skew = properties.getControl().getTimestampSkew().toSeconds();
