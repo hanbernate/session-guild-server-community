@@ -12,7 +12,7 @@ description: guild-api 插件契约边界、wire 兼容、OpenAPI/测试同步�
 
 | 放 | 位置与例子 |
 |---|---|
-| HTTP 端点契约 | `guild-api/src/main/java/io/github/hanbernate/guild/api/web/GuildControlApi.java`：10 个端点的路径、方法、参数绑定、Swagger 注解、`GuildPrincipal.ATTRIBUTE` 读取 |
+| HTTP 端点契约 | `guild-api/src/main/java/io/github/hanbernate/guild/api/web/GuildControlApi.java`：11 个端点的路径、方法、参数绑定、Swagger 注解、`GuildPrincipal.ATTRIBUTE` 读取 |
 | wire 请求/响应 DTO | `web/request/*`、`web/response/*`、`web/response/event/*`、`web/FileDescriptor`；普通 JavaBean，不用 record |
 | 共享 model | `model/GuildPrincipal`、`model/CommissionStatus`、`model/CommissionOutcome`、`model/GuildEventType` |
 | 标识与常量 | `ValidationUtils`（commissionId/nodeId/group/digest/workspaceId 语法）、`GuildProtocol`（`CONTROL_PATH=/guild-remote/v1`）、`GuildHeaders` |
@@ -66,29 +66,34 @@ SSE 事件名与关键字段（名字只能加，不能替换）：
 | 事件 | data 关键字段 |
 |---|---|
 | `ready` | `node{id,name}`、`description` |
-| `commission.assigned` | `commissionId`、`workspace`、`commission`、`group`、`access`、`sandboxPermission`、`client`、`guild`、`files` |
+| `commission.assigned` | `commissionId`、`nodeId`、`workspaceId`、`title`、`commission`、`commissionValue`、`group`、`access`、`sandboxPermission`、`client`、`routing`、`guild`、`files` |
 | `commission.appended` | `commissionId`、`message`、`round`、`files` |
 | `commission.resumed` | `commissionId` |
 | `blob.uploaded` | `digest`、`name`、`bytes` |
-| `commission.reported` | `commissionId`、`round`、`status`、`outcome`、`summary`、`artifacts`、`files`、`reportedAt`、可选 `truncated` |
+| `commission.reported` | `commissionId`、`currentRound{round, acceptance, question, latestReport}` |
 
 端点语义要点：
 
 - `POST /commissions/publish` 的 **201 = 委托已到达 guild 并入队，不表示目标已建会话**；
   目标建会话、执行、回报都要靠后续 SSE 或 `POST /commissions` 对账确认。幂等重放是 200 +
   `data.duplicate:true`，不新建委托。
-- `POST /workspaces` 是节点**全量**上报工作区：列表里没有的会从发现结果消失，空数组表示
-  当前不暴露；`data` 是 `{count}`。旧 Guild Server 没有该路由返回 404，插件只告警并继续。
+- `POST /node` 是节点**全量**上报 profile 与工作区：列表里没有的 workspace 会从发现结果消失，
+  空数组表示当前不暴露；`workspaces[].descriptionUpdatedAt` 使用 Unix epoch 毫秒，
+  响应 `data` 是 `{nodeId, workspaceCount, updatedAt}`。
 - 附件先 `POST /blobs`（响应 `data` 为 `{digest,bytes}`，digest 由 Guild Server 计算），再在
   publish/append/report 的 `files:[{digest,name,bytes}]` 里引用；字节由有读权限的一方
   `GET /commissions/{commissionId}/blobs/{digest}` 拉取，响应带 `X-Guild-Digest`、`X-Guild-File-Name`、
   `Content-Disposition`、`Content-Length`。
 - report 的 `files` 是文件传输层描述符；`artifacts` 只保存 `{ file, description? }`，`file` 是指向同一报告 `files` 的 0 起始下标。
   文本、摘要、产物引用走 SSE，文件字节永远不走 SSE。
+- 上行 report 请求是 `{round, report:{seq, outcome, summary, ...}}`；`seq`、`round` 必填，
+  `outcome` 取 `ask|accepted|declined|completed`。`CommissionReportedEvent` 用
+  `currentRound{round, acceptance, question, latestReport}` 承载当前轮快照。
 - `declined` 报告的改投反馈字段 `suggestedNodeId`、`suggestedWorkspaceId`、`workspaceDescriptionUpdatedAt` 定义在
-  `CommissionReport` 上，SSE 的 `latestReport` 与上行 report 使用同名字段；查询结果的 `Commission`
-  平铺当前轮字段。入参时间字段使用 Unix epoch 毫秒；BOM 日期字段的叶子值是格式 pattern，由
-  `DateTimeValueHandler` 格式化。
+  `CommissionReport` 上，SSE 的 `latestReport` 与上行 report 使用同名字段；查询结果的
+  `Commission` 字段集以 OpenAPI/Java 为准。入参时间字段使用 Unix epoch 毫秒；BOM 日期字段的
+  叶子值是 Java `DateTimeFormatter` pattern（UTC + `Locale.ROOT`，空值用 `ISO_INSTANT`，
+  另支持 `epochMillis`/`epochSeconds`），由 `DateTimeValueHandler` 格式化。
 - 没有 cancel 端点；委托只以 `completed` / `declined` 结束。
 
 **异常纪律**：项目代码统一抛 `GuildException`（带 `GuildErrorCode`），不要直接抛
@@ -96,8 +101,9 @@ SSE 事件名与关键字段（名字只能加，不能替换）：
 `GuildException` 的 `cause`。`GuildException` 是 `guild-api` 的共享错误契约，控制器只按 code 映射 HTTP。
 社区版控制器继承 `BaseGuildController`，通用 `@ExceptionHandler`（GuildException、参数校验）只写一份。
 
-**只增不改**：v1 内只能加可选字段、加端点、加事件；改字段类型、删字段、改语义、改枚举含义
-都必须新开 `/guild-remote/v2`，v1 至少保留一个发布周期。
+**当前阶段的契约纪律**：插件尚未完成实现，v1 契约尚未冻结；本阶段以 `GuildControlApi`、wire
+DTO 和 OpenAPI 为准，不保留旧字段/旧路由兼容。插件实现完成后冻结 v1，此后才执行“只增不改”；
+改字段类型、删字段、改语义或枚举含义必须新开 `/guild-remote/v2`。
 
 ## 3. 改 API 的检查清单
 
@@ -113,13 +119,13 @@ SSE 事件名与关键字段（名字只能加，不能替换）：
 3. 改 `openapi/guild-control-v1.yaml`：paths、schemas、responses 与 Java 注解保持同名同形；
    这是两个 edition 的审阅基准。
 4. 更新 `guild-api/src/test/java/io/github/hanbernate/guild/api/web/GuildControlContractTest.java`：
-   端点数量（当前 10）、DTO 默认值与校验、错误码映射、事件名、SSE 字段。
+   端点数量（当前 11）、DTO 默认值与校验、错误码映射、事件名、SSE 字段。
 5. 更新社区版 `guild-server-community/src/test/java/io/github/hanbernate/guild/server/adapter/in/web/GuildControlControllerTest.java`：
    DTO ↔ 命令/查询映射、201/200、下载头、错误信封、SSE 帧。
 6. 检查共享类型：`ValidationUtils` 的 id 语法、`GuildPrincipal` 的 attribute/构造器、`GuildErrorCode`
    的 wire code 与 HTTP 状态、`GuildProtocol` 的路径常量是否要同步。
-7. 确认 wire 变更是 additive：不删字段、不改类型、不改已有 `status`/`outcome` 的取值；
-   新事件/新错误码只追加，并明确旧客户端忽略未知值的策略。
+7. 当前插件未完成、v1 未冻结时以 OpenAPI/Java 为准做契约收敛；冻结后再确认 wire 变更
+   additive：不删字段、不改类型、不改已有 `status`/`outcome` 的取值，新事件/新错误码只追加。
 8. 确认适配点没被放进 api：控制器、orchestrator、命令/查询、结果对象、`JsonBomMapper`/响应裁剪仍属于
    edition；`Bom`/`@BomMapping` 作为 wire 请求/响应契约保留在 api。企业版只需实现同一个
    `GuildControlApi` 和自己的 orchestrator。
@@ -197,7 +203,7 @@ python3 - <<'PY'
 import yaml
 doc = yaml.safe_load(open('guild-api/src/main/resources/openapi/guild-control-v1.yaml', encoding='utf-8'))
 expected = {
-    '/availableNodes', '/workspaces', '/commissions/publish', '/commissions',
+    '/availableNodes', '/node', '/commissions/publish', '/commissions',
     '/commissions/{commissionId}',
     '/commissions/{commissionId}/append', '/commissions/{commissionId}/resume',
     '/commissions/{commissionId}/report', '/events', '/blobs',
@@ -209,7 +215,5 @@ print('openapi ok:', len(expected), 'paths')
 PY
 ```
 
-注意：`docs/protocol.md`、`docs/decisions.md`（ADR-018）以及 OpenAPI 顶部 `blobs` tag 的
-描述里仍有“Guild Server 不提供下载端点”的历史文字；当前实现已由
-`GET /commissions/{commissionId}/blobs/{digest}` 取代。以 `GuildControlApi` 和 OpenAPI 的
-`paths`/`schemas` 为准，不要把历史段落抄进新契约。
+当前契约以 `GuildControlApi` 和 OpenAPI 的 `paths`/`schemas` 为准；历史 ADR 只作记录，
+不要把其中的旧路由、旧字段或“没有下载端点”的历史描述抄进新契约。

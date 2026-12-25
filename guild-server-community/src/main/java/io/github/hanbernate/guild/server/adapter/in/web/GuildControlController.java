@@ -9,6 +9,7 @@ import io.github.hanbernate.guild.server.domain.model.BlobDownload;
 import io.github.hanbernate.guild.server.domain.model.BlobRef;
 import io.github.hanbernate.guild.server.domain.model.FileRef;
 import io.github.hanbernate.guild.server.domain.model.NodeWorkspace;
+import io.github.hanbernate.guild.server.domain.model.Routing;
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
 import io.github.hanbernate.guild.server.domain.model.CommissionAcl;
 import io.github.hanbernate.guild.server.domain.model.CommissionClient;
@@ -50,6 +51,7 @@ import io.github.hanbernate.guild.api.web.request.PublishCommissionRequest;
 import io.github.hanbernate.guild.api.web.request.CommissionsQueryRequest;
 import io.github.hanbernate.guild.api.web.request.NodeReportRequest;
 import io.github.hanbernate.guild.api.web.request.ReportCommissionRequest;
+import io.github.hanbernate.guild.api.web.request.RoutingInfoRequest;
 import io.github.hanbernate.guild.api.web.request.ResumeCommissionRequest;
 import io.github.hanbernate.guild.api.web.response.AvailableNodesResponse;
 import io.github.hanbernate.guild.api.web.response.BlobUploadResponse;
@@ -281,10 +283,16 @@ public class GuildControlController extends BaseGuildController implements Guild
         ReportCommissionCommand command = request == null || report == null ? null : new ReportCommissionCommand(
                 commissionId,
                 round(request.getRound()),
+                report.getSeq() == null ? 0 : report.getSeq(),
                 report.getOutcome() == null
                         ? null
                         : CommissionOutcome.fromWire(report.getOutcome().wireValue()),
                 report.getSummary(),
+                report.getSuggestedNodeId(),
+                report.getSuggestedWorkspaceId(),
+                report.getWorkspaceDescriptionUpdatedAt() == null
+                        ? null
+                        : Instant.ofEpochMilli(report.getWorkspaceDescriptionUpdatedAt()),
                 toArtifactRefs(report.getArtifacts()),
                 toFileRefs(report.getFiles()),
                 Boolean.TRUE.equals(report.getTruncated()));
@@ -440,7 +448,15 @@ public class GuildControlController extends BaseGuildController implements Guild
                 toAcl(request.getAccess()),
                 request.getSandboxPermission(),
                 toClient(request, caller),
+                toRouting(request.getRouting()),
                 toFileRefs(request.getFiles()));
+    }
+
+    private static Routing toRouting(RoutingInfoRequest routing) {
+        if (routing == null) {
+            return null;
+        }
+        return new Routing(routing.getReason(), routing.getSource());
     }
 
     private CommissionClient toClient(PublishCommissionRequest request, GuildPrincipal caller) {

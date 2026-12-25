@@ -19,7 +19,7 @@ TraceIdWebFilter
   → H2（guild_commission / guild_commission_round 投影）
 ```
 
-其余端点（publish/append/report/resume/events/workspaces/blobs）已在共享 HTTP 接口里注册，
+其余端点（publish/append/report/resume/events/node/blobs）已在共享 HTTP 接口里注册，
 但本切片显式返回 `code=server, "… is not implemented in the query slice"`，避免把占位实现
 误当成可用行为。
 

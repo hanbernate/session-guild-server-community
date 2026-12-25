@@ -199,8 +199,9 @@ GuildControlController
   （`ck_guild_commission_status` 已锁定）。
 - **没有 `DISPATCHED`、没有 `ACCEPTED`**；**本版不引入 `FAILED`**，转发/投递失败只写
   `guild_commission.last_error` 并留待人工处理。
-- wire `status` 只映射 `in_progress/completed/declined`；`missing` 只是查询项的
-  存在性标记（`CommissionView.missing` + `code/error`），**不落库、不进事件、不进 SSE**。
+- wire `status` 映射 `in_progress/completed/declined`；批量查询的不可读项另有
+  `status=missing` 作为查询项存在性标记（`CommissionView.missing` + `code/error`），
+  **不落库、不进事件、不进 SSE**。
 - 轮次 state：`OPEN/COMPLETED/DECLINED`（`ck_guild_commission_round_state`）；
   `outcome` 只写 wire 的 `completed/declined`，未报告时为 NULL。
 - `granted_sandbox_permission` v1 **不产生**：schema 只有 `requested_sandbox_permission`，

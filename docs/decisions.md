@@ -26,6 +26,10 @@ DSH 节点；Guild Server 是目标节点的一个受信 peer。
 
 ## ADR-002：wire v1 与现有插件逐字段兼容
 
+> **更新（2026-12）**：插件实现尚未完成，v1 契约尚未冻结；当前阶段以
+> `GuildControlApi`、wire DTO 和 OpenAPI 为准，不保留旧字段或旧路由兼容。
+> 插件实现完成后冻结 v1；冻结后的兼容规则见 `docs/protocol.md`。
+
 **Context**  
 插件已经用 `/guild-remote/v1` 在真实机器间验证过。任何“重新设计一套更干净的 API”
 都会让现有部署无法平滑接入。

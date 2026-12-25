@@ -131,7 +131,7 @@ adapter/out/persistence/
 - 全字段默认 BOM 用 JSON 文本块定义，经通用 `BomJson` 反序列化；不要为大字段树手写 `new Bom()` 模板代码。
 - BOM 定义没有 `[]`：标量列表用叶子 `""`，对象列表用嵌套 BOM 对象；返回结构可以是数组/集合/Flux。
   依赖使用 jsonbom 0.1.x 稳定版和自带 `Jackson3Deserializer`。
-- 日期/时间 BOM 叶子值是格式 pattern，由 `DateTimeValueHandler` 格式化；入参时间字段使用 Unix epoch 毫秒。
+- 日期/时间 BOM 叶子值是 Java `DateTimeFormatter` pattern，由 `DateTimeValueHandler` 按 UTC/`Locale.ROOT` 格式化；空值用 `ISO_INSTANT`，支持 `epochMillis`/`epochSeconds`。入参时间字段使用 Unix epoch 毫秒；非 BOM 出向时间统一 ISO。
 - 自定义 BOM 会强制并入 `commissionId/missing/code/error`：控制器先从内部
   `CommissionView.missing` 判断 HTTP 404；wire 的 `status=missing` 由 `CommissionQueryService` 写入，
   控制字段保证身份和错误码在 BOM 映射后仍保留。控制字段在 clone 后强制写为叶子，不允许客户端用嵌套 BOM 覆盖。

@@ -137,8 +137,9 @@ Mono<Bom> upstreamBom = request.map(CommissionQuery::bom)
   用叶子 `""` 选择整个列表；对象列表（如 `workspaces`、`artifacts`、`files`）用嵌套 BOM 对象逐字段选择。
   返回结构可以是数组/`List`/`Set`/`Flux` 目标，但 BOM 本身不写 `[]`；`"groups": []` 是旧插件约定，已移除。
 - **日期/时间 BOM 值**：叶子值是日期格式 pattern（如 `yyyy-MM-dd'T'HH:mm:ss.SSSXXX`），由
-  `DateTimeValueHandler` 把源时间转成调用方要求的格式；`epochMillis`/`epochSeconds` 也可用。入参时间字段
-  使用 Unix epoch 毫秒，不接收 ISO 字符串。
+  `DateTimeValueHandler` 按 Java `DateTimeFormatter` 语义、UTC 和 `Locale.ROOT` 把源时间转成调用方
+  要求的格式；空值用 `ISO_INSTANT`，另支持 `epochMillis`/`epochSeconds`。入参时间字段使用 Unix epoch
+  毫秒，不接收 ISO 字符串；非 BOM 出向时间统一返回 ISO 字符串。
 - **模型 Publisher**：`models` 值是 `Mono`/`Flux`，不是任意 `Publisher`。目标字段支持数组、`List`、`Set`；
   `Flux` 可收集为 `List`/`Set`，数组目标用 `Mono<T[]>` 或数组源模型。Controller 用
   `Flux.fromIterable` 提供模型 publisher。

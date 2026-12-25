@@ -11,7 +11,7 @@
 | `web/response/*` | 返回 POJO 与 SSE payload（普通 JavaBean，不用 record）；查询响应字段带 `@BomMapping` |
 | `web/FileDescriptor`、`web/RoutingInfo` | 请求和返回共用的 web DTO |
 | `ValidationUtils` | `commissionId`/`nodeId`/`workspaceId`/`group`/`digest`/`access` 的 wire 语法和内部不变量 helper；不含 node/workspace 拼接或拆分 |
-| `jsonbom/DateTimeValueHandler` | BOM 日期/时间叶子值按 pattern 格式化；入参时间字段使用 Unix epoch 毫秒 |
+| `jsonbom/DateTimeValueHandler` | BOM 日期/时间叶子值按 Java `DateTimeFormatter` pattern 格式化（UTC、`Locale.ROOT`；空值 `ISO_INSTANT`，支持 `epochMillis`/`epochSeconds`）；入参时间字段使用 Unix epoch 毫秒；非 BOM 出向时间统一 ISO |
 | `model` | `GuildPrincipal`、`CommissionStatus`、`ReportOutcome`、`Acceptance`、`RoutingSource`、`GuildEventType`（`CommissionOutcome` 为 legacy）；node 与 workspace 不再有组合 key 类型 |
 | `error` | `GuildErrorCode`、`GuildException` |
 | `auth` | `GuildAuthToken`、`GuildCanonicalRequest`、`GuildSignatures`（JDK Ed25519；两个鉴权头） |

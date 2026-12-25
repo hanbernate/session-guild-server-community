@@ -38,7 +38,7 @@ public final class CommissionBomDefaults {
                 "title": "",
                 "group": "",
                 "access": "",
-                "checkedAt": "",
+                "checkedAt": "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
                 "missing": "",
                 "code": "",
                 "error": ""

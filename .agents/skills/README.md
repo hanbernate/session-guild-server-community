@@ -10,7 +10,7 @@
 | `racing-code` | 启动多模型并行竞速 + CR 评审流程时 | 项目流程见 `docs/racing-code.md`：阶段路由、worktree 赛道隔离、CR 评审闭环；改代码时与对应领域 skill 一起加载 |
 | `reactor-guidelines` | 改任何 Mono/Flux 代码 | cache、flatMap、Mono 参数跨层、测试替身、映射工具 |
 | `guild-query-pipeline` | 改查询端点/投影读取/BOM | Controller/Orchestrator/Service/Repository 分层、BOM 契约/日志、BOM 下推 SQL、jsonbom、默认/控制字段 |
-| `guild-api-contract` | 改 `guild-api`、OpenAPI、wire DTO 或发插件委托 | 插件契约边界、只增不改、OpenAPI/测试同步、委托流程 |
+| `guild-api-contract` | 改 `guild-api`、OpenAPI、wire DTO 或发插件委托 | 插件契约边界、OpenAPI/Java 对齐、测试同步、委托流程 |
 | `guild-cqrs-eventsourcing` | 做命令侧、事件表、投影、downlink、快照 | aggregate、事件、downlink、同步投影、幂等、重建 |
 | `guild-schema-ops` | 改 schema/数据目录/部署/控制台 | `schema.sql`、H2/JDBC、保留策略、无鉴权控制台、Docker |
 | `post-change-self-check` | 每次代码改动后 | 逐文件自检、违例报告、复检；文档一致性不靠单测 |

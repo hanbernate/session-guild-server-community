@@ -22,6 +22,7 @@ import jakarta.validation.constraints.NotNull;
 public class ReportCommissionRequest {
 
     @Min(1)
+    @NotNull
     @Schema(description = "Round being reported", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
     private Integer round;
 

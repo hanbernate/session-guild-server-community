@@ -141,7 +141,7 @@
 1. `POST /blobs` 流式上传、SHA-256、原子落盘、owner 隔离。
 2. 发布前 Guild Server → worker 推送附件；转发后按 TTL 清理。
 3. 限额、TTL 清理、磁盘配额检查。
-4. 没有下载端点：Guild Server 不保存产物，产物按报告里的约定位置交付。
+4. 下载端点只服务已授权且未过期的 `files` 字节；`artifacts` 只保存同一报告 `files` 的下标引用。
 
 测试：
 

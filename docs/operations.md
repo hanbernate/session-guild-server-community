@@ -194,7 +194,8 @@ curl -s http://127.0.0.1:8080/actuator/health | jq
 
 - 迁移失败会拒绝启动；看日志里的 `V###` 和 SQL 错误，修复后重启。
 - 回滚 = 停服务、恢复备份、回退镜像 tag；不写 down migration。
-- 升级前确认 `guild-api` 版本与插件兼容；wire v1 不做破坏性变更。
+- 升级前确认 `guild-api` 版本与插件兼容；当前插件尚未完成实现，v1 契约以
+  `GuildControlApi`/OpenAPI 为准尚未冻结；冻结后 v1 不做破坏性变更。
 
 ## 7. 健康与指标
 

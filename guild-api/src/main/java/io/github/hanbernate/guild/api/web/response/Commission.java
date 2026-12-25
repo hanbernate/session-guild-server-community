@@ -5,6 +5,7 @@ import lombok.Setter;
 
 import io.github.hanbernate.guild.api.model.CommissionStatus;
 import io.github.hanbernate.guild.api.model.ReportOutcome;
+import io.github.hanbernate.guild.api.jsonbom.DateTimeValueHandler;
 import io.github.hanbernate.guild.api.web.FileDescriptor;
 import io.github.hanbernate.jsonbom.api.BomMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -65,10 +66,10 @@ public class Commission {
     @BomMapping("access")
     private String access;
 
-    @Schema(description = "Unix epoch milliseconds when the query observed the row",
-            example = "1766188800000")
-    @BomMapping("checkedAt")
-    private Long checkedAt;
+    @Schema(description = "Observation timestamp formatted by the BOM date pattern; default ISO-8601 UTC",
+            example = "2026-12-20T00:00:00.000Z")
+    @BomMapping(value = "checkedAt", valueHandler = DateTimeValueHandler.class)
+    private String checkedAt;
 
     @Schema(description = "Error code for a batch failure item")
     @BomMapping("code")

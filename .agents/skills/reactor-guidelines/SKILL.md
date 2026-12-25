@@ -178,7 +178,7 @@ mapped.getCommissions().forEach(q -> q.setMissing(q.getCode() != null));
 9. **BOM 键**：BOM 键是响应字段名；`@BomMapping.value` 是源模型路径（`CommissionRow` 里把它当 BOM 键只是 DAO 本地约定）。
 10. **嵌套与上游目标**：jsonbom 支持多层嵌套 BOM、嵌套 JavaBean 和集合；不要为了映射方便压平接口。上游类型（`CommissionQueryResult`/`CommissionView`）的 `@BomMapping` 是 `BomAdapter.transformBom` 的目标 schema；它们虽同时作为响应 mapper 的源模型，源模型注解并不参与 map。
 11. **BOM 语法**：BOM 只有对象和叶子，没有 JSON 数组形式；`groups` 这类标量列表用 `""`，`workspaces`/`artifacts`/`files` 这类对象列表用嵌套对象。返回结构可以是数组/集合/Flux，但 BOM 不写 `[]`。使用 jsonbom 0.1.x 稳定版和自带 `Jackson3Deserializer`，不要保留自定义数组适配器。
-12. **日期/时间 BOM 值**：叶子值是日期格式 pattern，由 `DateTimeValueHandler` 格式化；入参时间字段使用 Unix epoch 毫秒。
+12. **日期/时间 BOM 值**：叶子值是 Java `DateTimeFormatter` pattern，由 `DateTimeValueHandler` 按 UTC/`Locale.ROOT` 格式化；空值用 `ISO_INSTANT`，支持 `epochMillis`/`epochSeconds`。入参时间字段使用 Unix epoch 毫秒；非 BOM 出向时间统一 ISO。
 
 反例：
 

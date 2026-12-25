@@ -20,8 +20,9 @@
 
 ## 协议与接口
 
-- 协议路径固定为 **`/guild-remote/v1`**；不升级 v2。
-- 端点：`POST /commissions/publish`、`POST /commissions`（单条/批量查询）、`GET /commissions/{commissionId}?commissionSessionId=`、`POST /commissions/{commissionId}/append|resume|report`、`GET /commissions/{commissionId}/blobs/{digest}`、`POST /availableNodes`、`POST /workspaces`。
+- 当前协议路径为 **`/guild-remote/v1`**；插件实现完成后冻结 v1，此后兼容规则见
+  [protocol.md](protocol.md)；破坏性演进取新路径前缀。
+- 端点：`POST /commissions/publish`、`POST /commissions`（批量查询）、`GET /commissions/{commissionId}?commissionSessionId=`、`POST /commissions/{commissionId}/append|resume|report`、`GET /commissions/{commissionId}/blobs/{digest}`、`POST /availableNodes`、`POST /node`。
 - 事件：`commission.assigned`、`commission.appended`、`commission.reported`、`commission.resumed`、`blob.uploaded`、`ready`。
 - `commissionId` 由 Guild Server 生成并在响应中返回；请求方不生成。
 - `commissionSessionId` 是 agent 会话 id；`client.sessionId` 是 questClient 的会话 id，两者不要混用。
@@ -38,7 +39,8 @@
 
 ## 兼容与发布
 
-- 公测期；改名不保留旧名兼容：不提供 `/quests`、`quest.*` event、`quest*` 字段或旧 DTO 别名。
+- 插件尚未完成实现，当前契约未冻结；不保留旧名兼容：不提供 `/quests`、`quest.*` event、
+  `quest*` 字段或旧 DTO 别名。
 - 插件与 Guild Server 必须同版本升级；版本不一致在协议校验或路由处明确失败。
 - 数据库迁移/重建按新表名执行；不保留旧表兼容层。
 - 破坏性改名在 commit message 和发布说明里用 `!`，并列出新旧对应关系。

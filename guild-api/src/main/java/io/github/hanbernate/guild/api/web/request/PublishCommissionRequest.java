@@ -7,6 +7,7 @@ import io.github.hanbernate.guild.api.ValidationUtils;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
@@ -69,6 +70,7 @@ public class PublishCommissionRequest {
     private ClientRequest client;
 
     @Valid
+    @NotNull
     @Schema(description = "Why and how the target was selected; required for remote publish",
             requiredMode = Schema.RequiredMode.REQUIRED)
     private RoutingInfoRequest routing;

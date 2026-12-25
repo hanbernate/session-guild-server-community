@@ -22,6 +22,7 @@ import java.util.List;
 public class CommissionReportRequest {
 
     @Min(1)
+    @NotNull
     @Schema(description = "Report sequence within the round (the plugin's reportSeq)",
             requiredMode = Schema.RequiredMode.REQUIRED,
             example = "5")

@@ -179,14 +179,15 @@ SSE 的持久事实。事件只增不改。
 
 ### `guild_blob`
 
-内容寻址附件元数据。**只用于 publish/append 的入站附件中转**，不是产物仓库。
+内容寻址文件元数据，服务 publish/append/report 引用的 `files`。
 
 - 字节在 `guild.blobs.directory` 下，按 owner 隔离；主键 `(owner_node_id, digest)`。
 - `relative_path` 例如 `winbox/ab/abcdef…`；读取时做规范化并拒绝 `..`。
-- 生命周期：上传 → 校验 SHA-256 落盘 → 转发前推给目标节点 → 到期清理。
+- 生命周期：上传 → 校验 SHA-256 落盘 → 转发前推给目标节点 / 授权下载 → 到期清理。
 - `expires_at` 到期由清理任务删除行和文件；被引用的 blob 在 TTL 内保留。
 - 上传先写临时文件、校验 SHA-256、再 `ATOMIC_MOVE`；失败不留半文件。
-- **没有下载接口**，也不保存任何委托产物：产物位置只作为字符串透传。
+- 有读权限的一方通过 `GET /commissions/{commissionId}/blobs/{digest}` 拉取；`artifacts` 只保存
+  指向同一报告 `files` 的下标引用。
 
 ### `guild_nonce`
 

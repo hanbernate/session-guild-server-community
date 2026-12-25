@@ -1,6 +1,7 @@
 # 线协议 v1
 
-> **v1.1 增补（实现中）**：新增 `POST /workspaces`（节点上报工作区）与
+> **v1.1 增补（实现中）**：新增 `POST /node`（节点全量上报 profile 与工作区，
+> `workspaces[].descriptionUpdatedAt` 使用 Unix epoch 毫秒）与
 > `GET /commissions/{commissionId}/blobs/{digest}`（按 `FileDescriptor` 拉取附件）；
 > `POST /commissions/{commissionId}/report` 可携带 `files` 描述符；`publish` 的 201 表示
 > “已到达 guild 并入队”，不表示目标已建会话。文本走 SSE，附件字节走拉取。
@@ -128,6 +129,7 @@ nonce 或密钥内容。可能的 `error` 文案：
 | 方法 | 路径 | 作用 | 成功状态 |
 |---|---|---|---|
 | POST | `/availableNodes` | jsonbom 查询可用节点 + 嵌套工作区 | 200 |
+| POST | `/node` | 节点全量上报 profile 与工作区快照 | 200 |
 | POST | `/commissions` | jsonbom 查询委托 | 200 |
 | GET | `/commissions/{commissionId}` | 读取单条委托（`?commissionSessionId=` 仅为直连方言的 wire 兼容参数，Guild Server 接受并忽略） | 200 |
 | POST | `/commissions/publish` | 发布委托并下发 | 201 / 200（幂等） |
@@ -136,6 +138,7 @@ nonce 或密钥内容。可能的 `error` 文案：
 | POST | `/commissions/{commissionId}/report` | questAgent 回报一轮（上行） | 200 |
 | GET | `/events` | SSE 下行流（双方共用） | 200 |
 | POST | `/blobs` | 上传文件字节 | 201 |
+| GET | `/commissions/{commissionId}/blobs/{digest}` | 下载已暂存文件 | 200 |
 
 ## 4. 端点语义
 
@@ -163,7 +166,10 @@ nonce 或密钥内容。可能的 `error` 文案：
 ```
 
 - BOM 定义只有对象和叶子，没有 `[]`：`groups` 这类标量列表用 `""` 选择整个列表，`workspaces` 这类对象列表用嵌套对象逐字段选择。返回结构可以是数组、集合或 Flux。
-- 日期/时间字段的 BOM 叶子值是格式 pattern（如 `yyyy-MM-dd'T'HH:mm:ss.SSSXXX`），由 `DateTimeValueHandler` 把源时间转成调用方要求的格式；`epochMillis`/`epochSeconds` 也可作为便捷值。入参时间字段使用 Unix epoch 毫秒。
+- 日期/时间字段的 BOM 叶子值是 Java `DateTimeFormatter` pattern（如
+  `yyyy-MM-dd'T'HH:mm:ss.SSSXXX`），由 `DateTimeValueHandler` 按 UTC 和 `Locale.ROOT` 把源时间
+  转成调用方要求的格式；空值用 `ISO_INSTANT`，`epochMillis`/`epochSeconds` 也可作为便捷值。
+  入参时间字段使用 Unix epoch 毫秒；不经过 BOM 的出向时间统一返回 ISO 字符串。
 
 响应只包含 `bom` 里出现的字段：
 
@@ -238,8 +244,8 @@ nonce 或密钥内容。可能的 `error` 文案：
 - 只按 id 查询：没有 `status`、`workspace`、`round`、`limit` 这些筛选或分页字段。
 - `commissionIds` 必填，最多 200；空列表返回空结果，不返回全量。
 - 只有 `bom` 里出现的字段会被填充；不需要的字段返回 `null`/缺省。
-- `data.commissions[]` 的元素是独立的 `Commission` 对象；查询委托只走这一个端点，
-  没有单条读取接口，按需返回靠 jsonbom。
+- `data.commissions[]` 的元素是独立的 `Commission` 对象；单条读取用
+  `GET /commissions/{commissionId}`，批量读取用 `POST /commissions`，按需返回靠 jsonbom。
 
 ### 4.3 `POST /commissions/publish`
 
@@ -255,6 +261,10 @@ nonce 或密钥内容。可能的 `error` 文案：
   "group": "render-team",
   "access": "750",
   "sandboxPermission": "workspace-write",
+  "routing": {
+    "reason": "用户选择了渲染工作区",
+    "source": "user_selected"
+  },
   "client": {
     "nodeId": "hub-dev",
     "nodeName": "开发机",
@@ -276,11 +286,7 @@ nonce 或密钥内容。可能的 `error` 文案：
   "data": {
     "commissionId": "q-1a2b3c4d",
     "duplicate": false,
-    "notes": ["commissionSession 位于远端节点「渲染机」……"],
-    "relay": {
-      "originNodeId": "hub-dev",
-      "targetNodeId": "winbox"
-    }
+    "notes": ["commissionSession 位于远端节点「渲染机」……"]
   }
 }
 ```
@@ -294,15 +300,18 @@ nonce 或密钥内容。可能的 `error` 文案：
   无法用它做重试去重，重试要保证请求内容一致。
 - 响应不复述请求里已有的内容：`title`、`workspaceId`、`files`、`group`、`access`、
   `sandboxPermission` 都是入参，不在 `data` 里重复。`data` 只给服务端生成的 `commissionId` 和
-  调用方无法得知的事实（`duplicate`、`notes`、`relay`）。
+  调用方无法得知的事实（`duplicate`、`notes`）。
   解析后的有效 group / ACL 用 `POST /commissions` 的 `Commission.group`、`Commission.access` 读。
 - `client` 是原始 questClient：节点、会话和展示信息。server 用认证后的 principal 填
   `client.nodeId`，请求体里的该字段只作为展示提示，不能用来冒用别的节点。
+- `routing` 必填：`{reason, source}`，`source` 取 `user_selected` / `model_inferred`，
+  用于让接收端理解为什么选择了这个节点和工作区。
 - `guild` 不再出现在请求参数里：`guild` 是 guild-server（Guild Server）本身，由 Guild Server 在转发时
   用自己的节点身份填入，客户端无法指定。
 - 原始 questClient 由 `client_json`、guild 信息由 `guild_json` 负责，后者只由 Guild Server 写入。
-- Guild Server 不存任何产物，也不提供下载：目标节点把报告产物写在双方约定的位置（见 4.6），
-  Guild Server 只把位置字符串随报告回传。
+- Guild Server 暂存 `files` 描述符对应的字节，有读权限的一方可通过
+  `GET /commissions/{commissionId}/blobs/{digest}` 拉取；`artifacts` 只保存对同一报告
+  `files` 的引用。字节不进入 SSE。
 - `commission` 正文自己包含回报纪律（review/unattended 之类的文字）；协议不再有 `mode`
   字段，也没有 `selection`。调用方要把“完成后先给谁确认/是否立即回报”写进需求正文。
 - `commissionValue` 是委托价值：可省略的非负整数，缺省为 `0`，负数返回 `400`。
@@ -318,7 +327,6 @@ nonce 或密钥内容。可能的 `error` 文案：
 - `sandboxPermission` 是目标机器的 sandbox preset，不是任务 ACL；两者独立。
 - 带 `files` 时，调用方先把字节 `POST /blobs` 到 server；任务事件只带 digest/name/bytes，
   Guild Server 在转发前把字节推给目标节点。任一 digest 缺失返回 `409 blob-missing`。
-- Guild Server 扩展字段 `relay` 可忽略；插件不会因为它改变行为。
 
 ### 4.4 append / resume
 
@@ -347,20 +355,26 @@ questAgent 节点回报一轮，是接收方的**上行**半边：
 ```json
 {
   "round": 1,
-  "status": "completed",
-  "summary": "……",
-  "artifacts": [{ "file": 0, "description": "主画面输出" }],
-  "files": [{ "digest": "sha256:…", "name": "frame.exr", "bytes": 1048576 }],
-  "truncated": false
+  "report": {
+    "seq": 5,
+    "outcome": "completed",
+    "summary": "……",
+    "artifacts": [{ "file": 0, "description": "主画面输出" }],
+    "files": [{ "digest": "sha256:…", "name": "frame.exr", "bytes": 1048576 }],
+    "truncated": false
+  }
 }
 ```
 
-- `status` 只能是 `completed` / `declined`，与插件的两种回报一致。
+- `report.outcome` 取值为 `ask` / `accepted` / `declined` / `completed`；`ask`、`accepted`
+  是轮内事件，只有 `completed`、`declined` 结束本轮。
+- `report.seq` 是同一轮内的上报序号，`round` 是轮次；两者都必填。
 - 不带 `sessionId`：questAgent 就是会话持有者，Guild Server 用 `commissionId` 定位。
 - 产物用 `artifacts` 引用同一报告的 `files`：每条只保存 `{ file, description? }`，`file` 是指向 `files` 数组的 0 起始下标；Guild Server 不存产物本体。
 - `declined` 报告可带 `suggestedNodeId`、`suggestedWorkspaceId`（与 publish 的独立参数一致）与
-  `workspaceDescriptionUpdatedAt`（Unix epoch 毫秒）；SSE 的 `latestReport` 使用同名字段，
-  查询结果把当前轮字段平铺在 `Commission` 上。
+  `workspaceDescriptionUpdatedAt`（入参为 Unix epoch 毫秒）；SSE 的 `latestReport` 使用同名字段，
+  出向按 BOM 日期 pattern 格式化（默认 ISO）；查询结果中的 `Commission` 字段集以 OpenAPI/Java
+  定义为准。
 - 响应是统一信封，`data` 为空对象。
 - Guild Server 收到后落轮次、结算委托，并向 questClient 发 `commission.reported`。
 
@@ -374,7 +388,7 @@ data: {"node":{"id":"guild-hub","name":"社区公会"},"description":"Community 
 
 id: 42
 event: commission.reported
-data: {"type":"commission.reported","commissionId":"q-1a2b3c4d","round":1,"status":"completed","outcome":"completed","summary":"……","artifacts":[{"file":0,"description":"……"}],"files":[...],"reportedAt":1797060000000}
+data: {"type":"commission.reported","commissionId":"q-1a2b3c4d","currentRound":{"round":1,"acceptance":"pending","question":null,"latestReport":{"seq":5,"outcome":"completed","summary":"……","artifacts":[{"file":0,"description":"……"}],"files":[...]}}}
 
 : ping
 ```
@@ -409,9 +423,9 @@ X-Guild-File-Name: frame.exr
   推给目标节点，之后可以清理。
 - 单文件、单组限额由 `guild.control.max-file-bytes` / `max-files-per-set` /
   `max-file-set-bytes` 控制；超出返回 `413`。
-- **没有下载端点**：Guild Server 不提供 `GET /blobs/{digest}`，也不保存任何委托产物。
-- 产物交付：委托有二进制产出时，由 questAgent 在报告里给出双方约定的位置（通常是绝对路径），
-  Guild Server 原样透传，不落盘、不代理取回。
+- 下载端点：`GET /commissions/{commissionId}/blobs/{digest}` 由有读权限的一方拉取已暂存字节；
+  响应带 `X-Guild-Digest`、`X-Guild-File-Name`、`Content-Disposition`、`Content-Length`。
+- `artifacts` 只是同一报告 `files` 的下标引用；产物字节不进入 SSE，也不允许客户端自报 digest。
 
 ## 5. SSE 事件类型
 
@@ -424,11 +438,11 @@ X-Guild-File-Name: frame.exr
 | 事件名 | 方向 | 何时 | data |
 |---|---|---|---|
 | `ready` | Guild Server → 订阅方 | 连接建立后立即 | `ReadyEvent`：`node`、`description` |
-| `commission.assigned` | Guild Server → questAgent | 有人向本节点发布了委托 | `CommissionAssignedEvent`：commissionId、nodeId、workspaceId、commission、group、access、sandboxPermission、client、guild、files |
+| `commission.assigned` | Guild Server → questAgent | 有人向本节点发布了委托 | `CommissionAssignedEvent`：commissionId、nodeId、workspaceId、title、commission、commissionValue、group、access、sandboxPermission、client、routing、guild、files |
 | `commission.appended` | Guild Server → questAgent | 追加投递或开新一轮 | `CommissionAppendedEvent`：commissionId、message、round、files |
 | `commission.resumed` | Guild Server → questAgent | 唤醒/恢复 commissionSession | `CommissionResumedEvent`：commissionId |
 | `blob.uploaded` | Guild Server → questAgent | 有附件可用 | `BlobUploadedEvent`：digest、name、bytes |
-| `commission.reported` | Guild Server → questClient | questAgent 回报一轮 | `CommissionReportedEvent`：commissionId、round、status、outcome、summary、artifacts、reportedAt |
+| `commission.reported` | Guild Server → questClient | questAgent 回报一轮 | `CommissionReportedEvent`：commissionId、currentRound{round, acceptance, question, latestReport} |
 
 - Guild Server 不发明新的持久事件类型；新增事件只能加，不能替换既有名字。
 - `id` 只用于重放，不进入 data。
@@ -485,14 +499,17 @@ TLS 由外层 nginx/反代终止；服务端只监听内网 HTTP，不配置证�
 
 ## 9. 兼容规则
 
+当前插件尚未完成实现，v1 契约尚未冻结；本阶段以 `GuildControlApi`、wire DTO 和 OpenAPI 为准，
+不保留旧字段或旧路由兼容。插件实现完成后冻结 v1，此后：
+
 1. 端点和字段只增不改；新增字段必须可选，旧客户端可忽略。
-2. 不改变既有字段的类型、枚举值或语义。`status` 永远只有三个值。
+2. 不改变既有字段的类型、枚举值或语义；具体取值以对应 Java 枚举和 OpenAPI 为准。
 3. 所有响应保持 `{code, error, traceId, data}` 信封；业务字段只能加在 `data` 里。
-4. SSE 事件名和 data 形状保持；新增事件类型只能加不能替换。
-5. 协议版本升级走 `/guild-remote/v2`，v1 至少保留一个发布周期。
+4. SSE 事件名和 data 形状保持；新增事件类型只能加，不能替换。
+5. 破坏性变更走 `/guild-remote/v2`，v1 至少保留一个发布周期。
 6. 企业版实现同一份 `guild-api`；差异只在鉴权、存储、部署，不在 wire 形状。
-7. 文件只能进不能出：`POST /blobs` 是中继暂存，Guild Server 没有下载端点；委托产物靠报告里的
-   约定位置交付，Guild Server 不代理取回。
+7. 文件由 `POST /blobs` 暂存，有读权限的一方通过
+   `GET /commissions/{commissionId}/blobs/{digest}` 拉取；字节不走 SSE。
 
 ## 10. 限额
 

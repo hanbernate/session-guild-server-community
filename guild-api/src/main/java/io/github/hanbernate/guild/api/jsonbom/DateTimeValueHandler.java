@@ -12,16 +12,28 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Date;
+import java.util.Locale;
 
 /**
  * jsonbom value handler for date/time fields.
  *
- * <p>The BOM leaf value is a {@link DateTimeFormatter} pattern (for example
- * {@code yyyy-MM-dd HH:mm:ss}); the source model value may be an
- * {@link Instant}, {@link OffsetDateTime}, {@link ZonedDateTime},
- * {@link LocalDateTime}, {@link Date}, epoch-millis number, or an ISO string.
- * {@code epochMillis} and {@code epochSeconds} are accepted as convenience
- * tokens. A blank leaf falls back to ISO-8601 UTC.</p>
+ * <p>Formatting contract:</p>
+ * <ul>
+ *   <li>The BOM leaf value is a Java {@link DateTimeFormatter} pattern, for
+ *   example {@code yyyy-MM-dd'T'HH:mm:ss.SSSXXX}. Patterns are interpreted
+ *   with {@link Locale#ROOT} and {@code UTC}.</li>
+ *   <li>A blank leaf falls back to {@link DateTimeFormatter#ISO_INSTANT}.</li>
+ *   <li>{@code epochMillis} and {@code epochSeconds} are accepted as
+ *   case-sensitive convenience tokens and return decimal strings.</li>
+ *   <li>The source model value may be an {@link Instant},
+ *   {@link OffsetDateTime}, {@link ZonedDateTime}, {@link LocalDateTime}
+ *   (interpreted as UTC), {@link Date}, epoch-millis number, or an ISO string.
+ *   Strings are parsed as instant, offset date-time, local date-time (UTC), then
+ *   epoch millis.</li>
+ *   <li>An invalid pattern raises {@code GuildException(REQUEST)}; an
+ *   unsupported or unparseable source raises {@code GuildException(SERVER)}.
+ *   Both preserve the underlying exception as the cause.</li>
+ * </ul>
  */
 public final class DateTimeValueHandler implements ValueHandler<String> {
 
@@ -48,7 +60,7 @@ public final class DateTimeValueHandler implements ValueHandler<String> {
             return Long.toString(instant.getEpochSecond());
         }
         try {
-            return DateTimeFormatter.ofPattern(pattern)
+            return DateTimeFormatter.ofPattern(pattern, Locale.ROOT)
                     .withZone(ZoneOffset.UTC)
                     .format(instant);
         } catch (IllegalArgumentException failure) {

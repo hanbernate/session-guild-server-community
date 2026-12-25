@@ -458,11 +458,11 @@ guild-server-community
 2. Guild Server 返回的 `nodeId`、`workspaceId` 是独立字段；插件不需要解析或拼接 workspace id。
 3. publish 的 `commissionId` 由 Guild Server 生成并在响应里返回；`guild` 是 guild-server，`client` 是原始 questClient。
    原始 questClient 存在 `client_json`，Guild Server 信息存在 `guild_json`。
-4. Guild Server 只增加字段（`relay`、`truncated`、`traceId`），不删除、不改类型；插件忽略未知字段。
-   Guild Server 不保存产物、没有下载端点：`POST /blobs` 只服务 publish/append 的附件中转。
-5. 响应信封沿用 `{code, error, traceId, data}`，不改成 Problem Details，避免旧客户端
-   解析失败。
-6. 插件对 Guild Server 的 SSE 连接断开后走 status 对账；Guild Server 保证 status 与事件同源。
+4. 当前插件尚未完成实现，v1 契约尚未冻结；本阶段以 `GuildControlApi`、wire DTO 和 OpenAPI
+   为准，不保留旧字段或旧路由兼容。Guild Server 暂存 `files` 字节，有读权限的一方通过
+   `GET /commissions/{commissionId}/blobs/{digest}` 拉取；字节不进入 SSE。
+5. 响应信封沿用 `{code, error, traceId, data}`；插件对 Guild Server 的 SSE 连接断开后走
+   status 对账；Guild Server 保证 status 与事件同源。
 
 ## 13. 演进路线
 

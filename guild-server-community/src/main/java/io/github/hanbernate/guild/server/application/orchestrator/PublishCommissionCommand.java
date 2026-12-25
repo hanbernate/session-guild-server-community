@@ -1,9 +1,12 @@
 package io.github.hanbernate.guild.server.application.orchestrator;
 
 import io.github.hanbernate.guild.api.ValidationUtils;
+import io.github.hanbernate.guild.api.error.GuildErrorCode;
+import io.github.hanbernate.guild.api.error.GuildException;
 import io.github.hanbernate.guild.server.domain.model.FileRef;
 import io.github.hanbernate.guild.server.domain.model.CommissionAcl;
 import io.github.hanbernate.guild.server.domain.model.CommissionClient;
+import io.github.hanbernate.guild.server.domain.model.Routing;
 
 import java.util.List;
 
@@ -21,6 +24,7 @@ public record PublishCommissionCommand(
         CommissionAcl access,
         String sandboxPermission,
         CommissionClient client,
+        Routing routing,
         List<FileRef> files
 ) {
 
@@ -31,6 +35,9 @@ public record PublishCommissionCommand(
         groupId = ValidationUtils.blankToNull(groupId);
         sandboxPermission = ValidationUtils.blankToNull(sandboxPermission);
         access = access == null ? CommissionAcl.default750() : access;
+        if (routing == null) {
+            throw new GuildException(GuildErrorCode.REQUEST, "routing is required");
+        }
         files = files == null ? List.of() : List.copyOf(files);
     }
 }

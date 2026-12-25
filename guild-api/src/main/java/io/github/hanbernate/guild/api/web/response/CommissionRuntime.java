@@ -4,6 +4,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import io.github.hanbernate.jsonbom.api.BomMapping;
+import io.github.hanbernate.guild.api.jsonbom.DateTimeValueHandler;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /** Latest observed runtime state of the agent session. */
@@ -24,9 +25,10 @@ public class CommissionRuntime {
     @BomMapping("active")
     private Boolean active;
 
-    @Schema(description = "Observation timestamp, Unix epoch milliseconds", example = "1798000000000")
-    @BomMapping("checkedAt")
-    private Long checkedAt;
+    @Schema(description = "Observation timestamp formatted by the BOM date pattern; default ISO-8601 UTC",
+            example = "2026-12-20T00:00:00.000Z")
+    @BomMapping(value = "checkedAt", valueHandler = DateTimeValueHandler.class)
+    private String checkedAt;
 
     public CommissionRuntime() {
     }

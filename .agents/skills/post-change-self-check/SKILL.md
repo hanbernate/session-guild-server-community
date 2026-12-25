@@ -146,7 +146,7 @@ return Mono.zip(a, b, c).flatMap(t -> Mono.fromCallable(() -> read(...)));
 - [ ] 大字段树 BOM 用 JSON 文本块 + `BomJson` 反序列化；不写大量 `new Bom()`/`put`；小范围控制字段才写代码。
 - [ ] jsonbom 支持复杂嵌套；不要为了映射方便压平接口。上游类型（`CommissionQueryResult`/`CommissionView`）要有自己的 `@BomMapping` 供 `transformBom` 使用。
 - [ ] BOM 语法没有 `[]`：标量列表用叶子 `""`，对象列表用嵌套 BOM 对象；返回结构可以是数组/集合/Flux。使用 jsonbom 0.1.x 稳定版和自带 `Jackson3Deserializer`，不要自定义数组适配器。
-- [ ] 日期/时间 BOM 叶子值是格式 pattern，由 `DateTimeValueHandler` 格式化；入参时间字段使用 Unix epoch 毫秒。
+- [ ] 日期/时间 BOM 叶子值是 Java `DateTimeFormatter` pattern，由 `DateTimeValueHandler` 按 UTC/`Locale.ROOT` 格式化；空值用 `ISO_INSTANT`，支持 `epochMillis`/`epochSeconds`。入参时间字段使用 Unix epoch 毫秒；非 BOM 出向时间统一 ISO。
 - [ ] 记录归一前的客户端原始 BOM（字段树 + 规格）用于字段使用/共现分析；日志脱敏，不记完整请求体/委托正文。
 - [ ] BOM 键是响应字段名；`@BomMapping.value` 是源模型路径（`CommissionRow` 把 `@BomMapping` 当 BOM 键只是 DAO 本地约定）。
 

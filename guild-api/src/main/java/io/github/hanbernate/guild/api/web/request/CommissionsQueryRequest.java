@@ -46,7 +46,7 @@ public class CommissionsQueryRequest {
                           "file": "",
                           "description": ""
                         },
-                        "checkedAt": "",
+                        "checkedAt": "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
                         "code": "",
                         "error": ""
                       }
