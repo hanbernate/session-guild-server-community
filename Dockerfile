@@ -1,6 +1,17 @@
 # syntax=docker/dockerfile:1.7
 
 # ---------------------------------------------------------------------------
+# Vue console build stage (web/): produces static assets for classpath:/static/admin
+# ---------------------------------------------------------------------------
+FROM node:22-alpine AS web-build
+
+WORKDIR /workspace/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/ ./
+RUN npm run build
+
+# ---------------------------------------------------------------------------
 # Build stage
 # ---------------------------------------------------------------------------
 FROM eclipse-temurin:21-jdk-jammy AS build
@@ -21,8 +32,10 @@ RUN --mount=type=cache,target=/workspace/.gradle \
        --configuration runtimeClasspath >/dev/null
 
 COPY . .
+# Hand the Vite output to Gradle; -PwebPrebuilt skips npm inside the JDK stage.
+COPY --from=web-build /workspace/web/dist /workspace/web/dist
 RUN --mount=type=cache,target=/workspace/.gradle \
-    ./gradlew --no-daemon :guild-server-community:bootJar
+    ./gradlew --no-daemon :guild-server-community:bootJar -PwebPrebuilt
 
 # ---------------------------------------------------------------------------
 # Runtime stage

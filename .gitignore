@@ -21,5 +21,9 @@ data/
 *.mv.db
 *.trace.db
 
+# Frontend dependencies and Vite output (produced by webInstall/webBuild)
+node_modules/
+web/dist/
+
 # Scratch scripts and probes live here by convention, never in source dirs.
 .script/
