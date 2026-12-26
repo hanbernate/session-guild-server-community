@@ -126,6 +126,7 @@ return full;
 - [ ] `JdbcCommissionQueryRepository` 用 `Mono.zip(...).map(...)` 直接执行 JDBC；**无 `flatMap`、`fromCallable`、`block`**。
 - [ ] 查询仓储只读投影，不依赖事件表/命令侧。
 - [ ] **只有一个实现的抽象层不单独建类**：抽象 DAO/中间类若只有一个子类（如 `NodeBomDao` ← `JdbcNodeRepository`），把成员并入子类、直挂通用骨架（`AbstractBomDao<T>`）；抽象父类只在有多个实现时保留。反例：`abstract class NodeBomDao extends AbstractBomDao<NodeRow>` 只被 `JdbcNodeRepository` 继承。
+- [ ] **删除按主键定位，禁止条件删除**：生产持久层的 `DELETE` 必须以完整主键/唯一 id 定位——`where id = :id`、`where id in (...)`，复合主键须给全键（如 `where node_id = :nodeId and remote_id = :workspaceId`）；**禁止按业务条件删除**（`where node_id = :nodeId` 级联清空、`where status = ...`、`where created_at < ...` 等），防止误删面随条件扩大。快照替换用逐 id 差异删除（见 3.5 的 `applySnapshot`），不用整段条件清空。反例：`delete from guild_workspace where node_id = ?`。（测试清库/夹具 SQL 不受限。）
 
 反例：
 
@@ -234,7 +235,7 @@ result.getCommissions().forEach(q -> {
 - [ ] `guild-api` 无控制器/无 orchestrator 契约/无实现依赖；允许 `Bom`/`@BomMapping` wire 类型
 - [ ] Controller 做 DTO↔Query/Command、BOM→wire `Data` 映射、信封和查询入口 offload
 - [ ] Orchestrator 排序 repository → service，并用 `BomAdapter.transformBom` 把接口 BOM 转成上游 BOM；无 `block`/`flatMap`/`jsonBomMapper.map`；Controller 用 `JsonBomMapper` 映射 wire `Data`
-- [ ] Service 普通对象、无 `JsonBomMapper`、业务决策在此且不重复 DTO 约束；Repository Mono 入参/出参、无 `flatMap`、可接收 `Bom`、空子树 BOM 短路
+- [ ] Service 普通对象、无 `JsonBomMapper`、业务决策在此且不重复 DTO 约束；Repository Mono 入参/出参、无 `flatMap`、可接收 `Bom`、空子树 BOM 短路；DELETE 仅按完整主键/唯一 id，禁条件删除
 - [ ] BOM 归一/强制控制字段/接口→上游转换/SQL 裁剪/注解单源映射/无 `restoreMissing`；大 BOM 用 JSON 文本块；记录归一前原始 BOM；BOM 键≠`@BomMapping` 路径
 - [ ] 命令侧（如涉及）同事务、幂等、无 `DISPATCHED`
 - [ ] Service 有纯测试（helper 与断言同源随机数据）；Orchestrator 测试不 mock Service/JsonBomMapper；守卫测试覆盖新类
