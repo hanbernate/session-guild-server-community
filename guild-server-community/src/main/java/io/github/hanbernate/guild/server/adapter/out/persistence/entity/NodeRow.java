@@ -22,7 +22,7 @@ import java.sql.Timestamp;
 public class NodeRow {
 
     @BomMapping("id")
-    @Column(name = "id")
+    @Column(name = "node_id")
     private String id;
 
     @BomMapping("name")

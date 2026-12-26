@@ -11,17 +11,22 @@ import java.sql.Timestamp;
 /**
  * Physical columns of a {@code guild_workspace} row.
  *
- * <p>{@code id} is the workspace id inside its node (the {@code remote_id}
- * column); {@code node_id} is selected only for nesting under the parent node.</p>
+ * <p>{@code internalId} is the auto-increment primary key used for deletes;
+ * {@code remoteId} is the workspace id inside its node (the {@code remote_id}
+ * natural key) and is the only workspace id exposed on the wire. {@code nodeId}
+ * is selected only for nesting under the parent node.</p>
  */
 @Table(name = "guild_workspace")
 @Getter
 @Setter
 public class WorkspaceRow {
 
+    @Column(name = "id")
+    private Long internalId;
+
     @BomMapping("id")
     @Column(name = "remote_id")
-    private String id;
+    private String remoteId;
 
     @BomMapping("title")
     @Column(name = "title")

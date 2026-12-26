@@ -203,6 +203,8 @@ adapter/out/persistence/
   profile 覆盖写与工作区差异集（`DefaultWorkspaceSnapshotService.plan`）按 H2 微秒精度比较，
   仅 insert/update/delete 差异行，未变行与 `reported_at` 保持不动；写幂等、无跨写事务，
   部分失败由同输入重试收敛，成功后 `NodeRegistry.reload()`。
+  `guild_node` / `guild_workspace` 的自增内部主键不对外暴露：节点按自然唯一键 `node_id`
+  读写，工作区按 `(node_id, remote_id)` 更新、按 `WorkspaceSyncPlan.deleteIds`（内部 Long 主键）删除。
 - 认证注册表 `DbNodeRegistry` 仅由 `guild_node` 驱动，不合并 `guild.nodes[]` 静态配置；
   查找未命中时重载一次，以便直接入库的节点行也能参与验签。
 - 社区 admin 控制台：`/admin/` 页面懒加载（`-PskipWeb` 的 jar 可正常启动）；空 admin-token 时

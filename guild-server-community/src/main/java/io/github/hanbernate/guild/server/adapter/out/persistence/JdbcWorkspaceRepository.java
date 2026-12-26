@@ -54,11 +54,11 @@ public class JdbcWorkspaceRepository extends AbstractBomDao<WorkspaceRow>
                     + "where node_id = ? and remote_id = ?";
 
     private static final String DELETE_SQL =
-            "delete from guild_workspace where node_id = ? and remote_id = ?";
+            "delete from guild_workspace where id = ?";
 
     private static final String CURRENT_SQL =
-            "select remote_id, title, description, description_updated_at "
-                    + "from guild_workspace where node_id = ? order by remote_id";
+            "select w.id, w.remote_id, w.title, w.description, w.description_updated_at "
+                    + "from guild_workspace w where w.node_id = ? order by w.remote_id";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final WorkspaceSnapshotService snapshotService = new DefaultWorkspaceSnapshotService();
@@ -104,7 +104,7 @@ public class JdbcWorkspaceRepository extends AbstractBomDao<WorkspaceRow>
             String nodeId, List<NodeWorkspace> snapshot, Instant now) {
         WorkspaceSyncPlan plan = snapshotService.plan(currentWorkspaces(nodeId), snapshot);
         Timestamp reportedAt = Timestamp.from(now);
-        deleteWorkspaces(nodeId, plan.deleteIds());
+        deleteWorkspaces(plan.deleteIds());
         updateWorkspaces(nodeId, plan.updates(), reportedAt);
         insertWorkspaces(nodeId, plan.inserts(), reportedAt);
     }
@@ -115,15 +115,12 @@ public class JdbcWorkspaceRepository extends AbstractBomDao<WorkspaceRow>
                 .toList();
     }
 
-    private void deleteWorkspaces(String nodeId, List<String> deleteIds) {
+    private void deleteWorkspaces(List<Long> deleteIds) {
         if (deleteIds.isEmpty()) {
             return;
         }
         jdbc.getJdbcTemplate().batchUpdate(DELETE_SQL, deleteIds, deleteIds.size(),
-                (statement, id) -> {
-                    statement.setString(1, nodeId);
-                    statement.setString(2, id);
-                });
+                (statement, primaryKey) -> statement.setLong(1, primaryKey));
     }
 
     private void updateWorkspaces(
@@ -175,10 +172,10 @@ public class JdbcWorkspaceRepository extends AbstractBomDao<WorkspaceRow>
         MapSqlParameterSource parameters = new MapSqlParameterSource();
         StringBuilder sql = new StringBuilder("select ")
                 .append(workspaceSelectList(workspacesBom))
-                .append(" from guild_workspace w join guild_node n on n.id = w.node_id")
+                .append(" from guild_workspace w join guild_node n on n.node_id = w.node_id")
                 .append(" where ").append(AVAILABLE_WHERE);
         if (filter != null && filter.nodeId() != null) {
-            sql.append(" and n.id = :nodeId");
+            sql.append(" and n.node_id = :nodeId");
             parameters.addValue("nodeId", filter.nodeId());
         }
         sql.append(" order by w.node_id, w.title, w.remote_id");
@@ -204,7 +201,7 @@ public class JdbcWorkspaceRepository extends AbstractBomDao<WorkspaceRow>
         Timestamp updated = row.getDescriptionUpdatedAt();
         return new WorkspaceProjection(
                 row.getNodeId(),
-                row.getId(),
+                row.getRemoteId(),
                 row.getTitle(),
                 row.getDescription(),
                 updated == null ? null : updated.toInstant().toString()
@@ -232,6 +229,7 @@ public class JdbcWorkspaceRepository extends AbstractBomDao<WorkspaceRow>
             return Map.of();
         }
         String sql = "select " + workspaceSelectList(workspacesBom)
+                + ", w.id"
                 + " from guild_workspace w where w.node_id in (:nodeIds) "
                 + "order by w.node_id, w.title, w.remote_id";
         Map<String, List<NodeWorkspace>> byNode = new LinkedHashMap<>();
@@ -246,7 +244,7 @@ public class JdbcWorkspaceRepository extends AbstractBomDao<WorkspaceRow>
     private static NodeWorkspace toNodeWorkspace(WorkspaceRow row) {
         Timestamp updated = row.getDescriptionUpdatedAt();
         return new NodeWorkspace(
-                row.getId(), row.getTitle(), row.getDescription(),
+                row.getInternalId(), row.getRemoteId(), row.getTitle(), row.getDescription(),
                 updated == null ? null : updated.toInstant());
     }
 

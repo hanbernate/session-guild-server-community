@@ -66,7 +66,7 @@ public class JdbcNodeRepository extends AbstractBomDao<NodeRow> implements NodeR
     /** Blocking read shared with the database-backed auth registry in this package. */
     List<NodeRecord> readAll() {
         List<NodeRow> rows = jdbc.query(
-                "select " + selectList(null) + " from guild_node n order by n.id", rowMapper());
+                "select " + selectList(null) + " from guild_node n order by n.node_id", rowMapper());
         Map<String, List<String>> groups = loadGroups(null);
         return rows.stream().map(row -> toRecord(row, groups)).toList();
     }
@@ -79,7 +79,7 @@ public class JdbcNodeRepository extends AbstractBomDao<NodeRow> implements NodeR
     private NodeRecord insertBlocking(NewNode node, Instant now) {
         try {
             int updated = jdbc.getJdbcTemplate().update(
-                    "insert into guild_node (id, display_name, description, public_key, "
+                    "insert into guild_node (node_id, display_name, description, public_key, "
                             + "key_fingerprint, role_origin, role_worker, enabled, link_state, "
                             + "created_at, updated_at) "
                             + "values (?, ?, '', ?, ?, true, true, true, 'UNKNOWN', ?, ?)",
@@ -113,7 +113,7 @@ public class JdbcNodeRepository extends AbstractBomDao<NodeRow> implements NodeR
             String nodeId, String name, String description, Instant now) {
         int updated = jdbc.getJdbcTemplate().update(
                 "update guild_node set display_name = ?, description = ?, "
-                        + "profile_updated_at = ?, updated_at = ? where id = ?",
+                        + "profile_updated_at = ?, updated_at = ? where node_id = ?",
                 name, description, Timestamp.from(now), Timestamp.from(now), nodeId);
         requireUpdated(updated, nodeId);
         return findRecord(nodeId);
@@ -129,7 +129,7 @@ public class JdbcNodeRepository extends AbstractBomDao<NodeRow> implements NodeR
         try {
             int updated = jdbc.getJdbcTemplate().update(
                     "update guild_node set public_key = ?, key_fingerprint = ?, updated_at = ? "
-                            + "where id = ?",
+                            + "where node_id = ?",
                     rotation.publicKey(), rotation.fingerprint(), Timestamp.from(now),
                     rotation.nodeId());
             requireUpdated(updated, rotation.nodeId());
@@ -166,7 +166,7 @@ public class JdbcNodeRepository extends AbstractBomDao<NodeRow> implements NodeR
         assignments.add("updated_at = :updatedAt");
         int updated = jdbc.update(
                 "update guild_node set " + String.join(", ", assignments)
-                        + " where id = :nodeId", parameters);
+                        + " where node_id = :nodeId", parameters);
         requireUpdated(updated, update.nodeId());
         return findRecord(update.nodeId());
     }
@@ -182,10 +182,10 @@ public class JdbcNodeRepository extends AbstractBomDao<NodeRow> implements NodeR
                 .append(nodeSelectList(nodesBom))
                 .append(" from guild_node n where ").append(AVAILABLE_WHERE);
         if (filter != null && filter.nodeId() != null) {
-            sql.append(" and n.id = :nodeId");
+            sql.append(" and n.node_id = :nodeId");
             parameters.addValue("nodeId", filter.nodeId());
         }
-        sql.append(" order by n.id");
+        sql.append(" order by n.node_id");
         List<NodeRow> rows = jdbc.query(sql.toString(), parameters, rowMapper());
         if (rows.isEmpty()) {
             return List.of();
@@ -214,13 +214,13 @@ public class JdbcNodeRepository extends AbstractBomDao<NodeRow> implements NodeR
                 }
             }
         }
-        columns.add("id");
+        columns.add("node_id");
         return columns.stream().map(column -> "n." + column).collect(Collectors.joining(", "));
     }
 
     private NodeRecord findRecord(String nodeId) {
         NodeRow row = jdbc.query(
-                "select " + selectList(null) + " from guild_node n where n.id = :nodeId",
+                "select " + selectList(null) + " from guild_node n where n.node_id = :nodeId",
                 new MapSqlParameterSource("nodeId", nodeId),
                 rowMapper()).stream().findFirst().orElseThrow(() ->
                 new GuildException(GuildErrorCode.NOT_FOUND,
