@@ -79,9 +79,11 @@ class GuildSignaturesTest {
         assertEquals("SHA256withRSA", GuildSignatures.signatureAlgorithm(rsa.getPrivate()));
         assertEquals(GuildProtocol.AUTH_ED25519, GuildSignatures.authSource(ed25519.getPublic()));
         assertEquals(GuildProtocol.AUTH_RSA, GuildSignatures.authSource(rsa.getPublic()));
-        assertThrows(IllegalArgumentException.class,
-                () -> GuildSignatures.signatureAlgorithm(
-                        KeyPairGenerator.getInstance("EC").generateKeyPair().getPublic()));
+        io.github.hanbernate.guild.api.error.GuildException unsupported =
+                assertThrows(io.github.hanbernate.guild.api.error.GuildException.class,
+                        () -> GuildSignatures.signatureAlgorithm(
+                                KeyPairGenerator.getInstance("EC").generateKeyPair().getPublic()));
+        assertEquals(io.github.hanbernate.guild.api.error.GuildErrorCode.REQUEST, unsupported.code());
     }
 
     @Test
@@ -170,10 +172,18 @@ class GuildSignaturesTest {
 
     @Test
     void rejectsMalformedInputs() {
-        assertThrows(IllegalArgumentException.class, () -> GuildSignatures.parsePublicKey(""));
-        assertThrows(IllegalArgumentException.class, () -> GuildSignatures.parsePrivateKeyPem(" "));
-        assertThrows(IllegalArgumentException.class,
-                () -> new GuildCanonicalRequest("GET", "", 1L, "n", "h"));
+        io.github.hanbernate.guild.api.error.GuildException badKey =
+                assertThrows(io.github.hanbernate.guild.api.error.GuildException.class,
+                        () -> GuildSignatures.parsePublicKey(""));
+        assertEquals(io.github.hanbernate.guild.api.error.GuildErrorCode.REQUEST, badKey.code());
+        io.github.hanbernate.guild.api.error.GuildException badPem =
+                assertThrows(io.github.hanbernate.guild.api.error.GuildException.class,
+                        () -> GuildSignatures.parsePrivateKeyPem(" "));
+        assertEquals(io.github.hanbernate.guild.api.error.GuildErrorCode.REQUEST, badPem.code());
+        io.github.hanbernate.guild.api.error.GuildException badCanonical =
+                assertThrows(io.github.hanbernate.guild.api.error.GuildException.class,
+                        () -> new GuildCanonicalRequest("GET", "", 1L, "n", "h"));
+        assertEquals(io.github.hanbernate.guild.api.error.GuildErrorCode.REQUEST, badCanonical.code());
     }
 
     @Test

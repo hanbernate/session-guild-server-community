@@ -18,18 +18,26 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** jsonbom mapping happens in the orchestrator, reactively (no block in production). */
+/**
+ * The orchestrator only orders repository → service and transforms the
+ * interface BOM into the upstream BOM for column pruning; response projection
+ * belongs to the HTTP adapter (see {@code GuildControlControllerTest}).
+ */
 class CommissionQueryOrchestratorTest {
 
+    private final StubRepository repository = new StubRepository();
+
     private final CommissionQueryOrchestrator orchestrator = new CommissionQueryOrchestrator(
-            new StubRepository(),
+            repository,
             new CommissionQueryService(Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC)),
-            new ReactorJsonBomMapper());
+            new ReactorJsonBomMapper().getBomAdapter());
 
     @Test
     void emptyBomIsNormalisedToTheDefaultAndReturnsTheFullResult() {
@@ -57,7 +65,28 @@ class CommissionQueryOrchestratorTest {
     }
 
     @Test
-    void jsonBomFieldNamesMapThroughTheResponseModel() throws Exception {
+    void selectedFieldsBecomeTheUpstreamColumnSelection() throws Exception {
+        JsonMapper mapper = JsonMapper.builder()
+                .addModule(new SimpleModule().addDeserializer(Bom.class, new Jackson3Deserializer()))
+                .build();
+        Bom root = mapper.readValue("""
+                {"commissions":{"commissionId":"","group":""}}
+                """, Bom.class);
+
+        orchestrator.query(
+                Mono.just(new CommissionQuery(List.of("q-1"), root)),
+                Mono.just(new GuildPrincipal("hub", "Hub"))).block();
+
+        Bom upstream = repository.lastSelection.get();
+        assertTrue(upstream != null);
+        Bom commissions = upstream.getBom("commissions");
+        assertTrue(commissions.containsKey("commissionId"), String.valueOf(commissions));
+        assertTrue(commissions.containsKey("group"), String.valueOf(commissions));
+        assertFalse(commissions.containsKey("summary"), String.valueOf(commissions));
+    }
+
+    @Test
+    void orchestratorReturnsTheCompleteReadModelForTheControllerToProject() throws Exception {
         JsonMapper mapper = JsonMapper.builder()
                 .addModule(new SimpleModule().addDeserializer(Bom.class, new Jackson3Deserializer()))
                 .build();
@@ -72,7 +101,8 @@ class CommissionQueryOrchestratorTest {
         assertTrue(result != null);
         assertEquals("q-1", result.getCommissions().get(0).getCommissionId());
         assertEquals("render-team", result.getCommissions().get(0).getGroup());
-        assertNull(result.getCommissions().get(0).getSummary());
+        // Field selection is the adapter's job; the read model stays complete.
+        assertEquals("working", result.getCommissions().get(0).getSummary());
     }
 
     @Test
@@ -95,7 +125,7 @@ class CommissionQueryOrchestratorTest {
     }
 
     @Test
-    void bomSelectsFieldsInTheOrchestrator() {
+    void controlFieldsAreForcedIntoTheSelection() {
         Bom root = commissionBom();
         root.getBom("commissions").put("status", BomOrValue.EMPTY);
 
@@ -109,9 +139,10 @@ class CommissionQueryOrchestratorTest {
         assertTrue(result != null);
         assertEquals("q-1", result.getCommissions().get(0).getCommissionId());
         assertEquals(CommissionStatus.IN_PROGRESS, result.getCommissions().get(0).getStatus());
-        assertNull(result.getCommissions().get(0).getSummary());
-        assertNull(result.getCommissions().get(0).getTitle());
-        assertNull(result.getCommissions().get(0).getGroup());
+        // The complete read model is returned; the controller projects it.
+        assertEquals("working", result.getCommissions().get(0).getSummary());
+        assertEquals("Render", result.getCommissions().get(0).getTitle());
+        assertEquals("render-team", result.getCommissions().get(0).getGroup());
     }
 
     @Test
@@ -135,12 +166,15 @@ class CommissionQueryOrchestratorTest {
 
     private static final class StubRepository implements CommissionQueryRepository {
 
+        final AtomicReference<Bom> lastSelection = new AtomicReference<>();
+
         @Override
         public Mono<List<CommissionProjection>> findByOriginAndCommissionIds(
                 Mono<String> originNodeId,
                 Mono<List<String>> commissionIds,
                 Mono<Bom> bom
         ) {
+            bom.subscribe(lastSelection::set);
             return Mono.just(List.of(new CommissionProjection(
                     "q-1",
                     CommissionStatus.IN_PROGRESS,
@@ -151,7 +185,7 @@ class CommissionQueryOrchestratorTest {
                     List.of(),
                     "Render",
                     "render-team",
-                    "rwxr-x---")));
+                    "750")));
         }
     }
 }

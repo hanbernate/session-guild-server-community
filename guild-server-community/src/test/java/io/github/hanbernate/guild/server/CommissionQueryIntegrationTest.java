@@ -105,15 +105,15 @@ class CommissionQueryIntegrationTest {
                 .jsonPath("$.data.commissions.length()").isEqualTo(3)
                 .jsonPath("$.data.commissions[0].commissionId").isEqualTo("q-1")
                 .jsonPath("$.data.commissions[0].status").isEqualTo("in_progress")
-                .jsonPath("$.data.commissions[0].currentRound.round").isEqualTo(1)
-                .jsonPath("$.data.commissions[0].currentRound.latestReport.summary").isEqualTo("working")
+                .jsonPath("$.data.commissions[0].round").isEqualTo(1)
+                .jsonPath("$.data.commissions[0].summary").isEqualTo("working")
                 .jsonPath("$.data.commissions[0].title").isEqualTo("Render")
                 .jsonPath("$.data.commissions[0].group").isEqualTo("group-1")
-                .jsonPath("$.data.commissions[0].currentRound.latestReport.artifacts[0].file")
+                .jsonPath("$.data.commissions[0].artifacts[0].file")
                 .isEqualTo(0)
-                .jsonPath("$.data.commissions[0].currentRound.latestReport.artifacts[0].description")
+                .jsonPath("$.data.commissions[0].artifacts[0].description")
                 .isEqualTo("out")
-                .jsonPath("$.data.commissions[0].currentRound.latestReport.files[0].name")
+                .jsonPath("$.data.commissions[0].files[0].name")
                 .isEqualTo("out.bin")
                 .jsonPath("$.data.commissions[1].commissionId").isEqualTo("q-missing")
                 .jsonPath("$.data.commissions[1].status").isEqualTo("missing")
@@ -144,7 +144,7 @@ class CommissionQueryIntegrationTest {
         String body = """
                 {"commissionIds":["q-1"],"bom":{"commissions":{
                   "commissionId":"",
-                  "access":{"owner":"","group":"","other":""},
+                  "access":"",
                   "artifacts":{"file":"","description":""},
                   "files":{"digest":""}
                 }}}
@@ -155,12 +155,12 @@ class CommissionQueryIntegrationTest {
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.data.commissions[0].commissionId").isEqualTo("q-1")
-                .jsonPath("$.data.commissions[0].access.owner").isEqualTo("rwx")
-                .jsonPath("$.data.commissions[0].currentRound.latestReport.artifacts[0].file")
+                .jsonPath("$.data.commissions[0].access").isEqualTo("750")
+                .jsonPath("$.data.commissions[0].artifacts[0].file")
                 .isEqualTo(0)
-                .jsonPath("$.data.commissions[0].currentRound.latestReport.artifacts[0].description")
+                .jsonPath("$.data.commissions[0].artifacts[0].description")
                 .isEqualTo("out")
-                .jsonPath("$.data.commissions[0].currentRound.latestReport.files[0].digest")
+                .jsonPath("$.data.commissions[0].files[0].digest")
                 .isEqualTo("sha256:" + "a".repeat(64));
     }
 
@@ -264,7 +264,7 @@ class CommissionQueryIntegrationTest {
         OffsetDateTime now = OffsetDateTime.now();
         jdbc.update("""
                 insert into guild_node
-                    (id, display_name, public_key, key_fingerprint, role_origin, role_worker,
+                    (node_id, display_name, public_key, key_fingerprint, role_origin, role_worker,
                      enabled, link_state, created_at, updated_at)
                 values (?, ?, ?, ?, true, true, true, 'ONLINE', ?, ?)
                 """,
@@ -292,7 +292,7 @@ class CommissionQueryIntegrationTest {
                 "workspace-1",
                 "Workspace",
                 "group-1",
-                "rwxr-x---",
+                "750",
                 "Render",
                 "do the thing",
                 0L,

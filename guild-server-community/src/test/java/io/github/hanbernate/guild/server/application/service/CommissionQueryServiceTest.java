@@ -71,6 +71,6 @@ class CommissionQueryServiceTest {
                 List.of(new FileRef(DIGEST, "out.bin", 3)),
                 "Render",
                 "render-team",
-                "rwxr-x---");
+                "750");
     }
 }
