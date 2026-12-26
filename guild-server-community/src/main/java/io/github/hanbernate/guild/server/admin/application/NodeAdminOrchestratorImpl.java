@@ -60,12 +60,11 @@ public class NodeAdminOrchestratorImpl implements NodeAdminOrchestrator {
 
     @Override
     public Mono<AvailableNodesResult> queryNodes(Mono<Bom> selection) {
-        return selection.map(bom -> {
-            List<NodeRecord> records = nodeRepository.findAll();
-            Map<String, List<NodeWorkspace>> workspaces = workspaceRepository.findByNodeIds(
-                    records.stream().map(NodeRecord::id).toList());
-            return new AvailableNodesResult(registryService.toNodeViews(records, workspaces));
-        }).cache();
+        Mono<Bom> request = selection.cache();
+        return Mono.fromSupplier(nodeRepository::findAll)
+                .flatMap(records -> workspaceRepository.findByNodeIds(nodeIdsOf(records), request)
+                        .map(workspaces -> toResult(records, workspaces)))
+                .cache();
     }
 
     @Override
@@ -87,7 +86,7 @@ public class NodeAdminOrchestratorImpl implements NodeAdminOrchestrator {
             NodeRecord record = transaction().execute(
                     status -> nodeRepository.replacePublicKey(rotation, now));
             registry.reload();
-            return registryService.toNodeView(record, workspacesOf(rotation.nodeId()));
+            return registryService.toNodeView(record, List.of());
         }).cache();
     }
 
@@ -99,7 +98,7 @@ public class NodeAdminOrchestratorImpl implements NodeAdminOrchestrator {
             NodeRecord record = transaction().execute(
                     status -> nodeRepository.updateFlags(update, now));
             registry.reload();
-            return registryService.toNodeView(record, workspacesOf(update.nodeId()));
+            return registryService.toNodeView(record, List.of());
         }).cache();
     }
 
@@ -107,8 +106,12 @@ public class NodeAdminOrchestratorImpl implements NodeAdminOrchestrator {
         return new TransactionTemplate(transactionManager);
     }
 
-    private List<NodeWorkspace> workspacesOf(String nodeId) {
-        return workspaceRepository.findByNodeIds(List.of(nodeId))
-                .getOrDefault(nodeId, List.of());
+    private static List<String> nodeIdsOf(List<NodeRecord> records) {
+        return records.stream().map(NodeRecord::id).toList();
+    }
+
+    private AvailableNodesResult toResult(
+            List<NodeRecord> records, Map<String, List<NodeWorkspace>> workspaces) {
+        return new AvailableNodesResult(registryService.toNodeViews(records, workspaces));
     }
 }

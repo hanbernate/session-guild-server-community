@@ -4,6 +4,7 @@ import io.github.hanbernate.guild.api.ValidationUtils;
 import io.github.hanbernate.guild.api.auth.GuildSignatures;
 import io.github.hanbernate.guild.api.error.GuildErrorCode;
 import io.github.hanbernate.guild.api.error.GuildException;
+import org.springframework.stereotype.Component;
 
 import java.security.PublicKey;
 import java.util.Collections;
@@ -12,12 +13,14 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Optional configuration-backed node directory parser (not an active bean).
+ * In-memory node directory used by the authentication filter.
  *
- * <p>Authentication reads only the database-backed {@code NodeRegistry}, so
- * static {@code guild.nodes[]} entries are never used as a fallback. This class
- * remains only as a helper for parsing configuration into node identities.</p>
+ * <p>The community edition reads the directory from configuration for this
+ * slice; the production loader hot-reloads a file and mirrors it into the
+ * database. Authentication intentionally reads memory: the Guild Server never calls a
+ * node back, and a per-request database hit buys nothing.</p>
  */
+@Component
 public class NodeDirectory {
 
     private final Map<String, NodeIdentity> byId;

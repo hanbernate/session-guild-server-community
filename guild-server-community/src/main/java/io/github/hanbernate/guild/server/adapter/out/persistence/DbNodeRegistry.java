@@ -1,11 +1,15 @@
-package io.github.hanbernate.guild.server.application.security;
+package io.github.hanbernate.guild.server.adapter.out.persistence;
 
+import io.github.hanbernate.guild.server.application.security.NodeIdentity;
+import io.github.hanbernate.guild.server.application.security.NodeRegistry;
+import io.github.hanbernate.guild.server.application.service.DefaultNodeRegistryService;
 import io.github.hanbernate.guild.server.application.service.NodeRegistryService;
 import io.github.hanbernate.guild.server.domain.model.NodeRecord;
 import io.github.hanbernate.guild.server.domain.port.out.NodeRepository;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -28,9 +32,9 @@ public final class DbNodeRegistry implements NodeRegistry {
     private final NodeRegistryService registryService;
     private volatile Map<String, NodeIdentity> snapshot = Map.of();
 
-    public DbNodeRegistry(NodeRepository nodeRepository, NodeRegistryService registryService) {
-        this.nodeRepository = nodeRepository;
-        this.registryService = registryService;
+    public DbNodeRegistry(NamedParameterJdbcTemplate jdbc) {
+        this.nodeRepository = new JdbcNodeRepository(jdbc);
+        this.registryService = new DefaultNodeRegistryService();
         try {
             loadSnapshot();
         } catch (DataAccessException failure) {

@@ -2,6 +2,7 @@ package io.github.hanbernate.guild.server.application.orchestrator;
 
 import io.github.hanbernate.guild.api.model.GuildPrincipal;
 import io.github.hanbernate.guild.server.application.security.NodeRegistry;
+import io.github.hanbernate.guild.server.application.service.NodeReportPlan;
 import io.github.hanbernate.guild.server.application.service.NodeReportService;
 import io.github.hanbernate.guild.server.domain.model.NodeSnapshot;
 import io.github.hanbernate.guild.server.domain.port.out.NodeRepository;
@@ -53,12 +54,13 @@ public class NodeRegistryOrchestratorImpl implements GuildNodeRegistryOrchestrat
             Mono<GuildPrincipal> caller
     ) {
         return Mono.zip(command, caller)
-                .map(values -> reportService.validate(values.getT1(), values.getT2()))
+                .map(values -> reportService.plan(values.getT1(), values.getT2(), clock.instant()))
                 .map(this::writeAndReload);
     }
 
-    private NodeReportResult writeAndReload(NodeSnapshot snapshot) {
-        Instant now = clock.instant();
+    private NodeReportResult writeAndReload(NodeReportPlan plan) {
+        NodeSnapshot snapshot = plan.snapshot();
+        Instant now = plan.result().updatedAt();
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             nodeRepository.updateProfile(
                     snapshot.nodeId(), snapshot.name(), snapshot.description(), now);
@@ -66,6 +68,6 @@ public class NodeRegistryOrchestratorImpl implements GuildNodeRegistryOrchestrat
                     snapshot.nodeId(), snapshot.workspaces(), now);
         });
         registry.reload();
-        return new NodeReportResult(snapshot.nodeId(), snapshot.workspaces().size(), now);
+        return plan.result();
     }
 }

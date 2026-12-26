@@ -7,14 +7,12 @@ import io.github.hanbernate.guild.server.domain.model.WorkspaceProjection;
 import io.github.hanbernate.guild.server.domain.port.out.WorkspaceRepository;
 import io.github.hanbernate.jsonbom.api.Bom;
 import io.github.hanbernate.jsonbom.api.BomOrValue;
-import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Mono;
 
 import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -63,17 +61,12 @@ public class JdbcWorkspaceRepository extends AbstractBomDao<WorkspaceRow>
     }
 
     @Override
-    public Map<String, List<NodeWorkspace>> findByNodeIds(Collection<String> nodeIds) {
-        Map<String, List<NodeWorkspace>> byNode = new LinkedHashMap<>();
-        if (nodeIds == null || nodeIds.isEmpty()) {
-            return byNode;
-        }
-        String sql = "select node_id, remote_id, title, description, description_updated_at "
-                + "from guild_workspace where node_id in (:nodeIds) "
-                + "order by node_id, title, remote_id";
-        RowCallbackHandler handler = resultSet -> addWorkspace(byNode, resultSet);
-        jdbc.query(sql, new MapSqlParameterSource("nodeIds", nodeIds), handler);
-        return byNode;
+    public Mono<Map<String, List<NodeWorkspace>>> findByNodeIds(
+            Collection<String> nodeIds,
+            Mono<Bom> selection
+    ) {
+        return Mono.zip(Mono.justOrEmpty(nodeIds), selection)
+                .map(values -> readByNodeIds(values.getT1(), values.getT2()));
     }
 
     @Override
@@ -144,15 +137,31 @@ public class JdbcWorkspaceRepository extends AbstractBomDao<WorkspaceRow>
         return workspaces == null ? null : workspaces.bom();
     }
 
-    private static void addWorkspace(
-            Map<String, List<NodeWorkspace>> byNode, ResultSet resultSet) throws SQLException {
-        Timestamp updated = resultSet.getTimestamp("description_updated_at");
-        byNode.computeIfAbsent(resultSet.getString("node_id"), ignored -> new ArrayList<>())
-                .add(new NodeWorkspace(
-                        resultSet.getString("remote_id"),
-                        resultSet.getString("title"),
-                        resultSet.getString("description"),
-                        updated == null ? null : updated.toInstant()));
+    private Map<String, List<NodeWorkspace>> readByNodeIds(
+            Collection<String> nodeIds, Bom selection) {
+        Bom workspacesBom = workspacesBom(selection);
+        // Empty selection or unselected workspaces subtree: short-circuit without SQL.
+        if (nodeIds == null || nodeIds.isEmpty()
+                || workspacesBom == null || workspacesBom.isEmpty()) {
+            return Map.of();
+        }
+        String sql = "select " + workspaceSelectList(workspacesBom)
+                + " from guild_workspace w where w.node_id in (:nodeIds) "
+                + "order by w.node_id, w.title, w.remote_id";
+        Map<String, List<NodeWorkspace>> byNode = new LinkedHashMap<>();
+        for (WorkspaceRow row : jdbc.query(sql,
+                new MapSqlParameterSource("nodeIds", nodeIds), rowMapper())) {
+            byNode.computeIfAbsent(row.getNodeId(), ignored -> new ArrayList<>())
+                    .add(toNodeWorkspace(row));
+        }
+        return byNode;
+    }
+
+    private static NodeWorkspace toNodeWorkspace(WorkspaceRow row) {
+        Timestamp updated = row.getDescriptionUpdatedAt();
+        return new NodeWorkspace(
+                row.getId(), row.getTitle(), row.getDescription(),
+                updated == null ? null : updated.toInstant());
     }
 
     private static void bindWorkspace(

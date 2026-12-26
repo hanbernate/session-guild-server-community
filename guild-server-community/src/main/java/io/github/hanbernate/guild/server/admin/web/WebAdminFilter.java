@@ -17,11 +17,11 @@ import java.net.URI;
 /**
  * Browser boundary of the community admin console.
  *
- * <p>Rejects every request when the admin token is empty, enforces the
- * {@code X-Guild-Web-Request: 1} CSRF header and same-origin Origin/Referer on
- * every endpoint except {@code /api/web/login}, and validates the HttpOnly
- * session cookie on all authenticated endpoints. Logout is idempotent: with a
- * valid CSRF header it succeeds even when no session exists.</p>
+ * <p>Rejects every request when the admin token is empty, checks same-origin
+ * Origin/Referer, and validates the HttpOnly session cookie before the
+ * {@code X-Guild-Web-Request: 1} CSRF header on authenticated endpoints (so a
+ * request with neither gets 401). Logout is idempotent: with a valid CSRF header
+ * it succeeds even when no session exists.</p>
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 50)
@@ -62,20 +62,21 @@ public class WebAdminFilter implements WebFilter {
         if (path.equals(API_PREFIX + "/login")) {
             return chain.filter(exchange);
         }
-        String csrf = exchange.getRequest().getHeaders().getFirst(WebAdminHeaders.CSRF_HEADER);
-        if (!WebAdminHeaders.CSRF_VALUE.equals(csrf)) {
-            return fail(exchange, GuildErrorCode.FORBIDDEN,
-                    "X-Guild-Web-Request: " + WebAdminHeaders.CSRF_VALUE + " header is required");
-        }
         String cookie = cookie(exchange, WebAdminHeaders.SESSION_COOKIE);
         if (path.equals(API_PREFIX + "/logout")) {
-            // Logout is idempotent: clearing a missing or expired session still succeeds.
+            // Logout is idempotent: CSRF is still required, but no session is.
+            if (!hasCsrf(exchange)) {
+                return csrfFailure(exchange);
+            }
             sessions.invalidate(cookie);
             return chain.filter(exchange);
         }
         if (!sessions.valid(cookie)) {
             return fail(exchange, GuildErrorCode.UNAUTHORIZED,
                     "admin session is missing or expired");
+        }
+        if (!hasCsrf(exchange)) {
+            return csrfFailure(exchange);
         }
         return chain.filter(exchange);
     }
@@ -110,6 +111,16 @@ public class WebAdminFilter implements WebFilter {
         int effectivePort = port == -1
                 ? ("https".equals(normalizedScheme) ? 443 : 80) : port;
         return normalizedScheme + "://" + normalizedHost + ":" + effectivePort;
+    }
+
+    private static boolean hasCsrf(ServerWebExchange exchange) {
+        return WebAdminHeaders.CSRF_VALUE.equals(
+                exchange.getRequest().getHeaders().getFirst(WebAdminHeaders.CSRF_HEADER));
+    }
+
+    private Mono<Void> csrfFailure(ServerWebExchange exchange) {
+        return fail(exchange, GuildErrorCode.FORBIDDEN,
+                "X-Guild-Web-Request: " + WebAdminHeaders.CSRF_VALUE + " header is required");
     }
 
     private Mono<Void> fail(ServerWebExchange exchange, GuildErrorCode code, String message) {
