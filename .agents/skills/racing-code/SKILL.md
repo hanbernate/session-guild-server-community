@@ -7,8 +7,9 @@ description: 按「多模型同题并行 + CR 评审」的 racing 工作流干�
 
 **racing = 同一赛段，多个模型同时跑，各自一条赛道（lane）；CR 当裁判，把意见发回赛道改到通过为止。**
 
-整套流程用 DSH 原生工具执行：`subagent` / guild 子会话 / `ask_user_question` / `send_message` /
-git worktree。流程的唯一来源是项目里的 `docs/racing-code.md`——一张 mermaid
+整套流程用 DSH 原生工具执行：`subagent` / `guild_publish_commission`（发布委托）/
+`guild_append` / `ask_user_question` / `send_message` / git worktree。
+流程的唯一来源是项目里的 `docs/racing-code.md`——一张 mermaid
 流程图 + 一张模型表，格式规范就写在本 skill 的 §1，示例见 §1 末尾。
 
 ## 分流：什么时候走 racing-code
@@ -17,7 +18,7 @@ git worktree。流程的唯一来源是项目里的 `docs/racing-code.md`——�
 
 - **简单需求** → **不走** racing-code：澄清 + 设计确认后直接实现，无需计划文档、无需开赛。
 - **复杂需求** → **走**本流程：按 §2 bootstrap 建 `docs/racing-code.md`，或按项目已有流程直接执行
-  （流程的需求澄清阶段先过 `grilling`，CR 与用户裁决在同一子会话，见 §3/§5）。
+  （流程的需求澄清阶段先过 `grilling`，CR 与用户裁决在同一委托会话，见 §3/§5）。
 - **判定方式**：AI 给出简单/复杂的初判与依据（改动面、涉及模块数、风险、验收复杂度、
   是否需要多方案并行比较），**用户确认**后分流；判不准时按复杂处理并说明理由。
 - 用户显式说「启动 racing-code / 开赛」时跳过判定，直接进入。
@@ -34,7 +35,7 @@ git worktree。流程的唯一来源是项目里的 `docs/racing-code.md`——�
 
 | 形状 | 类型 | 执行 |
 | --- | --- | --- |
-| `id["名称<br/>provider · model"]` | 阶段 | 委派 subagent；标签第二行（可选）是路由 |
+| `id["名称<br/>provider · model"]` | 阶段 | 委派 subagent 或发布委托；标签第二行（可选）是路由 |
 | `id{{"名称"}}` | 并行组（赛段） | 不是阶段：每条出边开一条 lane |
 | `id{"问题"}` | 判定 | 给建议与依据，**用户**判断（ask_user_question） |
 | `id(["名称"])` | 用户关口 | **用户**下结论；出边条件文字 = 选项 |
@@ -44,7 +45,8 @@ git worktree。流程的唯一来源是项目里的 `docs/racing-code.md`——�
   并行组→扇出（每条无条件出边 = 一条 lane）；判定/用户关口→带条件的分支（判定可含 1 条无条件作默认）；
   **回边必须带条件**；有回边时用 `%% entry: <id>` 指明入口。
 - 节点**首次声明**的先后 = 阶段顺序；图类型只支持 `flowchart TD|TB|LR|RL`（或 `graph …`）。
-- 模型表两个等价位置：图内标注（第二行 `provider · model` 或 `subsession`）> front-matter `models:`；
+- 模型表两个等价位置：图内标注（第二行 `provider · model`、`commission`、`session` 或 `auto`）>
+  front-matter `models:`；
   两处都没有 = 非 lane 阶段在当前会话直接执行，lane 用当前会话模型委派（会明确说出去）。
 - front-matter 护栏：`maxLanes`（默认 4）、`maxReviewRounds`（默认 2）、`maxStageRepeats`（默认 3）、
   `laneDir`（默认 `.worktrees`，`branch` = 目录即分支名）、`workBranch`（lane 分支前缀）。
@@ -60,11 +62,11 @@ maxStageRepeats: 3
 workBranch: main
 models:
   clarify: session
-  design: session
+  design: commission
   write-tests: auto         # 独立 subagent 写测试（路由运行时解析，不冻结）
   implement-a: session      # 赛道：bootstrap 时由用户逐个选中真实路由
   implement-b: session
-  cr: subsession
+  cr: commission
   commit: session
 ---
 
@@ -73,12 +75,12 @@ models:
 ```mermaid
 flowchart TD
   %% entry: clarify
-  clarify["需求澄清<br/>确认需求 + 涉及哪些工作空间"] --> design["技术设计<br/>各工作空间 + 接口契约（不写测试）"]
-  design --> race{{"契约确定后并行：写测试 + 各赛道实现"}}
+  clarify["需求澄清<br/>确认需求 + 涉及哪些工作空间"] --> design["契约设计<br/>发布委托：契约落源码（不写测试）"]
+  design --> race{{"契约冻结后并行：写测试 + 各赛道实现"}}
   race --> write-tests["写测试<br/>独立 subagent"]
   race --> implement-a["实现 A"]
   race --> implement-b["实现 B"]
-  write-tests --> cr["CR 评审<br/>子会话：评审 + 用户意见"]
+  write-tests --> cr["CR 评审<br/>发布委托：评审 + 用户意见"]
   implement-a --> cr
   implement-b --> cr
   cr -- "完善约束" --> clarify
@@ -93,7 +95,8 @@ flowchart TD
 需求有歧义先过 `grilling`。
 
 ### design
-对每个涉及的工作空间做详细技术设计，并定下（含跨工作空间）的**接口契约**；**不写测试**。
+通过**发布委托**执行：主会话发布 design 委托，委托会话对每个涉及的工作空间做详细技术设计，
+并定下（含跨工作空间）的**接口契约**；**不写测试**。
 契约一旦确定，下游的测试与实现就**并行开跑**，两者都只以契约为准。
 
 ### write-tests
@@ -106,8 +109,8 @@ flowchart TD
 **CR 未通过被回边重跑时**，会连同反馈收到**上一轮的测试**，此时直接在原 worktree 里把它跑绿。
 
 ### cr
-CR 在子会话内评审全部赛道，并在**同一个子会话里**把评审结论与用户意见一起问用户；
-用户的裁决直接决定出边（完善约束 / 按反馈修订 / 提交），主会话只按结论路由。
+CR 通过**发布委托**执行，在委托会话内评审全部赛道，并在**同一个委托会话里**把评审结论与用户意见
+一起问用户；用户的裁决直接决定出边（完善约束 / 按反馈修订 / 提交），主会话只按结论路由。
 ````
 
 ## 2. Bootstrap：新项目建流程（两次介入）
@@ -119,10 +122,11 @@ CR 在子会话内评审全部赛道，并在**同一个子会话里**把评审�
 2. **介入 1（确认流程）**：`ask_user_question` 确认结构（full/minimal、lane 数 2–4、阶段说明用词都可改）；
    改则重新预览，循环到确认。**介入 1 结束前不问任何模型问题**。
 3. **介入 2（逐节点选模型）**：按流程顺序（入口→出口，跳过并行组/判定/用户关口）**每节点一个问题**：
-   选项 = `session`（当前会话模型）+ 可用的 `provider/model` 路由；**赛道节点必选**；
-   CR 默认 `subsession`，并提示"避开与任一 lane 或**设计阶段（design）**相同的模型（自评偏好）"。
+   选项 = `session`（当前会话执行）+ `commission`（发布委托）+ 可用的 `provider/model`（子代理）
+   路由；**赛道节点必选**；CR 默认 `commission`，并提示"避开与任一 lane 或**设计阶段（design）**
+   相同的模型（自评偏好）"。
 4. **落盘**：两关都过才写 `docs/racing-code.md`（已存在则不覆盖，先问用户）。
-5. 路由白名单：显式选中的路由若不在子代理白名单，提示用户加到
+5. 路由白名单：显式选中的 `provider/model` 路由若不在子代理白名单，提示用户加到
    `Settings → Plugins → Subagent delegation`。多条 lane 意味着白名单至少要有同样多条可用路由——
    开跑前就要确认。
 
@@ -131,32 +135,37 @@ CR 在子会话内评审全部赛道，并在**同一个子会话里**把评审�
 | 流程元素 | DSH 原生做法 |
 | --- | --- |
 | 阶段，路由 `provider/model` | `subagent`（带 provider/model；description 见 §4 显示名约定） |
-| 阶段，路由 `subsession`（如 clarify / design / cr） | `guild_publish_quest`：**一律 `permission: read-only`**，quest 必须自包含（brief、需求/验收、上游产物、报告结构、关口归属）；回报用收集工具收，缺细节向该子会话追问。需要写文件时在该子会话内 `ask_user_question` 请求放权，不自行提权 |
+| 阶段，路由 `commission`（如 design / cr） | `guild_publish_commission`：发布委托到目标工作区的 commissionSession（默认当前工作区）；brief 必须自包含（目标、验收、上游产物、约束、报告结构、关口归属）；回报优先用 `job_output` 读 `commission.jobId`，job 不可用或补读用 `guild_collect`；后续轮次用 `guild_append` 追加同一委托，不新开。写文件需显式传 `sandboxPermission`（design 用 `workspace-write`；CR 默认 `read-only` 起步，需要写盘/跑构建时在委托会话内 `ask_user_question` 请求放权，不自行提权） |
 | 阶段，路由 `session` / 未声明 | 在当前会话直接执行（不委派） |
 | 阶段，路由 `auto` | 委派但不冻结路由：从 llm 目录 ∩ 白名单按声明顺序分配 |
 | lane | 永远委派（`session` = 子代理继承会话模型） |
-| 判定 / 用户关口 | `ask_user_question`：**必须**提问，出边文字 = 选项，**必须允许自由文本/人工意见**；提问前把完整材料发出来（问题清单逐条全文、diff 摘要、建议），不得替用户决定；结论原文写进回报。**CR 阶段的用户意见在该 CR 子会话内问**（见 §5 第 9 条），不拆成主会话的关口 |
-| 复盘轮 / 回边发回 | `send_message` 给该节点**原来的 continuable 子代理 / 子会话**（同一 worktree/分支/模型）；原会话不可续才退化为同 provider/model 新起（带上它自己的 diff 与本轮反馈） |
+| 判定 / 用户关口 | `ask_user_question`：**必须**提问，出边文字 = 选项，**必须允许自由文本/人工意见**；提问前把完整材料发出来（问题清单逐条全文、diff 摘要、建议），不得替用户决定；结论原文写进回报。**CR 阶段的用户意见在该 CR 委托会话内问**（见 §5 第 9 条），不拆成主会话的关口 |
+| 复盘轮 / 回边发回 | 子代理用 `send_message` 给该节点**原来的 continuable 子代理**；委托用 `guild_append` 追加到**原 commission**（同一委托/工作区/模型）。原会话不可续才新建（带上它自己的 diff 与本轮反馈） |
 
 其它硬规则：
 
-- **契约由主会话落地并冻结**：`design` 阶段必须把可编译的契约代码（API/wire DTO、共享 model、schema、
-  port/command/query、错误与校验边界、模块/角色边界等）落到 base，并让用户按 diff 确认后才开赛；
+- **契约由 design 委托落地并冻结**：`design` 阶段通过 `guild_publish_commission` 发布委托（需要写
+  契约源码时传 `sandboxPermission: workspace-write`），由 commissionSession 把可编译的契约代码
+  （API/wire DTO、共享 model、schema、port/command/query、错误与校验边界、模块/角色边界等）落到
+  base，并让用户按 diff 确认后才开赛；主会话只发布委托、收回报、组织冻结，不自行改契约。
   不能用 Markdown/说明代替契约，也不能把契约代码留给测试或实现 lane。
-- **lane 不改契约**：实现/测试 lane 发现契约缺口、矛盾或需要新增接口时停下报告；主会话回
-  `design`/用户更新 base，再让所有 lane 与测试通道重新同步。契约变更不能只补在一个 lane。
+- **lane 不改契约**：实现/测试 lane 发现契约缺口、矛盾或需要新增接口时停下报告；主会话用
+  `guild_append` 回 design 委托/用户更新 base，再让所有 lane 与测试通道重新同步。契约变更不能只补在一个 lane。
   `write-tests` 只按契约独立产生测试，不修改生产代码/接口；测试本身不能定义契约。
 - **需求澄清阶段先 `grilling`**：流程进入第一个阶段（通常 `clarify`；老项目可能叫 `plan`，含 bootstrap 后的首次执行）时，
   先加载 `grilling` skill 对需求做拷问式澄清（设计树 + 轮次前沿、每题带推荐答案、事实自查不问用户），
   达成共同理解后再往下走；用户明确说跳过才免。澄清必须同时确认**涉及哪些工作空间**。
 - **回边重跑一律复用原会话**：任何节点因回边被重跑（修订、完善约束、复盘轮）时，**复用该节点原来的
-  subagent / 子会话**（`send_message`，或往同一个 subsession 追加任务），把本轮反馈发给它；只有原会话
-  确实不可续时才新建，并在新提示词里带上它自己的产物与本轮反馈。**不要每轮新开 subagent/子会话。**
+  subagent / 委托**（子代理用 `send_message`，委托用 `guild_append` 追加到同一 commission），把本轮
+  反馈发给它；只有原会话确实不可续时才新建，并在新提示词里带上它自己的产物与本轮反馈。
+  **不要每轮新开 subagent/委托。**
 - **同一条消息里把所有 lane 同时发起**（并行，**含写测试赛道**），不要排队；汇合点必须等**所有** lane 结束。
 - lane 子代理没有 cwd：提示词里写死 worktree **绝对路径**，bash 一律 `cd <worktree> && …`。
-- 子代理权限继承主会话且创建后不能加宽：发起前把主会话设到所需档位（能写对应 worktree）；
-  不要给 lane/commit 开 auto-review（不稳定，失败即终局）。
-- 非 lane 节点的结论都由**用户**下；关口在哪个会话问由阶段说明指定（默认主会话，子会话阶段可指派给该子会话）。
+- 子代理权限继承主会话且创建后不能加宽：发起前把主会话设到所需档位（能写对应 worktree）；委托的
+  权限在 `guild_publish_commission` 时用 `sandboxPermission` 显式指定（design 需 `workspace-write`；
+  CR 默认 `read-only` 起步，需要时在委托会话内请求放权）。不要给 lane/commit 开 auto-review
+  （不稳定，失败即终局）。
+- 非 lane 节点的结论都由**用户**下；关口在哪个会话问由阶段说明指定（默认主会话，委托阶段可指派给该委托会话）。
 - 回边护栏：同阶段重复 ≤ `maxStageRepeats`，评审回边（指向并行组）≤ `maxReviewRounds`，**超限停下问用户**。
 
 ## 4. Lane 隔离（worktree，硬约束）
@@ -200,8 +209,8 @@ CR 在子会话内评审全部赛道，并在**同一个子会话里**把评审�
    测试本身先由同一个测试 subagent 修好（见下条），不要把有缺陷的测试塞给赛道。
 8. **复评只看本轮新增 diff**（`git -C <wt> diff <上一轮 HEAD>..HEAD`），未点名 lane 验证"没变"后沿用上轮结论。
    **测试本身有错**（基线断言不成立）→ 发回 `write-tests` 的**同一个 subagent** 修，不新建、不各赛道各自改测试。
-9. **通过判定 + 用户意见：同一节点、同一个 CR 子会话**：CR 评审与用户对评审的意见**在同一个 CR 子会话里完成**——
-   子会话把验收清单、「验收项×赛道」矩阵、基线审计、共有模式、问题清单发给用户，用 `ask_user_question`
+9. **通过判定 + 用户意见：同一节点、同一个 CR 委托**：CR 评审与用户对评审的意见**在同一个 CR 委托会话里完成**——
+   委托会话把验收清单、「验收项×赛道」矩阵、基线审计、共有模式、问题清单发给用户，用 `ask_user_question`
    一并收用户的**人工意见与裁决**；裁决直接对应出边：**完善约束**（回上游澄清/设计）、**按反馈修订**（回赛段）、
    **提交**。主会话只按结论路由，**不重复提问、不替用户拍板**。
    判定标准：验收清单逐条满足且有证据 + 无未决基线问题 + 无阻塞问题 = 通过（测试全绿不算通过）；
@@ -209,9 +218,9 @@ CR 在子会话内评审全部赛道，并在**同一个子会话里**把评审�
    **打平时改动少者胜**（比相对基线的 `git diff --stat` 净改动行数）。
 10. **轮次上限**：`maxReviewRounds` 轮后仍不通过 → 停下问用户（重跑/换模型/放宽验收/接受）。
 11. 只有一条 lane 成功：按单 lane 评审，明确写"共同问题无法判定"，失败 lane 原样报告。
-12. **复用会话**：后续每一轮 CR 都回到**同一个 CR 子会话**追加，不新开；发回赛道修订也复用原 lane 子代理。
+12. **复用会话**：后续每一轮 CR 都回到**同一个 CR 委托**追加（`guild_append`），不新开；发回赛道修订也复用原 lane 子代理。
 
-**CR 报告结构**（即该子会话向用户提问时的材料，前四项必给）：验收清单 + 「验收项×赛道」矩阵（满足/不满足+证据）；
+**CR 报告结构**（即该委托会话向用户提问时的材料，前四项必给）：验收清单 + 「验收项×赛道」矩阵（满足/不满足+证据）；
 基线审计表；共有模式清单；自述核对表；每 lane 评分与问题清单（逐条全文、阻塞/非阻塞）；共同/基线问题每条追
 "哪条约束没说清、建议补到哪个文件"；本轮是否通过、胜者、已接受清单（含理由）、用户人工意见（与自动问题分开）、
 未验证清单。说"无共同问题"时，共有模式清单必须为空或每条都有处置。
@@ -228,8 +237,8 @@ CR 在子会话内评审全部赛道，并在**同一个子会话里**把评审�
 - 项目没有 `docs/racing-code.md` 就**不启用**——不发明阶段、不套别的项目流程。
 - 流程与模型的唯一来源是项目文件与用户选择；不硬编码阶段名/模型名。
 - 非 lane 节点结论一律由用户下；选项之外必须收自由文本；不得替用户拍板。
-- **CR 评审与用户意见在同一个 CR 子会话里完成**，不拆成主会话的多个关口节点。
-- **任何回边重跑都复用原 subagent / 子会话**，不每轮新开。
+- **CR 评审与用户意见在同一个 CR 委托会话里完成**（`guild_publish_commission` 发布），不拆成主会话的多个关口节点。
+- **任何回边重跑都复用原 subagent / 委托**，不每轮新开（子代理用 `send_message`，委托用 `guild_append`）。
 - **测试由独立的测试赛道（单独 subagent）写**，与实现赛道并行、互不参考；设计阶段只定接口契约，实现赛道不写测试。
 - **CR 未通过时把上一轮测试带进下一轮**：被点名的修订赛道拿到「反馈 + 上一轮测试」直接跑绿；测试本身有缺陷先由测试 subagent 修好再递。
 - **用户 review 的文件清单必须使用可点击文件引用，不得放进代码块**；不要把可点击引用埋在 Markdown 块里。
