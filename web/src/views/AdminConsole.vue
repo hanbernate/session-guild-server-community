@@ -2,12 +2,11 @@
 import { onMounted, reactive, ref } from 'vue'
 import {
   adminApi,
-  nodeListBom,
-  workspaceDetailBom,
   type AdminApi,
   type NodeFlags,
   type NodeView
 } from '../api/client'
+import { mergedNodeBom } from '../domain/bom'
 import NodeCard from '../components/NodeCard.vue'
 
 const props = defineProps<{ api?: AdminApi }>()
@@ -28,7 +27,8 @@ const rotateForm = reactive({ nodeId: '', publicKey: '' })
 
 onMounted(async () => {
   try {
-    nodes.value = await api.queryNodes(nodeListBom())
+    // 各组件声明的字段在 domain/bom.ts 合并为一次查询。
+    nodes.value = await api.queryNodes(mergedNodeBom())
     loggedIn.value = true
   } catch {
     enterLoginView()
@@ -59,7 +59,7 @@ function handleFailure(prefix: string, failure: unknown): void {
 
 async function refreshNodes(): Promise<void> {
   try {
-    nodes.value = await api.queryNodes(nodeListBom())
+    nodes.value = await api.queryNodes(mergedNodeBom())
     clearMessage()
   } catch (failure) {
     handleFailure('加载节点失败', failure)
@@ -107,17 +107,12 @@ async function toggleFlag(payload: { nodeId: string; field: keyof NodeFlags; val
   }
 }
 
-async function showWorkspaces(payload: { nodeId: string; name: string }): Promise<void> {
-  try {
-    // 工作区详情组件自行组装较窄的 BOM 查询。
-    const result = await api.queryNodes(workspaceDetailBom())
-    workspaceNode.value = result.find(node => node.id === payload.nodeId) ?? { id: payload.nodeId, workspaces: [] }
-    workspaceTitle.value = payload.name
-    workspaceVisible.value = true
-    clearMessage()
-  } catch (failure) {
-    handleFailure('加载工作区失败', failure)
-  }
+function showWorkspaces(payload: { nodeId: string; name: string }): void {
+  // 工作区字段已包含在合并后的单次查询中，这里只从当前结果中展示。
+  workspaceNode.value = nodes.value.find(node => node.id === payload.nodeId)
+    ?? { id: payload.nodeId, workspaces: [] }
+  workspaceTitle.value = payload.name
+  workspaceVisible.value = true
 }
 
 async function registerSubmit(): Promise<void> {

@@ -1,6 +1,5 @@
 export const CSRF_HEADER = 'X-Guild-Web-Request'
 export const CSRF_VALUE = '1'
-export const DATE_PATTERN = "yyyy-MM-dd'T'HH:mm:ss.SSSXXX"
 
 export type Bom = Record<string, unknown>
 
@@ -38,7 +37,7 @@ interface Envelope<T> {
   data?: T
 }
 
-/** 页面依赖的接口集合；组件测试可注入 fake 实现。 */
+/** 管理界面依赖的接口集合。 */
 export interface AdminApi {
   login(password: string): Promise<void>
   logout(): Promise<void>
@@ -55,47 +54,6 @@ export const adminApi: AdminApi = {
   registerNode,
   rotatePublicKey,
   updateNode
-}
-
-/** 节点列表组件的 BOM：注册表元数据 + 嵌套工作区。服务端没有默认 BOM。 */
-export function nodeListBom(): Bom {
-  return {
-    nodes: {
-      id: '',
-      name: '',
-      description: '',
-      groups: '',
-      enabled: '',
-      origin: '',
-      worker: '',
-      available: '',
-      reported: '',
-      publicKeyFingerprint: '',
-      profileUpdatedAt: DATE_PATTERN,
-      workspaces: {
-        id: '',
-        title: '',
-        description: '',
-        descriptionUpdatedAt: DATE_PATTERN
-      }
-    }
-  }
-}
-
-/** 工作区详情组件自行组装的较窄 BOM。 */
-export function workspaceDetailBom(): Bom {
-  return {
-    nodes: {
-      id: '',
-      name: '',
-      workspaces: {
-        id: '',
-        title: '',
-        description: '',
-        descriptionUpdatedAt: DATE_PATTERN
-      }
-    }
-  }
 }
 
 export function login(password: string): Promise<void> {

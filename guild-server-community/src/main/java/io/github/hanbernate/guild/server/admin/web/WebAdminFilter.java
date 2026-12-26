@@ -18,9 +18,10 @@ import java.net.URI;
  * Browser boundary of the community admin console.
  *
  * <p>Rejects every request when the admin token is empty, enforces the
- * {@code X-Guild-Web-Request: 1} CSRF header and same-origin Origin/Referer,
- * and validates the HttpOnly session cookie on every endpoint except
- * {@code /api/web/login}.</p>
+ * {@code X-Guild-Web-Request: 1} CSRF header and same-origin Origin/Referer on
+ * every endpoint except {@code /api/web/login}, and validates the HttpOnly
+ * session cookie on all authenticated endpoints. Logout is idempotent: with a
+ * valid CSRF header it succeeds even when no session exists.</p>
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 50)
@@ -61,18 +62,20 @@ public class WebAdminFilter implements WebFilter {
         if (path.equals(API_PREFIX + "/login")) {
             return chain.filter(exchange);
         }
-        String cookie = cookie(exchange, WebAdminHeaders.SESSION_COOKIE);
-        if (!sessions.valid(cookie)) {
-            return fail(exchange, GuildErrorCode.UNAUTHORIZED,
-                    "admin session is missing or expired");
-        }
         String csrf = exchange.getRequest().getHeaders().getFirst(WebAdminHeaders.CSRF_HEADER);
         if (!WebAdminHeaders.CSRF_VALUE.equals(csrf)) {
             return fail(exchange, GuildErrorCode.FORBIDDEN,
                     "X-Guild-Web-Request: " + WebAdminHeaders.CSRF_VALUE + " header is required");
         }
+        String cookie = cookie(exchange, WebAdminHeaders.SESSION_COOKIE);
         if (path.equals(API_PREFIX + "/logout")) {
+            // Logout is idempotent: clearing a missing or expired session still succeeds.
             sessions.invalidate(cookie);
+            return chain.filter(exchange);
+        }
+        if (!sessions.valid(cookie)) {
+            return fail(exchange, GuildErrorCode.UNAUTHORIZED,
+                    "admin session is missing or expired");
         }
         return chain.filter(exchange);
     }

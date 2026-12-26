@@ -189,3 +189,19 @@ adapter/out/persistence/
 
 这些端点在共享 HTTP 接口里已注册，但实现返回 `server` + “not implemented in the query slice”，
 避免占位行为被误认为可用。
+
+## 10. 节点发现与上报的行为口径（已落地）
+
+- `POST /availableNodes` 的两个独立读（`JdbcNodeRepository`、`JdbcWorkspaceRepository`）共用
+  `enabled = true && role_worker = true && link_state in ('UNKNOWN', 'ONLINE')` 可见谓词；
+  `OFFLINE`/`DISABLED` 节点被摘除。`group` 过滤与工作区嵌套在 `DefaultNodeDiscoveryService` 纯逻辑里完成。
+- 上游 BOM 空子树短路：`nodes` 为空对象时不发节点 SQL；未选中 `nodes.workspaces` 时不发工作区 SQL。
+  列裁剪直接以 `NodeRow`/`WorkspaceRow` 的物理 `@Column` 为准，派生字段 `available` / `reported`
+  不生成 SQL 表达式，由 `NodeAvailability` 统一口径：`available = enabled && worker`，
+  `reported = profile_updated_at != null`。
+- `POST /node` 只更新已入库节点，未注册节点返回 404 `not-found`；签名 principal 决定目标节点，
+  profile 与工作区快照在同一 JDBC 事务内全量替换，成功后 `NodeRegistry.reload()`。
+- 认证注册表 `DbNodeRegistry` 仅由 `guild_node` 驱动，不合并 `guild.nodes[]` 静态配置；
+  查找未命中时重载一次，以便直接入库的节点行也能参与验签。
+- 社区 admin 控制台：`/admin/` 页面懒加载（`-PskipWeb` 的 jar 可正常启动）；空 admin-token 时
+  `/api/web/*` 返回 404；logout 在带 `X-Guild-Web-Request: 1` 时幂等；注册节点成功返回 201。

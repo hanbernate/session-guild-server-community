@@ -9,10 +9,10 @@ import lombok.Setter;
 import java.sql.Timestamp;
 
 /**
- * Flat row of a {@code guild_workspace} discovery read.
+ * Physical columns of a {@code guild_workspace} row.
  *
  * <p>{@code id} is the workspace id inside its node (the {@code remote_id}
- * column); {@code nodeId} is selected only for nesting under the parent node.</p>
+ * column); {@code node_id} is selected only for nesting under the parent node.</p>
  */
 @Table(name = "guild_workspace")
 @Getter
@@ -20,7 +20,7 @@ import java.sql.Timestamp;
 public class WorkspaceRow {
 
     @BomMapping("id")
-    @Column(name = "id")
+    @Column(name = "remote_id")
     private String id;
 
     @BomMapping("title")

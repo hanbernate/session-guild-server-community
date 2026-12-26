@@ -9,11 +9,12 @@ import lombok.Setter;
 import java.sql.Timestamp;
 
 /**
- * Flat row of a {@code guild_node} discovery or admin read.
+ * Physical columns of a {@code guild_node} row.
  *
- * <p>{@code @BomMapping} names the read key; {@code @Column} names the projected
- * result label. Derived values ({@code available}, {@code reported}) are produced
- * as SELECT expressions by {@code NodeBomDao}.</p>
+ * <p>{@code @BomMapping} names the read key; {@code @Column} is the physical
+ * column name, so the SELECT list and {@code CamelRowMapper} share one source
+ * of truth. Computed fields ({@code available}, {@code reported}) and group
+ * memberships are derived outside SQL.</p>
  */
 @Table(name = "guild_node")
 @Getter
@@ -25,7 +26,7 @@ public class NodeRow {
     private String id;
 
     @BomMapping("name")
-    @Column(name = "name")
+    @Column(name = "display_name")
     private String name;
 
     @BomMapping("description")
@@ -37,31 +38,26 @@ public class NodeRow {
     private Boolean enabled;
 
     @BomMapping("origin")
-    @Column(name = "origin")
+    @Column(name = "role_origin")
     private Boolean origin;
 
     @BomMapping("worker")
-    @Column(name = "worker")
+    @Column(name = "role_worker")
     private Boolean worker;
 
-    @BomMapping("available")
-    @Column(name = "available")
-    private Boolean available;
-
-    @BomMapping("reported")
-    @Column(name = "reported")
-    private Boolean reported;
-
-    @Column(name = "public_key")
-    private String publicKey;
+    @Column(name = "link_state")
+    private String linkState;
 
     @BomMapping("publicKeyFingerprint")
-    @Column(name = "public_key_fingerprint")
+    @Column(name = "key_fingerprint")
     private String publicKeyFingerprint;
 
     @BomMapping("profileUpdatedAt")
     @Column(name = "profile_updated_at")
     private Timestamp profileUpdatedAt;
+
+    @Column(name = "public_key")
+    private String publicKey;
 
     public NodeRow() {
     }

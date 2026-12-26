@@ -98,8 +98,8 @@ public class DefaultNodeRegistryService implements NodeRegistryService {
         view.setEnabled(record.enabled());
         view.setOrigin(record.origin());
         view.setWorker(record.worker());
-        view.setAvailable(record.enabled() && record.worker());
-        view.setReported(record.profileUpdatedAt() != null);
+        view.setAvailable(NodeAvailability.available(record.enabled(), record.worker()));
+        view.setReported(NodeAvailability.reported(record.profileUpdatedAt()));
         view.setPublicKeyFingerprint(record.fingerprint());
         view.setProfileUpdatedAt(record.profileUpdatedAt() == null
                 ? null : record.profileUpdatedAt().toString());

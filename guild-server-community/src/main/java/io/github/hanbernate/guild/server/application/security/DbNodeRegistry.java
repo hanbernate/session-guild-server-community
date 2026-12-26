@@ -1,8 +1,6 @@
 package io.github.hanbernate.guild.server.application.security;
 
-import io.github.hanbernate.guild.api.auth.GuildSignatures;
 import io.github.hanbernate.guild.server.application.service.NodeRegistryService;
-import io.github.hanbernate.guild.server.config.NodeDirectory;
 import io.github.hanbernate.guild.server.domain.model.NodeRecord;
 import io.github.hanbernate.guild.server.domain.port.out.NodeRepository;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -16,35 +14,29 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Immutable-snapshot auth registry backed by {@code guild_node}.
+ * Database-only auth registry backed by {@code guild_node}.
  *
- * <p>Configured static nodes are kept as a fallback so an existing configuration
- * keeps working; database rows take precedence for the same node id. Writes in
- * the node/admin registry orchestrators call {@link #reload()} after commit so
- * signature verification sees the new key, flags or registration immediately.</p>
+ * <p>There is no static configuration fallback. Writes in the node/admin
+ * orchestrators call {@link #reload()} after commit; a cache miss on lookup also
+ * reloads once so rows inserted directly into the database (for example by a
+ * test fixture) become visible without a restart.</p>
  */
 @Component
 public final class DbNodeRegistry implements NodeRegistry {
 
     private final NodeRepository nodeRepository;
     private final NodeRegistryService registryService;
-    private final NodeDirectory directory;
     private volatile Map<String, NodeIdentity> snapshot = Map.of();
 
-    public DbNodeRegistry(
-            NodeRepository nodeRepository,
-            NodeRegistryService registryService,
-            NodeDirectory directory
-    ) {
+    public DbNodeRegistry(NodeRepository nodeRepository, NodeRegistryService registryService) {
         this.nodeRepository = nodeRepository;
         this.registryService = registryService;
-        this.directory = directory;
         try {
             loadSnapshot();
         } catch (DataAccessException failure) {
             // The SQL initializer may not have run yet while beans are wired;
             // ApplicationReadyEvent reloads once the schema is ready.
-            snapshot = Map.copyOf(configIdentities());
+            snapshot = Map.of();
         }
     }
 
@@ -55,7 +47,12 @@ public final class DbNodeRegistry implements NodeRegistry {
 
     @Override
     public Optional<NodeIdentity> find(String nodeId) {
-        return Optional.ofNullable(snapshot.get(nodeId));
+        NodeIdentity identity = snapshot.get(nodeId);
+        if (identity == null) {
+            reload();
+            identity = snapshot.get(nodeId);
+        }
+        return Optional.ofNullable(identity);
     }
 
     @Override
@@ -63,13 +60,19 @@ public final class DbNodeRegistry implements NodeRegistry {
         if (fingerprint == null) {
             return Optional.empty();
         }
-        return snapshot.values().stream()
-                .filter(identity -> fingerprint.equals(identity.fingerprint()))
-                .findFirst();
+        Optional<NodeIdentity> found = findByFingerprintIn(snapshot, fingerprint);
+        if (found.isEmpty()) {
+            reload();
+            return findByFingerprintIn(snapshot, fingerprint);
+        }
+        return found;
     }
 
     @Override
     public List<NodeIdentity> all() {
+        if (snapshot.isEmpty()) {
+            reload();
+        }
         return List.copyOf(snapshot.values());
     }
 
@@ -79,30 +82,18 @@ public final class DbNodeRegistry implements NodeRegistry {
     }
 
     private void loadSnapshot() {
-        Map<String, NodeIdentity> merged = new LinkedHashMap<>();
-        merged.putAll(configIdentities());
-        // Workspace snapshots are validated on write; auth identity needs only node rows.
+        Map<String, NodeIdentity> loaded = new LinkedHashMap<>();
         for (NodeRecord record : nodeRepository.findAll()) {
             NodeIdentity identity = registryService.toIdentity(record);
-            merged.put(identity.id(), identity);
+            loaded.put(identity.id(), identity);
         }
-        snapshot = Map.copyOf(merged);
+        snapshot = Map.copyOf(loaded);
     }
 
-    private Map<String, NodeIdentity> configIdentities() {
-        Map<String, NodeIdentity> identities = new LinkedHashMap<>();
-        directory.all().forEach((id, config) -> identities.put(id, new NodeIdentity(
-                config.id(),
-                config.name(),
-                config.description(),
-                config.publicKey(),
-                config.fingerprint(),
-                GuildSignatures.authSource(config.publicKey()),
-                config.origin(),
-                config.worker(),
-                config.enabled(),
-                List.of(),
-                null)));
-        return identities;
+    private static Optional<NodeIdentity> findByFingerprintIn(
+            Map<String, NodeIdentity> identities, String fingerprint) {
+        return identities.values().stream()
+                .filter(identity -> fingerprint.equals(identity.fingerprint()))
+                .findFirst();
     }
 }

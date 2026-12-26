@@ -1,7 +1,5 @@
 package io.github.hanbernate.guild.server.admin.web;
 
-import io.github.hanbernate.guild.api.error.GuildErrorCode;
-import io.github.hanbernate.guild.api.error.GuildException;
 import io.github.hanbernate.guild.api.web.response.HttpResponse;
 import io.github.hanbernate.guild.server.adapter.in.web.BaseGuildController;
 import io.github.hanbernate.guild.server.admin.application.NodeAdminOrchestrator;
@@ -69,9 +67,6 @@ public class AdminWebController extends BaseGuildController implements AdminWebA
 
     @Override
     public Mono<HttpResponse<AdminNodeList>> queryNodes(@Valid WebNodeQueryRequest request) {
-        if (request == null || request.bom() == null) {
-            throw new GuildException(GuildErrorCode.REQUEST, "bom is required");
-        }
         return orchestrator.queryNodes(Mono.just(request.bom()))
                 .flatMap(result -> mapNodes(request.bom(), result))
                 .map(data -> HttpResponse.of(new AdminNodeList(data.getNodes())))
@@ -84,7 +79,8 @@ public class AdminWebController extends BaseGuildController implements AdminWebA
         RegisterNodeCommand command = request == null
                 ? null : new RegisterNodeCommand(request.nodeId(), request.publicKey());
         return orchestrator.registerNode(Mono.justOrEmpty(command))
-                .map(view -> ResponseEntity.ok(HttpResponse.of(view)));
+                .map(view -> ResponseEntity.status(HttpStatus.CREATED).body(HttpResponse.of(view)))
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     @Override
@@ -93,7 +89,8 @@ public class AdminWebController extends BaseGuildController implements AdminWebA
         RotateNodePublicKeyCommand command = request == null
                 ? null : new RotateNodePublicKeyCommand(nodeId, request.publicKey());
         return orchestrator.rotatePublicKey(Mono.justOrEmpty(command))
-                .map(HttpResponse::of);
+                .map(HttpResponse::of)
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     @Override
@@ -103,7 +100,8 @@ public class AdminWebController extends BaseGuildController implements AdminWebA
                 ? null : new UpdateNodeCommand(nodeId, request.enabled(), request.origin(),
                         request.worker());
         return orchestrator.updateNode(Mono.justOrEmpty(command))
-                .map(HttpResponse::of);
+                .map(HttpResponse::of)
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     private Mono<AvailableNodesResult> mapNodes(Bom selection, AvailableNodesResult result) {

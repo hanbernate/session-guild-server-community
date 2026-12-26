@@ -11,6 +11,7 @@ import io.github.hanbernate.guild.server.domain.model.NodeQueryFilter;
 import io.github.hanbernate.guild.server.domain.model.NodeRecord;
 import io.github.hanbernate.guild.server.domain.port.out.NodeRepository;
 import io.github.hanbernate.jsonbom.api.Bom;
+import io.github.hanbernate.jsonbom.api.BomOrValue;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -21,28 +22,30 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * JDBC implementation of the {@code guild_node} port.
  *
- * <p>Discovery reads are reactive and column-pruned by the upstream BOM; writes
- * are blocking so the orchestrator can hold node and workspace writes in one
- * JDBC transaction.</p>
+ * <p>Discovery reads are reactive and column-pruned by the upstream BOM against
+ * the physical columns declared on {@link NodeRow}; writes are blocking so the
+ * orchestrator can hold node and workspace writes in one JDBC transaction.</p>
  */
 @Repository
-public class JdbcNodeRepository extends NodeBomDao implements NodeRepository {
+public class JdbcNodeRepository extends AbstractBomDao<NodeRow> implements NodeRepository {
 
-    private static final String RECORD_COLUMNS =
-            "n.id, n.display_name as name, n.description, n.public_key as public_key, "
-                    + "n.key_fingerprint as public_key_fingerprint, n.enabled, "
-                    + "n.role_origin as origin, n.role_worker as worker, "
-                    + "n.profile_updated_at as profile_updated_at";
+    private static final String AVAILABLE_WHERE =
+            "n.enabled = true and n.role_worker = true "
+                    + "and n.link_state in ('UNKNOWN', 'ONLINE')";
 
     private final NamedParameterJdbcTemplate jdbc;
 
     public JdbcNodeRepository(NamedParameterJdbcTemplate jdbc) {
+        super(NodeRow.class);
         this.jdbc = jdbc;
     }
 
@@ -58,9 +61,8 @@ public class JdbcNodeRepository extends NodeBomDao implements NodeRepository {
     @Override
     public List<NodeRecord> findAll() {
         List<NodeRow> rows = jdbc.query(
-                "select " + RECORD_COLUMNS + " from " + nodeFromSql() + " order by n.id",
-                rowMapper());
-        Map<String, List<String>> groups = loadGroups(rows.stream().map(NodeRow::getId).toList());
+                "select " + selectList(null) + " from guild_node n order by n.id", rowMapper());
+        Map<String, List<String>> groups = loadGroups(null);
         return rows.stream().map(row -> toRecord(row, groups)).toList();
     }
 
@@ -92,10 +94,7 @@ public class JdbcNodeRepository extends NodeBomDao implements NodeRepository {
                 "update guild_node set display_name = ?, description = ?, "
                         + "profile_updated_at = ?, updated_at = ? where id = ?",
                 name, description, Timestamp.from(now), Timestamp.from(now), nodeId);
-        if (updated == 0) {
-            throw new GuildException(GuildErrorCode.NOT_FOUND,
-                    "node " + nodeId + " is not registered");
-        }
+        requireUpdated(updated, nodeId);
         return findRecord(nodeId);
     }
 
@@ -107,10 +106,7 @@ public class JdbcNodeRepository extends NodeBomDao implements NodeRepository {
                             + "where id = ?",
                     rotation.publicKey(), rotation.fingerprint(), Timestamp.from(now),
                     rotation.nodeId());
-            if (updated == 0) {
-                throw new GuildException(GuildErrorCode.NOT_FOUND,
-                        "node " + rotation.nodeId() + " is not registered");
-            }
+            requireUpdated(updated, rotation.nodeId());
         } catch (DuplicateKeyException failure) {
             throw new GuildException(GuildErrorCode.CONFLICT,
                     "public key is already registered to another node", failure);
@@ -140,20 +136,20 @@ public class JdbcNodeRepository extends NodeBomDao implements NodeRepository {
         int updated = jdbc.update(
                 "update guild_node set " + String.join(", ", assignments)
                         + " where id = :nodeId", parameters);
-        if (updated == 0) {
-            throw new GuildException(GuildErrorCode.NOT_FOUND,
-                    "node " + update.nodeId() + " is not registered");
-        }
+        requireUpdated(updated, update.nodeId());
         return findRecord(update.nodeId());
     }
 
     private List<NodeProjection> readAvailable(NodeQueryFilter filter, Bom selection) {
         Bom nodesBom = nodesBom(selection);
+        // Empty BOM selects nothing: short-circuit before any SQL.
+        if (nodesBom != null && nodesBom.isEmpty()) {
+            return List.of();
+        }
         MapSqlParameterSource parameters = new MapSqlParameterSource();
         StringBuilder sql = new StringBuilder("select ")
-                .append(selectList(nodesBom))
-                .append(" from ").append(nodeFromSql())
-                .append(" where ").append(availableNodeWhereSql());
+                .append(nodeSelectList(nodesBom))
+                .append(" from guild_node n where ").append(AVAILABLE_WHERE);
         if (filter != null && filter.nodeId() != null) {
             sql.append(" and n.id = :nodeId");
             parameters.addValue("nodeId", filter.nodeId());
@@ -175,15 +171,30 @@ public class JdbcNodeRepository extends NodeBomDao implements NodeRepository {
                 .toList();
     }
 
+    private String nodeSelectList(Bom nodesBom) {
+        Set<String> columns = new LinkedHashSet<>();
+        if (nodesBom == null) {
+            columns.addAll(bomKeys());
+        } else {
+            for (String key : nodesBom.keySet()) {
+                String column = columnFor(key);
+                if (column != null) {
+                    columns.add(column);
+                }
+            }
+        }
+        columns.add("id");
+        return columns.stream().map(column -> "n." + column).collect(Collectors.joining(", "));
+    }
+
     private NodeRecord findRecord(String nodeId) {
         NodeRow row = jdbc.query(
-                "select " + RECORD_COLUMNS + " from " + nodeFromSql() + " where n.id = :nodeId",
+                "select " + selectList(null) + " from guild_node n where n.id = :nodeId",
                 new MapSqlParameterSource("nodeId", nodeId),
                 rowMapper()).stream().findFirst().orElseThrow(() ->
                 new GuildException(GuildErrorCode.NOT_FOUND,
                         "node " + nodeId + " is not registered"));
-        Map<String, List<String>> groups = loadGroups(List.of(nodeId));
-        return toRecord(row, groups);
+        return toRecord(row, loadGroups(List.of(nodeId)));
     }
 
     private Map<String, List<String>> loadGroups(List<String> nodeIds) {
@@ -197,13 +208,27 @@ public class JdbcNodeRepository extends NodeBomDao implements NodeRepository {
             sql += " where node_id in (:nodeIds)";
             parameters.addValue("nodeIds", nodeIds);
         }
-        sql += " order by node_id, group_id";
-        jdbc.query(sql, parameters, resultSet -> {
+        jdbc.query(sql + " order by node_id, group_id", parameters, resultSet -> {
             groups.computeIfAbsent(resultSet.getString("node_id"),
                             ignored -> new ArrayList<>())
                     .add(resultSet.getString("group_id"));
         });
         return groups;
+    }
+
+    private static Bom nodesBom(Bom root) {
+        if (root == null) {
+            return null;
+        }
+        BomOrValue nodes = root.get("nodes");
+        return nodes == null ? null : nodes.bom();
+    }
+
+    private static void requireUpdated(int updated, String nodeId) {
+        if (updated == 0) {
+            throw new GuildException(GuildErrorCode.NOT_FOUND,
+                    "node " + nodeId + " is not registered");
+        }
     }
 
     private static NodeRecord toRecord(NodeRow row, Map<String, List<String>> groups) {
