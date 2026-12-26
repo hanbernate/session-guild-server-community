@@ -17,11 +17,12 @@ import java.util.List;
  *
  * <p>Repository ports are reactive boundaries: every parameter and every
  * result is a {@code Mono}, for reads and writes alike. Implementations wrap
- * the blocking JDBC work inside the returned {@code Mono} so the orchestrator
- * only composes signals; the blocking work runs on the subscribing thread,
- * which the HTTP entry offload ({@code Schedulers.boundedElastic}) guarantees.
- * The orchestrator keeps node and workspace writes inside one JDBC transaction;
- * it subscribes the write {@code Mono}s within that transaction boundary.</p>
+ * the blocking JDBC work inside the returned {@code Mono} without hopping
+ * schedulers, so the work runs on the subscribing thread.</p>
+ *
+ * <p>Writes are idempotent overwrite-style updates and no transaction spans
+ * them: each write converges to its target state on its own, and a failed
+ * write is recovered by retrying with the same input.</p>
  */
 public interface NodeRepository {
 
