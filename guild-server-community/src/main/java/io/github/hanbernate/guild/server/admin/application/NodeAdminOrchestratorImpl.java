@@ -4,6 +4,7 @@ import io.github.hanbernate.guild.server.application.orchestrator.AvailableNodes
 import io.github.hanbernate.guild.server.application.orchestrator.NodeView;
 import io.github.hanbernate.guild.server.application.orchestrator.RegisterNodeCommand;
 import io.github.hanbernate.guild.server.application.orchestrator.RotateNodePublicKeyCommand;
+import io.github.hanbernate.guild.server.application.orchestrator.TransactionBoundary;
 import io.github.hanbernate.guild.server.application.orchestrator.UpdateNodeCommand;
 import io.github.hanbernate.guild.server.application.security.NodeRegistry;
 import io.github.hanbernate.guild.server.application.service.NodeRegistryService;
@@ -17,7 +18,6 @@ import io.github.hanbernate.guild.server.domain.port.out.WorkspaceRepository;
 import io.github.hanbernate.jsonbom.api.Bom;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 
 import java.time.Clock;
@@ -28,9 +28,10 @@ import java.util.Map;
 /**
  * Community admin node registry implementation.
  *
- * <p>All writes run in a JDBC transaction and reload the auth registry after
- * commit. Queries reuse the node/workspace ports and the shared
- * {@link NodeView} shape; BOM field selection happens in the admin controller.</p>
+ * <p>All write ports are reactive; their Monos are subscribed inside one JDBC
+ * transaction and the auth registry is reloaded after commit. Queries reuse the
+ * node/workspace ports and the shared {@link NodeView} shape; BOM field
+ * selection happens in the admin controller.</p>
  */
 @Component
 public class NodeAdminOrchestratorImpl implements NodeAdminOrchestrator {
@@ -39,7 +40,7 @@ public class NodeAdminOrchestratorImpl implements NodeAdminOrchestrator {
     private final WorkspaceRepository workspaceRepository;
     private final NodeRegistryService registryService;
     private final NodeRegistry registry;
-    private final PlatformTransactionManager transactionManager;
+    private final TransactionBoundary transaction;
     private final Clock clock;
 
     public NodeAdminOrchestratorImpl(
@@ -54,56 +55,48 @@ public class NodeAdminOrchestratorImpl implements NodeAdminOrchestrator {
         this.workspaceRepository = workspaceRepository;
         this.registryService = registryService;
         this.registry = registry;
-        this.transactionManager = transactionManager;
+        this.transaction = new TransactionBoundary(transactionManager);
         this.clock = clock;
     }
 
     @Override
     public Mono<AvailableNodesResult> queryNodes(Mono<Bom> selection) {
         Mono<Bom> request = selection.cache();
-        return Mono.fromSupplier(nodeRepository::findAll)
-                .flatMap(records -> workspaceRepository.findByNodeIds(nodeIdsOf(records), request)
+        return nodeRepository.findAll()
+                .flatMap(records -> workspaceRepository.findByNodeIds(
+                                Mono.just(nodeIdsOf(records)), request)
                         .map(workspaces -> toResult(records, workspaces)))
                 .cache();
     }
 
     @Override
     public Mono<NodeView> registerNode(Mono<RegisterNodeCommand> command) {
-        return command.map(value -> {
-            NewNode validated = registryService.validateRegistration(value, registry);
-            Instant now = clock.instant();
-            NodeRecord record = transaction().execute(status -> nodeRepository.insert(validated, now));
-            registry.reload();
-            return registryService.toNodeView(record, List.of());
-        }).cache();
+        return command.map(value -> registryService.validateRegistration(value, registry))
+                .flatMap(validated -> transaction.run(
+                        nodeRepository.insert(Mono.just(validated), Mono.just(clock.instant()))
+                                .map(record -> registryService.toNodeView(record, List.of()))))
+                .doOnNext(ignored -> registry.reload())
+                .cache();
     }
 
     @Override
     public Mono<NodeView> rotatePublicKey(Mono<RotateNodePublicKeyCommand> command) {
-        return command.map(value -> {
-            NodeKeyRotation rotation = registryService.validateKeyRotation(value, registry);
-            Instant now = clock.instant();
-            NodeRecord record = transaction().execute(
-                    status -> nodeRepository.replacePublicKey(rotation, now));
-            registry.reload();
-            return registryService.toNodeView(record, List.of());
-        }).cache();
+        return command.map(value -> registryService.validateKeyRotation(value, registry))
+                .flatMap(rotation -> transaction.run(
+                        nodeRepository.replacePublicKey(Mono.just(rotation), Mono.just(clock.instant()))
+                                .map(record -> registryService.toNodeView(record, List.of()))))
+                .doOnNext(ignored -> registry.reload())
+                .cache();
     }
 
     @Override
     public Mono<NodeView> updateNode(Mono<UpdateNodeCommand> command) {
-        return command.map(value -> {
-            NodeFlagsUpdate update = registryService.validateUpdate(value);
-            Instant now = clock.instant();
-            NodeRecord record = transaction().execute(
-                    status -> nodeRepository.updateFlags(update, now));
-            registry.reload();
-            return registryService.toNodeView(record, List.of());
-        }).cache();
-    }
-
-    private TransactionTemplate transaction() {
-        return new TransactionTemplate(transactionManager);
+        return command.map(value -> registryService.validateUpdate(value))
+                .flatMap(update -> transaction.run(
+                        nodeRepository.updateFlags(Mono.just(update), Mono.just(clock.instant()))
+                                .map(record -> registryService.toNodeView(record, List.of()))))
+                .doOnNext(ignored -> registry.reload())
+                .cache();
     }
 
     private static List<String> nodeIdsOf(List<NodeRecord> records) {

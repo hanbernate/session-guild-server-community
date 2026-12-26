@@ -59,7 +59,12 @@ public class JdbcNodeRepository extends AbstractBomDao<NodeRow> implements NodeR
     }
 
     @Override
-    public List<NodeRecord> findAll() {
+    public Mono<List<NodeRecord>> findAll() {
+        return Mono.fromSupplier(this::readAll);
+    }
+
+    /** Blocking read shared with the database-backed auth registry in this package. */
+    List<NodeRecord> readAll() {
         List<NodeRow> rows = jdbc.query(
                 "select " + selectList(null) + " from guild_node n order by n.id", rowMapper());
         Map<String, List<String>> groups = loadGroups(null);
@@ -67,7 +72,11 @@ public class JdbcNodeRepository extends AbstractBomDao<NodeRow> implements NodeR
     }
 
     @Override
-    public NodeRecord insert(NewNode node, Instant now) {
+    public Mono<NodeRecord> insert(Mono<NewNode> node, Mono<Instant> now) {
+        return Mono.zip(node, now).map(values -> insertBlocking(values.getT1(), values.getT2()));
+    }
+
+    private NodeRecord insertBlocking(NewNode node, Instant now) {
         try {
             int updated = jdbc.getJdbcTemplate().update(
                     "insert into guild_node (id, display_name, description, public_key, "
@@ -89,7 +98,19 @@ public class JdbcNodeRepository extends AbstractBomDao<NodeRow> implements NodeR
     }
 
     @Override
-    public NodeRecord updateProfile(String nodeId, String name, String description, Instant now) {
+    public Mono<NodeRecord> updateProfile(
+            Mono<String> nodeId,
+            Mono<String> name,
+            Mono<String> description,
+            Mono<Instant> now
+    ) {
+        return Mono.zip(nodeId, name, description, now)
+                .map(values -> updateProfileBlocking(
+                        values.getT1(), values.getT2(), values.getT3(), values.getT4()));
+    }
+
+    private NodeRecord updateProfileBlocking(
+            String nodeId, String name, String description, Instant now) {
         int updated = jdbc.getJdbcTemplate().update(
                 "update guild_node set display_name = ?, description = ?, "
                         + "profile_updated_at = ?, updated_at = ? where id = ?",
@@ -99,7 +120,12 @@ public class JdbcNodeRepository extends AbstractBomDao<NodeRow> implements NodeR
     }
 
     @Override
-    public NodeRecord replacePublicKey(NodeKeyRotation rotation, Instant now) {
+    public Mono<NodeRecord> replacePublicKey(Mono<NodeKeyRotation> rotation, Mono<Instant> now) {
+        return Mono.zip(rotation, now)
+                .map(values -> replacePublicKeyBlocking(values.getT1(), values.getT2()));
+    }
+
+    private NodeRecord replacePublicKeyBlocking(NodeKeyRotation rotation, Instant now) {
         try {
             int updated = jdbc.getJdbcTemplate().update(
                     "update guild_node set public_key = ?, key_fingerprint = ?, updated_at = ? "
@@ -115,7 +141,12 @@ public class JdbcNodeRepository extends AbstractBomDao<NodeRow> implements NodeR
     }
 
     @Override
-    public NodeRecord updateFlags(NodeFlagsUpdate update, Instant now) {
+    public Mono<NodeRecord> updateFlags(Mono<NodeFlagsUpdate> update, Mono<Instant> now) {
+        return Mono.zip(update, now)
+                .map(values -> updateFlagsBlocking(values.getT1(), values.getT2()));
+    }
+
+    private NodeRecord updateFlagsBlocking(NodeFlagsUpdate update, Instant now) {
         List<String> assignments = new ArrayList<>();
         MapSqlParameterSource parameters = new MapSqlParameterSource()
                 .addValue("updatedAt", Timestamp.from(now))

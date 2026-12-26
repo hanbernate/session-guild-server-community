@@ -62,15 +62,29 @@ public class JdbcWorkspaceRepository extends AbstractBomDao<WorkspaceRow>
 
     @Override
     public Mono<Map<String, List<NodeWorkspace>>> findByNodeIds(
-            Collection<String> nodeIds,
+            Mono<Collection<String>> nodeIds,
             Mono<Bom> selection
     ) {
-        return Mono.zip(Mono.justOrEmpty(nodeIds), selection)
+        return Mono.zip(nodeIds, selection)
                 .map(values -> readByNodeIds(values.getT1(), values.getT2()));
     }
 
     @Override
-    public void replaceSnapshot(String nodeId, List<NodeWorkspace> workspaces, Instant now) {
+    public Mono<Void> replaceSnapshot(
+            Mono<String> nodeId,
+            Mono<List<NodeWorkspace>> workspaces,
+            Mono<Instant> now
+    ) {
+        return Mono.zip(nodeId, workspaces, now)
+                .map(values -> {
+                    replaceSnapshotBlocking(values.getT1(), values.getT2(), values.getT3());
+                    return values.getT1();
+                })
+                .then();
+    }
+
+    private void replaceSnapshotBlocking(
+            String nodeId, List<NodeWorkspace> workspaces, Instant now) {
         jdbc.getJdbcTemplate().update("delete from guild_workspace where node_id = ?", nodeId);
         if (workspaces == null || workspaces.isEmpty()) {
             return;

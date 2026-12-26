@@ -5,7 +5,6 @@ import io.github.hanbernate.guild.server.application.security.NodeRegistry;
 import io.github.hanbernate.guild.server.application.service.DefaultNodeRegistryService;
 import io.github.hanbernate.guild.server.application.service.NodeRegistryService;
 import io.github.hanbernate.guild.server.domain.model.NodeRecord;
-import io.github.hanbernate.guild.server.domain.port.out.NodeRepository;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataAccessException;
@@ -28,7 +27,7 @@ import java.util.Optional;
 @Component
 public final class DbNodeRegistry implements NodeRegistry {
 
-    private final NodeRepository nodeRepository;
+    private final JdbcNodeRepository nodeRepository;
     private final NodeRegistryService registryService;
     private volatile Map<String, NodeIdentity> snapshot = Map.of();
 
@@ -87,7 +86,7 @@ public final class DbNodeRegistry implements NodeRegistry {
 
     private void loadSnapshot() {
         Map<String, NodeIdentity> loaded = new LinkedHashMap<>();
-        for (NodeRecord record : nodeRepository.findAll()) {
+        for (NodeRecord record : nodeRepository.readAll()) {
             NodeIdentity identity = registryService.toIdentity(record);
             loaded.put(identity.id(), identity);
         }

@@ -9,14 +9,13 @@ import io.github.hanbernate.guild.server.domain.port.out.NodeRepository;
 import io.github.hanbernate.guild.server.domain.port.out.WorkspaceRepository;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 
 import java.time.Clock;
 import java.time.Instant;
 
 /**
- * Plugin-facing node profile reporting: validation, transactional full
+ * Plugin-facing node profile reporting: planning, transactional full
  * replacement of profile and workspace snapshot, then auth registry reload.
  *
  * <p>The signed caller is never bypassed: {@link NodeReportService} rejects a
@@ -29,7 +28,7 @@ public class NodeRegistryOrchestratorImpl implements GuildNodeRegistryOrchestrat
     private final NodeRepository nodeRepository;
     private final WorkspaceRepository workspaceRepository;
     private final NodeRegistry registry;
-    private final PlatformTransactionManager transactionManager;
+    private final TransactionBoundary transaction;
     private final Clock clock;
 
     public NodeRegistryOrchestratorImpl(
@@ -44,7 +43,7 @@ public class NodeRegistryOrchestratorImpl implements GuildNodeRegistryOrchestrat
         this.nodeRepository = nodeRepository;
         this.workspaceRepository = workspaceRepository;
         this.registry = registry;
-        this.transactionManager = transactionManager;
+        this.transaction = new TransactionBoundary(transactionManager);
         this.clock = clock;
     }
 
@@ -55,19 +54,23 @@ public class NodeRegistryOrchestratorImpl implements GuildNodeRegistryOrchestrat
     ) {
         return Mono.zip(command, caller)
                 .map(values -> reportService.plan(values.getT1(), values.getT2(), clock.instant()))
-                .map(this::writeAndReload);
+                .flatMap(plan -> transaction.run(writePlan(plan)))
+                .doOnNext(ignored -> registry.reload())
+                .cache();
     }
 
-    private NodeReportResult writeAndReload(NodeReportPlan plan) {
+    private Mono<NodeReportResult> writePlan(NodeReportPlan plan) {
         NodeSnapshot snapshot = plan.snapshot();
         Instant now = plan.result().updatedAt();
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            nodeRepository.updateProfile(
-                    snapshot.nodeId(), snapshot.name(), snapshot.description(), now);
-            workspaceRepository.replaceSnapshot(
-                    snapshot.nodeId(), snapshot.workspaces(), now);
-        });
-        registry.reload();
-        return plan.result();
+        Mono<?> profile = nodeRepository.updateProfile(
+                Mono.just(snapshot.nodeId()),
+                Mono.just(snapshot.name()),
+                Mono.just(snapshot.description()),
+                Mono.just(now));
+        Mono<Void> workspaces = workspaceRepository.replaceSnapshot(
+                Mono.just(snapshot.nodeId()),
+                Mono.just(snapshot.workspaces()),
+                Mono.just(now));
+        return profile.then(workspaces).thenReturn(plan.result());
     }
 }
