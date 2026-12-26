@@ -113,9 +113,16 @@ transactions.executeWithoutResult(status -> {
 
 **所有** repository port 方法（读和写一视同仁）的**每个参数与返回值都是 `Mono`**：
 `findAvailable`/`findAll`/`findByNodeIds` 如此，`insert`/`updateProfile`/`replacePublicKey`/
-`updateFlags`/`replaceSnapshot` 也如此。裸类型出入参（如 `NodeRecord insert(NewNode, Instant)`）
-是违例；实现把阻塞 JDBC 包进返回的 `Mono`，orchestrator 只组合信号。写侧的事务边界不变：
-orchestrator 在一个 JDBC 事务内订阅这些写 `Mono`。
+`updateFlags`/`applySnapshot` 也如此。裸类型出入参（如 `NodeRecord insert(NewNode, Instant)`）
+是违例；实现把阻塞 JDBC 包进返回的 `Mono`，**不得 hop 调度器**（禁 `subscribeOn`/`publishOn`
+换线程），JDBC 在订阅线程执行。
+
+写侧**不套跨写事务**：节点/工作区写是幂等的（覆盖式更新、`applySnapshot` 差异式落库），
+部分失败由调用方以同一输入重试收敛。workspace 快照按 **diff** 落库（插入新增、更新变化、
+删除缺失，未变行不动且保留 `reported_at`），差异计算是纯逻辑、放 service 并有单测；
+禁止全删全插。同步型 `NodeRegistry` 的加载用包内阻塞 JDBC 直读，且必须离线程（预热或
+boundedElastic），**禁止在事件循环线程阻塞**。（命令侧事件链路的事务约束见
+`guild-cqrs-eventsourcing`，不受本条影响。）
 
 ```java
 public interface CommissionQueryRepository {

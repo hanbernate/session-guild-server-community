@@ -121,7 +121,8 @@ return full;
 
 - [ ] `CommissionQueryService` 只收普通对象、返回普通对象，**不出现 `Mono`/`Flux`**。
 - [ ] Service 不 import `JdbcTemplate`、JPA、`JsonBomMapper`、`WebClient`、repository/orchestrator；IO 与响应裁剪不在这里。当前 Service 不读取 BOM；若将来需要按 BOM 跳过计算，按上游模块接收子 BOM。
-- [ ] **所有 repository port 的入参与返回值都是 `Mono`**（含写方法）：`CommissionQueryRepository`、`NodeRepository`、`WorkspaceRepository` 一律 Mono 进 Mono 出（`Mono<String>`、`Mono<List<String>>`、`Mono<Bom>` → `Mono<List<CommissionProjection>>`；`insert`/`updateProfile`/`replacePublicKey`/`updateFlags`/`replaceSnapshot`/`findByNodeIds` 同规）。反例：`NodeRecord insert(NewNode node, Instant now)`、`Map<String, List<NodeWorkspace>> findByNodeIds(Collection<String>)`。
+- [ ] **所有 repository port 的入参与返回值都是 `Mono`**（含写方法）：`CommissionQueryRepository`、`NodeRepository`、`WorkspaceRepository` 一律 Mono 进 Mono 出（`Mono<String>`、`Mono<List<String>>`、`Mono<Bom>` → `Mono<List<CommissionProjection>>`；`insert`/`updateProfile`/`replacePublicKey`/`updateFlags`/`applySnapshot`/`findByNodeIds` 同规）。实现不得 hop 调度器。反例：`NodeRecord insert(NewNode node, Instant now)`、`Map<String, List<NodeWorkspace>> findByNodeIds(Collection<String>)`。
+- [ ] **节点/工作区写幂等、无跨写事务**：失败由调用方以同一输入重试收敛；workspace 快照用 `applySnapshot` **diff 落库**（增/改/删差异集，未变行不动、`reported_at` 保留旧值，比较精度对齐存储），差异计算在 `WorkspaceSnapshotService` 纯方法并有单测；禁止全删全插、禁止为这两个表的写套事务。同步 `NodeRegistry` 加载须离线程（预热/boundedElastic）或包内直读，禁事件循环阻塞。
 - [ ] `JdbcCommissionQueryRepository` 用 `Mono.zip(...).map(...)` 直接执行 JDBC；**无 `flatMap`、`fromCallable`、`block`**。
 - [ ] 查询仓储只读投影，不依赖事件表/命令侧。
 - [ ] **只有一个实现的抽象层不单独建类**：抽象 DAO/中间类若只有一个子类（如 `NodeBomDao` ← `JdbcNodeRepository`），把成员并入子类、直挂通用骨架（`AbstractBomDao<T>`）；抽象父类只在有多个实现时保留。反例：`abstract class NodeBomDao extends AbstractBomDao<NodeRow>` 只被 `JdbcNodeRepository` 继承。
