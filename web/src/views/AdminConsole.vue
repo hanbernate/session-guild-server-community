@@ -161,7 +161,19 @@ async function rotateSubmit(): Promise<void> {
         <span class="skew-tag tag-lime">ACCESS // 01</span>
         <span class="skew-tag tag-blue">GUILD HUB</span>
       </div>
-      <div class="login-mark" aria-hidden="true">G//</div>
+      <div class="mark-row">
+        <span class="login-mark" aria-hidden="true">
+          <svg class="link-glyph" viewBox="0 0 48 48">
+            <g transform="rotate(-45 24 24)">
+              <rect x="5" y="16" width="23" height="16" rx="8" fill="none" stroke="#090a0c" stroke-width="8" />
+              <rect x="5" y="16" width="23" height="16" rx="8" fill="none" stroke="#ff5a2b" stroke-width="4" />
+              <rect x="20" y="16" width="23" height="16" rx="8" fill="none" stroke="#090a0c" stroke-width="8" />
+              <rect x="20" y="16" width="23" height="16" rx="8" fill="none" stroke="#c8f000" stroke-width="4" />
+            </g>
+          </svg>
+        </span>
+        <span class="brand-word">GUILD</span>
+      </div>
       <h1>Guild · 节点终端</h1>
       <p class="muted">输入 admin-token，接入 Guild 节点目录。</p>
       <label for="password">ADMIN TOKEN</label>
@@ -173,7 +185,16 @@ async function rotateSubmit(): Promise<void> {
   <main v-else id="admin-view" class="shell">
     <header class="topbar">
       <div class="brand">
-        <span class="brand-mark" aria-hidden="true">G//</span>
+        <span class="brand-mark" aria-hidden="true">
+          <svg class="link-glyph" viewBox="0 0 48 48">
+            <g transform="rotate(-45 24 24)">
+              <rect x="5" y="16" width="23" height="16" rx="8" fill="none" stroke="#090a0c" stroke-width="8" />
+              <rect x="5" y="16" width="23" height="16" rx="8" fill="none" stroke="#ff5a2b" stroke-width="4" />
+              <rect x="20" y="16" width="23" height="16" rx="8" fill="none" stroke="#090a0c" stroke-width="8" />
+              <rect x="20" y="16" width="23" height="16" rx="8" fill="none" stroke="#c8f000" stroke-width="4" />
+            </g>
+          </svg>
+        </span>
         <div>
           <h1>Guild · 节点目录</h1>
           <p class="muted">GUILD SERVER / COMMUNITY NODE FEED</p>
