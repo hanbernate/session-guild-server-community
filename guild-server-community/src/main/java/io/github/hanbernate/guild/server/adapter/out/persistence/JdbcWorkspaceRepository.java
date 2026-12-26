@@ -1,6 +1,9 @@
 package io.github.hanbernate.guild.server.adapter.out.persistence;
 
 import io.github.hanbernate.guild.server.adapter.out.persistence.entity.WorkspaceRow;
+import io.github.hanbernate.guild.server.application.service.DefaultWorkspaceSnapshotService;
+import io.github.hanbernate.guild.server.application.service.WorkspaceSnapshotService;
+import io.github.hanbernate.guild.server.application.service.WorkspaceSyncPlan;
 import io.github.hanbernate.guild.server.domain.model.NodeQueryFilter;
 import io.github.hanbernate.guild.server.domain.model.NodeWorkspace;
 import io.github.hanbernate.guild.server.domain.model.WorkspaceProjection;
@@ -9,6 +12,7 @@ import io.github.hanbernate.jsonbom.api.Bom;
 import io.github.hanbernate.jsonbom.api.BomOrValue;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Mono;
 
@@ -29,8 +33,8 @@ import java.util.stream.Collectors;
  * JDBC implementation of the {@code guild_workspace} port.
  *
  * <p>The discovery read is reactive and column-pruned by the upstream BOM
- * against {@link WorkspaceRow}'s physical columns; {@code replaceSnapshot}
- * participates in the orchestrator's JDBC transaction.</p>
+ * against {@link WorkspaceRow}'s physical columns; {@code applySnapshot}
+ * applies an idempotent row-level diff without a cross-write transaction.</p>
  */
 @Repository
 public class JdbcWorkspaceRepository extends AbstractBomDao<WorkspaceRow>
@@ -44,7 +48,20 @@ public class JdbcWorkspaceRepository extends AbstractBomDao<WorkspaceRow>
             "insert into guild_workspace (node_id, remote_id, title, description, "
                     + "description_updated_at, reported_at) values (?, ?, ?, ?, ?, ?)";
 
+    private static final String UPDATE_SQL =
+            "update guild_workspace set title = ?, description = ?, "
+                    + "description_updated_at = ?, reported_at = ? "
+                    + "where node_id = ? and remote_id = ?";
+
+    private static final String DELETE_SQL =
+            "delete from guild_workspace where node_id = ? and remote_id = ?";
+
+    private static final String CURRENT_SQL =
+            "select remote_id, title, description, description_updated_at "
+                    + "from guild_workspace where node_id = ? order by remote_id";
+
     private final NamedParameterJdbcTemplate jdbc;
+    private final WorkspaceSnapshotService snapshotService = new DefaultWorkspaceSnapshotService();
 
     public JdbcWorkspaceRepository(NamedParameterJdbcTemplate jdbc) {
         super(WorkspaceRow.class);
@@ -70,28 +87,83 @@ public class JdbcWorkspaceRepository extends AbstractBomDao<WorkspaceRow>
     }
 
     @Override
-    public Mono<Void> replaceSnapshot(
+    public Mono<Void> applySnapshot(
             Mono<String> nodeId,
-            Mono<List<NodeWorkspace>> workspaces,
+            Mono<List<NodeWorkspace>> snapshot,
             Mono<Instant> now
     ) {
-        return Mono.zip(nodeId, workspaces, now)
+        return Mono.zip(nodeId, snapshot, now)
                 .map(values -> {
-                    replaceSnapshotBlocking(values.getT1(), values.getT2(), values.getT3());
+                    applySnapshotBlocking(values.getT1(), values.getT2(), values.getT3());
                     return values.getT1();
                 })
                 .then();
     }
 
-    private void replaceSnapshotBlocking(
-            String nodeId, List<NodeWorkspace> workspaces, Instant now) {
-        jdbc.getJdbcTemplate().update("delete from guild_workspace where node_id = ?", nodeId);
-        if (workspaces == null || workspaces.isEmpty()) {
+    private void applySnapshotBlocking(
+            String nodeId, List<NodeWorkspace> snapshot, Instant now) {
+        WorkspaceSyncPlan plan = snapshotService.plan(currentWorkspaces(nodeId), snapshot);
+        Timestamp reportedAt = Timestamp.from(now);
+        deleteWorkspaces(nodeId, plan.deleteIds());
+        updateWorkspaces(nodeId, plan.updates(), reportedAt);
+        insertWorkspaces(nodeId, plan.inserts(), reportedAt);
+    }
+
+    private List<NodeWorkspace> currentWorkspaces(String nodeId) {
+        return jdbc.getJdbcTemplate().query(CURRENT_SQL, rowMapper(), nodeId).stream()
+                .map(JdbcWorkspaceRepository::toNodeWorkspace)
+                .toList();
+    }
+
+    private void deleteWorkspaces(String nodeId, List<String> deleteIds) {
+        if (deleteIds.isEmpty()) {
             return;
         }
-        Timestamp reportedAt = Timestamp.from(now);
-        jdbc.getJdbcTemplate().batchUpdate(INSERT_SQL, workspaces, workspaces.size(),
+        jdbc.getJdbcTemplate().batchUpdate(DELETE_SQL, deleteIds, deleteIds.size(),
+                (statement, id) -> {
+                    statement.setString(1, nodeId);
+                    statement.setString(2, id);
+                });
+    }
+
+    private void updateWorkspaces(
+            String nodeId, List<NodeWorkspace> updates, Timestamp reportedAt) {
+        if (updates.isEmpty()) {
+            return;
+        }
+        BatchPreparedStatementSetter setter = new BatchPreparedStatementSetter() {
+            @Override
+            public void setValues(PreparedStatement statement, int index) throws SQLException {
+                bindUpdate(statement, nodeId, updates.get(index), reportedAt);
+            }
+
+            @Override
+            public int getBatchSize() {
+                return updates.size();
+            }
+        };
+        jdbc.getJdbcTemplate().batchUpdate(UPDATE_SQL, setter);
+    }
+
+    private void insertWorkspaces(
+            String nodeId, List<NodeWorkspace> inserts, Timestamp reportedAt) {
+        if (inserts.isEmpty()) {
+            return;
+        }
+        jdbc.getJdbcTemplate().batchUpdate(INSERT_SQL, inserts, inserts.size(),
                 (statement, workspace) -> bindWorkspace(statement, nodeId, workspace, reportedAt));
+    }
+
+    private static void bindUpdate(
+            PreparedStatement statement, String nodeId, NodeWorkspace workspace,
+            Timestamp reportedAt) throws SQLException {
+        statement.setString(1, workspace.title());
+        statement.setString(2, workspace.description());
+        statement.setTimestamp(3, workspace.descriptionUpdatedAt() == null
+                ? null : Timestamp.from(workspace.descriptionUpdatedAt()));
+        statement.setTimestamp(4, reportedAt);
+        statement.setString(5, nodeId);
+        statement.setString(6, workspace.workspaceId());
     }
 
     private List<WorkspaceProjection> readAvailable(NodeQueryFilter filter, Bom selection) {

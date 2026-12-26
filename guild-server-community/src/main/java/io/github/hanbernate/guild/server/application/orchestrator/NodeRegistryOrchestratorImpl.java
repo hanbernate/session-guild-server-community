@@ -8,18 +8,19 @@ import io.github.hanbernate.guild.server.domain.model.NodeSnapshot;
 import io.github.hanbernate.guild.server.domain.port.out.NodeRepository;
 import io.github.hanbernate.guild.server.domain.port.out.WorkspaceRepository;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.PlatformTransactionManager;
 import reactor.core.publisher.Mono;
 
 import java.time.Clock;
 import java.time.Instant;
 
 /**
- * Plugin-facing node profile reporting: planning, transactional full
- * replacement of profile and workspace snapshot, then auth registry reload.
+ * Plugin-facing node profile reporting: planning, sequential idempotent writes
+ * and auth registry reload.
  *
  * <p>The signed caller is never bypassed: {@link NodeReportService} rejects a
- * body identity that differs from the principal before any IO happens.</p>
+ * body identity that differs from the principal before any IO happens. Writes
+ * are idempotent and no transaction spans them; a partial failure converges
+ * when the caller retries with the same input.</p>
  */
 @Component
 public class NodeRegistryOrchestratorImpl implements GuildNodeRegistryOrchestrator {
@@ -28,7 +29,6 @@ public class NodeRegistryOrchestratorImpl implements GuildNodeRegistryOrchestrat
     private final NodeRepository nodeRepository;
     private final WorkspaceRepository workspaceRepository;
     private final NodeRegistry registry;
-    private final TransactionBoundary transaction;
     private final Clock clock;
 
     public NodeRegistryOrchestratorImpl(
@@ -36,14 +36,12 @@ public class NodeRegistryOrchestratorImpl implements GuildNodeRegistryOrchestrat
             NodeRepository nodeRepository,
             WorkspaceRepository workspaceRepository,
             NodeRegistry registry,
-            PlatformTransactionManager transactionManager,
             Clock clock
     ) {
         this.reportService = reportService;
         this.nodeRepository = nodeRepository;
         this.workspaceRepository = workspaceRepository;
         this.registry = registry;
-        this.transaction = new TransactionBoundary(transactionManager);
         this.clock = clock;
     }
 
@@ -54,12 +52,12 @@ public class NodeRegistryOrchestratorImpl implements GuildNodeRegistryOrchestrat
     ) {
         return Mono.zip(command, caller)
                 .map(values -> reportService.plan(values.getT1(), values.getT2(), clock.instant()))
-                .flatMap(plan -> transaction.run(writePlan(plan)))
+                .flatMap(this::write)
                 .doOnNext(ignored -> registry.reload())
                 .cache();
     }
 
-    private Mono<NodeReportResult> writePlan(NodeReportPlan plan) {
+    private Mono<NodeReportResult> write(NodeReportPlan plan) {
         NodeSnapshot snapshot = plan.snapshot();
         Instant now = plan.result().updatedAt();
         Mono<?> profile = nodeRepository.updateProfile(
@@ -67,7 +65,7 @@ public class NodeRegistryOrchestratorImpl implements GuildNodeRegistryOrchestrat
                 Mono.just(snapshot.name()),
                 Mono.just(snapshot.description()),
                 Mono.just(now));
-        Mono<Void> workspaces = workspaceRepository.replaceSnapshot(
+        Mono<Void> workspaces = workspaceRepository.applySnapshot(
                 Mono.just(snapshot.nodeId()),
                 Mono.just(snapshot.workspaces()),
                 Mono.just(now));

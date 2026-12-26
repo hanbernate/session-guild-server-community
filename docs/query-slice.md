@@ -199,8 +199,10 @@ adapter/out/persistence/
   列裁剪直接以 `NodeRow`/`WorkspaceRow` 的物理 `@Column` 为准，派生字段 `available` / `reported`
   不生成 SQL 表达式，由 `NodeAvailability` 统一口径：`available = enabled && worker`，
   `reported = profile_updated_at != null`。
-- `POST /node` 只更新已入库节点，未注册节点返回 404 `not-found`；签名 principal 决定目标节点，
-  profile 与工作区快照在同一 JDBC 事务内全量替换，成功后 `NodeRegistry.reload()`。
+- `POST /node` 只更新已入库节点，未注册节点返回 404 `not-found`；签名 principal 决定目标节点。
+  profile 覆盖写与工作区差异集（`DefaultWorkspaceSnapshotService.plan`）按 H2 微秒精度比较，
+  仅 insert/update/delete 差异行，未变行与 `reported_at` 保持不动；写幂等、无跨写事务，
+  部分失败由同输入重试收敛，成功后 `NodeRegistry.reload()`。
 - 认证注册表 `DbNodeRegistry` 仅由 `guild_node` 驱动，不合并 `guild.nodes[]` 静态配置；
   查找未命中时重载一次，以便直接入库的节点行也能参与验签。
 - 社区 admin 控制台：`/admin/` 页面懒加载（`-PskipWeb` 的 jar 可正常启动）；空 admin-token 时
