@@ -13,12 +13,14 @@ import java.util.List;
  *
  * @param inserts rows the snapshot adds (or whose id is new)
  * @param updates existing rows whose content changed
- * @param deleteIds ids present in the store but missing from the snapshot
+ * @param deleteIds internal primary-key ids present in the store but missing
+ *                  from the snapshot; deletes must use these ids, never the
+ *                  natural key
  */
 public record WorkspaceSyncPlan(
         List<NodeWorkspace> inserts,
         List<NodeWorkspace> updates,
-        List<String> deleteIds
+        List<Long> deleteIds
 ) {
 
     public WorkspaceSyncPlan {

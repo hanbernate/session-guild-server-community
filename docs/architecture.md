@@ -361,8 +361,8 @@ guild-server-community
 
 | 事实 | 唯一键 | 冲突处理 |
 |---|---|---|
-| 节点 | `guild_node.id` | 静态目录重复 id 启动失败 |
-| 工作区 | `(node_id, remote_id)` | upsert |
+| 节点 | `guild_node.node_id` | 唯一；内部主键 `id` 不对外 |
+| 工作区 | `(node_id, remote_id)` | 唯一自然键；内部主键 `id` 不对外，删除按主键 |
 | 委托 | `(origin_node_id, commission_id)` | `commission_id` 由 Guild Server 生成；同 origin 同请求哈希返回原结果 |
 | 轮次 | `(origin_node_id, commission_id, round_no)` | 同轮重复报告幂等 |
 | 事件 | `(origin_node_id, event_key)` | 重复推送丢弃 |
