@@ -196,7 +196,7 @@ result.getCommissions().forEach(q -> {
 
 #### 3.9 文档与构建
 
-- [ ] 改了行为就同步 `docs/query-slice.md`、`docs/decisions.md`（ADR-021）与对应 skill。
+- [ ] 改了行为就同步 `docs/query-slice.md`、[决策导航](../docs/decisions.md)（现行结论见 ADR-021）与对应 skill；新增或改变 ADR 状态时，只改导航表和对应 `docs/adr/*.md` 的状态头，不改写历史 ADR 正文。
 - [ ] 文档改动**不挂到 `test`/`build`**：不把 `docs/**/*.md` 声明成 Gradle `test` 的 `inputs.files`，也不让 `check/build/package*` 依赖文档校验。
 - [ ] 需要文档校验时写独立脚本（见下）；脚本本身可有行为测试，但不接入构建。
 

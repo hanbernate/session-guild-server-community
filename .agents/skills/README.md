@@ -48,6 +48,10 @@
 
 - JsonBom 的权威规则在 `guild-query-pipeline` §5；`reactor-guidelines`/`post-change-self-check` 里的示例摘要是同步副本，
   改动时三处一起改，避免各自漂移。
+- 决策文档分两层：[`docs/decisions.md`](../docs/decisions.md) 是导航层（AI 默认只读这一页，
+  含现行结论与按需打开的链接）；`docs/adr/*.md` 是记录层（一条决策一个文件，正文 Context /
+  Decision / Consequences 不改写历史，文件头带 Status / Supersedes / Superseded by）。
+  不要遍历 `docs/adr/`；新增或变更 ADR 状态时先更新导航表和记录文件头。
 - 不用单元测试或 Gradle `build`/`test` 断言文档内容；需要校验时写独立脚本，按需运行。
 - 行为/代码不变量仍必须有测试；判断标准是“断言失败时该改代码还是改文档”。
 - 新增 skill 必须：frontmatter 的 `name`/`description` 完整、规则可执行、引用真实类名/路径、给出反模式。

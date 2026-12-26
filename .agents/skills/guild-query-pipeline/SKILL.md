@@ -14,7 +14,7 @@ description: 社区版查询管线：guild-api 边界、Controller/Orchestrator/
 | 字段、签名、错误体的线上形状 | `docs/protocol.md` |
 | 运行时拓扑与模块依赖 | `docs/architecture.md` |
 | 这一版落地了哪些决定、哪些没实现 | `docs/query-slice.md` |
-| 决策背景 | `docs/decisions.md`（ADR-021 及后续） |
+| 决策背景 | 先读 [决策导航](../docs/decisions.md)，按需打开 ADR-021 及后续的记录文件 |
 
 - 本文件只约束“改查询代码”时的分层、BOM、jsonbom、Reactor 与测试规则。
 - 路径简写：`server/` = `guild-server-community/src/main/java/io/github/hanbernate/guild/server/`；

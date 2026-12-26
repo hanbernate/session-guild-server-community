@@ -26,7 +26,7 @@
 - Guild Server 不持有协议私钥；插件用自己的私钥签名，Guild Server 保存插件公钥来验签；
 - 目标节点只需信任 Guild Server 一个节点；按 origin 区分的接收策略由 Guild Server 的 ACL 承担
   （报告文件必须落在 Guild Server 的 blob 命名空间，Guild Server 才能取回，见
-  [ADR-015](docs/decisions.md)）。
+  [ADR-015](docs/adr/0015-client-and-guild-split.md)）。
 
 ```mermaid
 flowchart LR
@@ -126,7 +126,7 @@ curl -s http://127.0.0.1:8080/actuator/health | jq
 - [数据模型](docs/data-model.md)：表、约束、状态机、保留策略
 - [运维](docs/operations.md)：配置、数据目录、备份恢复、密钥轮换、升级
 - [查询切片实现](docs/query-slice.md)：现状、分层、BOM 下推 SQL、测试与未实现项
-- [决策记录](docs/decisions.md)：为什么是中继、为什么 JDBC/JPA 注解、为什么控制器下沉 edition
+- [决策导航](docs/decisions.md)：ADR 索引与现行状态；具体权衡按需打开 `docs/adr/` 下的单条记录
 - [实施计划](docs/implementation-plan.md)：从骨架到可对接插件的垂直切片
 - [Agent skills](.agents/skills/README.md)：改代码前必读的分层/契约/Reactor/自检规范
 
