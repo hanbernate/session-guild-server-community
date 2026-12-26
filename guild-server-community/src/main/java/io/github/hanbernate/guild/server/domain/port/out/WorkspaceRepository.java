@@ -24,7 +24,18 @@ public interface WorkspaceRepository {
             Mono<Bom> selection
     );
 
-    Map<String, List<NodeWorkspace>> findByNodeIds(Collection<String> nodeIds);
+    /**
+     * Read the selected workspace columns for the given nodes.
+     *
+     * <p>The selection is BOM-aware: when the caller did not select a
+     * {@code nodes.workspaces} subtree this returns an empty map without
+     * issuing SQL. The result is reactive so the repository can inspect the
+     * selection without blocking the caller.</p>
+     */
+    Mono<Map<String, List<NodeWorkspace>>> findByNodeIds(
+            Collection<String> nodeIds,
+            Mono<Bom> selection
+    );
 
     void replaceSnapshot(String nodeId, List<NodeWorkspace> workspaces, Instant now);
 }
