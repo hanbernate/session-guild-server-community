@@ -24,7 +24,8 @@ erDiagram
     GUILD_NODE ||--o{ GUILD_NONCE : authenticates
 
     GUILD_NODE {
-        varchar id PK
+        bigint id PK
+        varchar node_id UK
         varchar display_name
         varchar endpoint_url
         varchar public_key
@@ -36,8 +37,9 @@ erDiagram
         timestamp last_seen_at
     }
     GUILD_WORKSPACE {
-        varchar node_id PK
-        varchar remote_id PK
+        bigint id PK
+        varchar node_id
+        varchar remote_id
         varchar title
         timestamp last_seen_at
     }
@@ -86,7 +88,8 @@ erDiagram
 
 | 列 | 说明 |
 |---|---|
-| `id` | 协议里的 `X-Guild-Node` / `control.nodeId`，不可变 |
+| `id` | 自增内部主键，不对外暴露 |
+| `node_id` | 协议里的 `X-Guild-Node` / `control.nodeId`，唯一且不可变 |
 | `display_name` | 人类可读名，可改 |
 | `endpoint_url` | Guild Server 出站地址；为空表示只入站（例如纯 questClient 节点） |
 | `public_key` | base64url SPKI DER；私钥永不入库 |
@@ -104,8 +107,9 @@ erDiagram
 
 ### `guild_workspace`
 
-节点暴露的工作区快照。`remote_id` 是目标节点内部 id；对外 id 是
-`node_id || '/' || remote_id`，不落库，避免冗余和不一致。
+节点暴露的工作区快照。`id` 是自增内部主键，不对外暴露；`(node_id, remote_id)`
+是唯一自然键，`remote_id` 是目标节点内部 workspace id，也是对外的 `Workspace.id`。
+更新按自然键，删除只能按主键 `id`。
 
 - 每次 `POST /availableNodes` 查询/注册同步成功后做差异 upsert，并删除本轮未出现的行（节点撤销暴露）。
 - 节点离线时保留快照，但 `/availableNodes` 只返回在线节点；管理员可查全量。
