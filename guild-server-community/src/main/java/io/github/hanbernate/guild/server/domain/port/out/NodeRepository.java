@@ -15,10 +15,13 @@ import java.util.List;
 /**
  * Read/write port for {@code guild_node} only.
  *
- * <p>The discovery read returns Mono so the orchestrator can start it in
- * parallel with the workspace read. The writes are blocking because the
- * orchestrator must hold the node and workspace writes in one JDBC transaction;
- * a Reactor transaction manager is not available for this H2/JDBC stack.</p>
+ * <p>Repository ports are reactive boundaries: every parameter and every
+ * result is a {@code Mono}, for reads and writes alike. Implementations wrap
+ * the blocking JDBC work inside the returned {@code Mono} so the orchestrator
+ * only composes signals; the blocking work runs on the subscribing thread,
+ * which the HTTP entry offload ({@code Schedulers.boundedElastic}) guarantees.
+ * The orchestrator keeps node and workspace writes inside one JDBC transaction;
+ * it subscribes the write {@code Mono}s within that transaction boundary.</p>
  */
 public interface NodeRepository {
 
@@ -27,13 +30,18 @@ public interface NodeRepository {
             Mono<Bom> selection
     );
 
-    List<NodeRecord> findAll();
+    Mono<List<NodeRecord>> findAll();
 
-    NodeRecord insert(NewNode node, Instant now);
+    Mono<NodeRecord> insert(Mono<NewNode> node, Mono<Instant> now);
 
-    NodeRecord updateProfile(String nodeId, String name, String description, Instant now);
+    Mono<NodeRecord> updateProfile(
+            Mono<String> nodeId,
+            Mono<String> name,
+            Mono<String> description,
+            Mono<Instant> now
+    );
 
-    NodeRecord replacePublicKey(NodeKeyRotation rotation, Instant now);
+    Mono<NodeRecord> replacePublicKey(Mono<NodeKeyRotation> rotation, Mono<Instant> now);
 
-    NodeRecord updateFlags(NodeFlagsUpdate update, Instant now);
+    Mono<NodeRecord> updateFlags(Mono<NodeFlagsUpdate> update, Mono<Instant> now);
 }
