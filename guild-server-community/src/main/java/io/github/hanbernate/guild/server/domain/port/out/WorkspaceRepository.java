@@ -12,10 +12,14 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Read/write port for {@code guild_workspace} only. The discovery read is
- * reactive so the orchestrator can start it in parallel with the node read;
- * snapshot replacement is blocking and participates in the orchestrator's
- * JDBC transaction.
+ * Read/write port for {@code guild_workspace} only.
+ *
+ * <p>Repository ports are reactive boundaries: every parameter and every
+ * result is a {@code Mono}, for reads and writes alike. Implementations wrap
+ * the blocking JDBC work inside the returned {@code Mono}; the orchestrator
+ * only composes signals and keeps the node and workspace writes inside one
+ * JDBC transaction by subscribing the write {@code Mono}s within the
+ * transaction boundary.</p>
  */
 public interface WorkspaceRepository {
 
@@ -33,9 +37,13 @@ public interface WorkspaceRepository {
      * selection without blocking the caller.</p>
      */
     Mono<Map<String, List<NodeWorkspace>>> findByNodeIds(
-            Collection<String> nodeIds,
+            Mono<Collection<String>> nodeIds,
             Mono<Bom> selection
     );
 
-    void replaceSnapshot(String nodeId, List<NodeWorkspace> workspaces, Instant now);
+    Mono<Void> replaceSnapshot(
+            Mono<String> nodeId,
+            Mono<List<NodeWorkspace>> workspaces,
+            Mono<Instant> now
+    );
 }
