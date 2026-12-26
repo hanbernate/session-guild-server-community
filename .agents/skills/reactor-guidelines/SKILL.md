@@ -111,6 +111,12 @@ transactions.executeWithoutResult(status -> {
 
 ### Repository：进出都是 Mono
 
+**所有** repository port 方法（读和写一视同仁）的**每个参数与返回值都是 `Mono`**：
+`findAvailable`/`findAll`/`findByNodeIds` 如此，`insert`/`updateProfile`/`replacePublicKey`/
+`updateFlags`/`replaceSnapshot` 也如此。裸类型出入参（如 `NodeRecord insert(NewNode, Instant)`）
+是违例；实现把阻塞 JDBC 包进返回的 `Mono`，orchestrator 只组合信号。写侧的事务边界不变：
+orchestrator 在一个 JDBC 事务内订阅这些写 `Mono`。
+
 ```java
 public interface CommissionQueryRepository {
 
